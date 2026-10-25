@@ -1,0 +1,306 @@
+#pragma once
+
+// The whole program between appletMainLoop's first and last turn: the menus,
+// the world they open and the frame loop that runs whichever is up.
+//
+//   Menu     title, world list, options -- the dirt backdrop, no world open
+//   Loading  a world is open and streaming; a1.1.2's loading screen until the
+//            player is standing somewhere real (Game::ready)
+//   Playing  the game; PLUS pauses, a death opens the game-over screen
+//   Paused   the pause menu over the world, which does not tick
+//   Dead     the game-over screen over the world, which keeps ticking
+//
+// A world is a session: the chunk renderer, the streamer and the game are
+// built when one opens and torn down when it closes, so the title screen holds
+// nothing of the last world. The renderer, the 2D layer and the sheets live for
+// the whole program.
+//
+// **One display, and it plays the game.** The Wii U port had two -- the
+// television and a GamePad that was a bottom screen with a map and an inventory
+// on it -- and the Switch has the one. What this keeps is the arrangement that
+// port calls "swapped": every screen shows the game, the menus are the rows
+// with no second screen beside them (no explanation panel, no preview), and an
+// open container screen or the Creative palette is a1.1.2's own centred window
+// over the darkened world. The map, the bottom screen's tabs and its focus,
+// and the swap button are not here.
+//
+// **Docked or handheld is the window's size, not another mode.** 1920 x 1080
+// docked and 1280 x 720 in the hand, re-read every frame
+// (`gfx::pollSize`): the GUI scale, the icons and the world's resolution cap
+// follow it. The touch screen works in the hand, and drives the menus and the
+// container window exactly as the GamePad's did.
+
+#include "core/gui/chat_log.hpp"
+#include "core/io/posix_file_system.hpp"
+#include "core/net/client_session.hpp"
+#include "core/render/chunk_renderer.hpp"
+#include "core/render/world_streamer.hpp"
+#include "core/settings/settings_file.hpp"
+#include "core/settings/world_settings.hpp"
+#include "core/texture/compass_fx.hpp"
+#include "core/texture/fluid_fx.hpp"
+#include "core/texture/texture_fx.hpp"
+#include "core/audio/sound_engine.hpp"
+#include "platform/switch/audio.hpp"
+#include "platform/switch/creative.hpp"
+#include "platform/switch/container.hpp"
+#include "platform/switch/game.hpp"
+#include "platform/switch/gpu.hpp"
+#include "platform/switch/gui_draw.hpp"
+#include "platform/switch/gui_sheets.hpp"
+#include "platform/switch/hud.hpp"
+#include "platform/switch/input.hpp"
+#include "platform/switch/keyboard.hpp"
+#include "platform/switch/menu.hpp"
+#include "platform/switch/guest_play.hpp"
+#include "platform/switch/host_play.hpp"
+#include "platform/switch/net_play.hpp"
+#include "platform/switch/network.hpp"
+#include "platform/switch/perf.hpp"
+#include "platform/switch/renderer.hpp"
+
+#include <memory>
+#include <string>
+
+namespace mc::nx {
+
+class App {
+public:
+    // Runs until the HOME Menu (or the menu's Quit) ends the program.
+    int run();
+
+private:
+    enum class Mode { Menu, Loading, Playing, Paused, Dead };
+
+    bool init();
+    void shutdown();
+    bool openWorld();
+    // **A world that is somewhere else.** The socket service is brought up,
+    // the session thread connects and logs in, and the streamer is opened with
+    // no generator and nothing to save: every column comes off the wire. The
+    // loading screen then waits for the server to say where the player stands
+    // rather than for terrain, because that is what a1.1.2's Downloading
+    // Terrain screen waits for. See platform/switch/net_play.hpp.
+    bool openServer();
+    // **A world this console serves to others.** The same open as a local
+    // world -- same save, same authority -- with a session beside it that was
+    // already running before the world was chosen. See platform/switch/host_play.hpp.
+    bool openHostedWorld();
+    // **A world on another console.** The link is up and the host's Login has
+    // arrived; this is `openServer` with `GuestPlay`'s channel where the TCP
+    // session would be.
+    bool openGuestWorld();
+    // Ends the session, if there is one, and says why on the menu. Called from
+    // `closeWorld`, and on its own when the server hung up.
+    void closeSession();
+    // Drawn from inside the save: once per phase, and once per column in the
+    // phases that are counted in columns.
+    static void onSaveProgress(void* context, const char* stage, u32 done, u32 total);
+    void drawSaving(const char* stage, u32 done, u32 total);
+    // A world conversion's frame: the same loading screen, with the converter's
+    // own stage and file count. See `Menu::runConvert`.
+    static void onConvertProgress(void* context, const char* stage, u32 done, u32 total);
+    // Reports why a world would not open, on screen and in the log.
+    void failed(const char* what);
+    void applyWorldRules();
+    void closeWorld();
+    void frame(float dt);
+    void draw();
+    // The window, for a world that may be drawn off-screen first.
+    Renderer::Display display() const;
+    // **The window's size, re-read.** Docked and handheld are different sizes;
+    // when the console is moved between them the lists, the icons and the
+    // renderer's aspect follow. Once a frame, before anything measures.
+    void refreshDisplay();
+
+    // **The touch edge, taken once a frame.** The menus and the container
+    // window both read the touch, and each of them asking "is this new" would
+    // leave `touchedBefore_` set by whichever ran last. It is read here
+    // instead, in the window's own pixels, and the readers scale it to
+    // whatever space they measure in.
+    void readTouch(const PadStatus& pad);
+
+    MenuInput menuInput(const PadStatus& pad, float dt);
+    GameInput gameInput(const PadStatus& pad) const;
+    ContainerInput containerInput(const PadStatus& pad);
+    // The pad as the Creative palette means it. Same shape and the same
+    // once-a-frame touch edge as `containerInput`; the buttons differ because
+    // the screens do -- see creative.hpp.
+    CreativeInput creativeInput(const PadStatus& pad);
+    // X while a world is up and no screen is open. **It no longer toggles**:
+    // B closes, which is what freed X to be the shift-click inside the screen
+    // -- see `containerInput`.
+    void openInventory();
+    void closeInventory();
+    // **Y while a world is up**, in a Creative world and nowhere else. It is a
+    // toggle rather than an open, unlike X: the palette is the screen a player
+    // is in and out of constantly, and B is a long way from the thumb that is
+    // already on Y. Closing spills nothing -- a catalogue holds no stack.
+    void openCreative();
+    void closeCreative();
+    bool creativeOpen() const;
+    // **The screen a block asked for**, taken from `Game` the moment its frame
+    // returns: a workbench, a furnace or a chest that was right-clicked.
+    void openBlockContainer();
+    // The part of it that puts the window up, once there is something true to
+    // show: at once in single player and for a workbench, and for a chest or a
+    // furnace on a guest only after the host has sent what is in it.
+    void openBlockScreen(const ContainerRequest& request);
+    // **Waiting on the host's answer for a chest or a furnace**, and giving up on
+    // it. See `pendingTile_`.
+    void pumpPendingTile();
+    // The two screens an *entity* asks for: a chest minecart's window, which has
+    // no cell to be opened on, and the keyboard a freshly placed sign wants.
+    // Both are parked by `Game` and acted on here, for the reason
+    // `openBlockContainer` gives.
+    void openMinecartChest();
+    void editPlacedSign();
+    void applySignText(const std::string& text);
+    // **Whether the pad's buttons are a screen's rather than the game's**: an
+    // open container window or the Creative palette, which is where this rule
+    // started.
+    bool uiTakesButtons() const;
+    // **The player in the survival inventory's black square**, drawn over that
+    // screen's window after its GUI, in the player's own skin -- a1.1.2's `lo`
+    // does the same with `RenderPlayer`. Nothing when the window is not showing
+    // the inventory.
+    void drawInventoryPlayer();
+    // Where the container window goes: a1.1.2's own centring over the darkened
+    // world.
+    void containerOrigin(int* x, int* y) const;
+    // The same for the palette, which is its own window of its own size.
+    void creativeOrigin(int* x, int* y) const;
+    void applyLook();
+    // Loads the named pack (empty: the built-in Dev Art) into every sheet.
+    void applyPack(const std::string& name);
+    int meshDistance() const;
+
+    io::PosixFileSystem fs_;
+    settings::GameSettings settings_;
+    std::unique_ptr<AudioOutBackend> audioBackend_;
+    std::unique_ptr<audio::SoundEngine> sound_;
+    std::unique_ptr<Renderer> renderer_;
+    std::unique_ptr<GuiDraw> gui_;
+    std::unique_ptr<GuiSheets> sheets_;
+    std::unique_ptr<Hud> hud_;
+    std::unique_ptr<ContainerScreen> container_;
+    std::unique_ptr<CreativeScreen> creative_;
+    std::unique_ptr<Menu> menu_;
+    std::unique_ptr<Keyboard> keyboard_;
+    // **The sign the keyboard is up for**, as a block rather than an index into
+    // the store, and `signEdit_` is what says there is one. A store index is not
+    // safe to hold across a keyboard session: the world keeps ticking behind
+    // swkbd, and a column evicted while it is up frees that slot for the next
+    // sign placed anywhere. The block is looked up again when the line comes
+    // back. It is also what decides who owns the typed line -- a sign when this
+    // is set, the menu's own rows otherwise. See `editPlacedSign`.
+    bool signEdit_ = false;
+    i32 signEditX_ = 0;
+    int signEditY_ = 0;
+    i32 signEditZ_ = 0;
+    GlVboAllocator allocator_{kVboArenaBytes};
+    FrameProfiler perf_;
+
+    // The open world, if any.
+    std::unique_ptr<render::ChunkRenderer> chunks_;
+    std::unique_ptr<render::WorldStreamer> streamer_;
+    std::unique_ptr<Game> game_;
+    // The session behind a remote world, and the loop's side of it. Both are
+    // on the heap because the parser buffers, the event queue and NetPlay's
+    // scratch packets are large and neither belongs in `App`'s own storage
+    // while a local world is being played.
+    std::unique_ptr<net::ClientSession> session_;
+    std::unique_ptr<NetPlay> net_;
+    // **The page of the entity sheet the player's own skin is on**, as the last
+    // `ensureAtlas` left it, so a session can send it to the others. Empty until
+    // there is a sheet. See core/net/player_skin.hpp.
+    std::vector<u8> ownSkinPage_;
+    // **A session between consoles**, taken from the menu's lobby when the
+    // world opens and given back when it closes. Exactly one of these is ever
+    // set, and `net_` is set with `guest_` because a guest plays a remote
+    // world exactly as it plays a Java server's.
+    std::unique_ptr<HostPlay> host_;
+    std::unique_ptr<GuestPlay> guest_;
+    // `GuiIngame`'s message list -- the server's chat, and this port's own notices.
+    gui::ChatLog chat_;
+    // **The two fire tiles, still running.** `applyAnimatedTiles` bakes a
+    // settled flame into every atlas this loads, which is what a software
+    // reader of it gets; this is the same two simulations kept going at 20 Hz
+    // for the one reader that can show them moving. See
+    // core/texture/texture_fx.hpp and `Renderer::setAtlasTile`.
+    std::unique_ptr<texture::FlameAnimation> flames_;
+    // **And the four fluid tiles, for the same reason.** A build that draws
+    // what a pack holds at water's and lava's tiles draws lava in a red the
+    // client never shows: `TextureLavaFX` pulls green up as the square of the
+    // heat and the static tile has none of it. See core/texture/fluid_fx.hpp.
+    std::unique_ptr<texture::FluidAnimation> fluids_;
+    // **The compass, which in a1.1.2 is a texture and not an item.** Item 345
+    // is a plain `di` with no behaviour at all; the whole of a working compass
+    // is `TextureCompassFX` rewriting one tile of `gui/items.png` every tick with a needle
+    // aimed at the world's spawn. See core/texture/compass_fx.hpp.
+    std::unique_ptr<texture::CompassTexture> compass_;
+    // Which items-sheet tile that is, or -1 for a version with no such item.
+    // Asked of the item table once; it cannot change while this runs.
+    int compassTile_ = -1;
+    settings::WorldSettings worldSettings_;
+    std::string worldDir_;
+
+    std::string packApplied_ = "\x01";  // nothing yet, so the first apply runs
+    Mode mode_ = Mode::Menu;
+    // The one display's 2D list, laid out every frame and read by the touch maths.
+    GuiDraw::List list_;
+    int tvWidth_ = 1280, tvHeight_ = 720;
+    // Set by the menu's Quit; ends the main loop at the top of the next turn.
+    bool quit_ = false;
+    float tvAspect_ = 16.0f / 9.0f;
+
+    // Frame and tick clocks.
+    u32 frame_ = 0;
+    i64 tickCount_ = 0;
+    double tickDebt_ = 0.0;
+    float partial_ = 0.0f;
+    int loadingFrames_ = 0;
+    // Frames since the server placed the player, for the ground grace on the
+    // Downloading Terrain screen.
+    int placedFrames_ = 0;
+
+    // Input edges.
+    bool touchedBefore_ = false;
+    bool touchNew_ = false;      // a finger landed this frame
+    bool touchTaken_ = false;    // ...and something has already claimed it
+    int touchX_ = 0, touchY_ = 0;  // where, in window pixels
+    u32 containerSerial_ = 0;
+    // **A guest's chest or furnace that has been asked for and not yet sent.**
+    // The window opens when the host's contents arrive, never before: a window
+    // on the empty copy a guest grows locally would let the player "take" things
+    // that are not there.
+    struct PendingTile {
+        bool waiting = false;
+        ContainerRequest request;
+        int frames = 0;
+    };
+    PendingTile pendingTile_;
+    // How many refused chunk writes the player has been told about, so the
+    // chat says it when the number moves and not every frame.
+    u32 toldWriteFailures_ = 0;
+    // The palette's own count of the edits it made, so a stack taken out of the
+    // catalogue redraws the hotbar.
+    u32 creativeSerial_ = 0;
+    int repeatDir_ = 0;
+    float repeatTimer_ = 0.0f;
+    // **B closed a screen, so B is not a jump until it is let go.** Closing is
+    // a press and jumping is a hold, so without this the hold that shut the
+    // inventory would still be down on the next frame and the player would
+    // hop out of it. Cleared the moment the button comes up.
+    bool jumpLocked_ = false;
+    // **Buttons this frame has already spent.** A press a menu or a screen used
+    // is struck off the frame so the game does not act on it as well: the pause
+    // menu's A is Resume and the throw. Cleared with every read of the pad,
+    // exactly as `touchTaken_` is.
+    u32 triggerTaken_ = 0;
+    PadStatus pad_;
+    // The user whose options these are.
+    std::string settingsPath_;
+};
+
+}  // namespace mc::nx

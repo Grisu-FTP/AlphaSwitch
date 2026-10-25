@@ -1,0 +1,548 @@
+#include "platform/switch/container.hpp"
+
+#include "core/gui/item_icon.hpp"
+#include "core/item/registry.hpp"
+#include "core/texture/atlas_image.hpp"
+#include "core/gui/paint.hpp"
+
+#include <cstdio>
+
+namespace mc::nx {
+
+namespace {
+
+// a1.1.2's own GUI greys, for a pack that carries no window art. `#C6C6C6` is
+// the panel, with a white bevel above and left and `#555555` below and right;
+// a socket is `#8B8B8B` with the same two bevels the other way round. Nothing
+// here was chosen -- they are the colours in the jar's `inventory.png`.
+constexpr u32 kPanel = 0xFFC6C6C6u;
+constexpr u32 kPanelLight = 0xFFFFFFFFu;
+constexpr u32 kPanelDark = 0xFF555555u;
+constexpr u32 kSocket = 0xFF8B8B8Bu;
+constexpr u32 kSocketDark = 0xFF373737u;
+// `ee` highlights the slot under the pointer with `-2130706433`. There is no
+// pointer here, so it marks the slot the d-pad cursor is on.
+constexpr u32 kHighlight = gui::kArtHighlight;
+// a1.1.2's `drawGradientRect(0, 0, width, height, -1072689136, -804253680)`,
+// the darkening every container screen puts over the world behind it.
+constexpr u32 kDimTop = 0xC0101010u;
+constexpr u32 kDimBottom = 0xD0101010u;
+
+// The icon sheet: one cell per slot, `kCellScale` times a1.1.2's sixteen so a
+// cube's edges land on screen pixels rather than on four-pixel stairs. Four is
+// the television's own GUI scale at 1080p, which is the larger of the two
+// screens and so the one that would show the stairs -- the same reasoning as
+// `Hud::setIconScale`, at a fixed scale because a slot is 16 GUI pixels
+// wherever this window is drawn.
+constexpr int kCellScale = 4;
+constexpr int kCell = gui::kArtSlot * kCellScale;
+constexpr int kSheetColumns = 8;
+// The tallest screen there is: a double chest's 54, the player's 36, and one
+// more cell for the stack on the cursor. Rounded up to whole rows.
+constexpr int kMaxCells = 96;
+constexpr int kSheetRows = kMaxCells / kSheetColumns;
+constexpr int kCursorCell = kMaxCells - 1;
+
+// What drawItemIcon leaves alone reads as transparent: the Surface is RGB565
+// with no alpha, so an untouched colour no icon uses stands in for it.
+constexpr gui::Pixel kKey = gui::rgb565(255, 0, 255);
+
+// Nine, because a chest row is nine slots wide wherever the screen puts it --
+// the same number `container_art.cpp` lays them out in.
+constexpr int kChestColumns = 9;
+
+}  // namespace
+
+bool ContainerScreen::init(const std::vector<u8>& terrainRgba, const std::vector<u8>& itemsRgba)
+{
+    shutdown();
+    terrain_ = terrainRgba;
+    items_ = itemsRgba;
+    for (Texture& t : icons_) {
+        if (!t.create(kSheetColumns * kCell, kSheetRows * kCell)) {
+            return false;
+        }
+    }
+    drawnSerial_ = 0;
+    return true;
+}
+
+void ContainerScreen::shutdown()
+{
+    for (Texture& t : icons_) {
+        t.destroy();
+    }
+}
+
+void ContainerScreen::setSheets(const std::vector<u8>& terrainRgba,
+                                const std::vector<u8>& itemsRgba)
+{
+    terrain_ = terrainRgba;
+    items_ = itemsRgba;
+    drawnSerial_ = 0;  // the icons are redrawn on the next build()
+}
+
+void ContainerScreen::setAnimatedItemsTile(int tile, const u8* texels)
+{
+    if (items_.size() != texture::kAtlasBytes) {
+        return;
+    }
+    texture::blitTile(items_.data(), tile, texels);
+    drawnSerial_ = 0;  // the icons are redrawn on the next build()
+}
+
+void ContainerScreen::openInventory()
+{
+    session_.openInventory();
+    chestScroll_ = 0;
+    rebuildArt();
+    // The first slot of the hand: where the player was already looking, and
+    // the only part of this screen that was on the last one.
+    cursor_ = session_.slotCount() - item::kHotbarSlots;
+    ++serial_;
+    drawnSerial_ = 0;
+}
+
+bool ContainerScreen::openBlock(tick::TickWorld& world, tick::TickWorld::ContainerKind kind,
+                                i32 x, int y, i32 z)
+{
+    bool opened = false;
+    switch (kind) {
+    case tick::TickWorld::ContainerKind::Workbench:
+        // `hx` has no tile entity: the grid is the screen's own and dies with
+        // it, which is why this one cannot fail.
+        session_.openWorkbench(x, y, z);
+        opened = true;
+        break;
+    case tick::TickWorld::ContainerKind::Furnace:
+        opened = session_.openFurnace(world, x, y, z);
+        break;
+    case tick::TickWorld::ContainerKind::Chest:
+        opened = session_.openChest(world, x, y, z);
+        break;
+    }
+    if (!opened) {
+        return false;
+    }
+    // The copy the open just pulled is not a furnace finishing something, so
+    // the caller is not told to redraw for it.
+    session_.takeChanged();
+    chestScroll_ = 0;
+    rebuildArt();
+    // **The first slot that takes a stack.** On a workbench that is the grid's
+    // first cell and not slot 0, which is the take-only result; on a furnace and
+    // a chest slot 0 is where something goes in.
+    cursor_ = kind == tick::TickWorld::ContainerKind::Workbench ? 1 : 0;
+    ++serial_;
+    drawnSerial_ = 0;
+    return true;
+}
+
+// **A chest cart's 27 slots**, which are an entity's and not a cell's:
+// `player.displayGUIChest(minecart)` opens `GuiChest` on the cart itself, so the
+// window, the click rules and the layout are a chest's exactly. The only thing
+// that differs is what the screen is *on*, and `ContainerSession::minecartChest`
+// is what says so -- a cart has no cell for a reach check to test.
+bool ContainerScreen::openMinecartChest(entity::MinecartSystem& carts, u32 cartId)
+{
+    if (!session_.openMinecartChest(carts, cartId)) {
+        return false;
+    }
+    session_.takeChanged();
+    chestScroll_ = 0;
+    rebuildArt();
+    cursor_ = 0;
+    ++serial_;
+    drawnSerial_ = 0;
+    return true;
+}
+
+int ContainerScreen::close(item::ItemStack* out, int max)
+{
+    const int spilled = session_.close(out, max);
+    art_ = gui::ContainerArt{};
+    ++serial_;
+    return spilled;
+}
+
+void ContainerScreen::rebuildArt()
+{
+    gui::buildContainerArt(session_, &art_, chestScroll_);
+    // `buildContainerArt` clamps the scroll itself and reports back what it
+    // used, so what is kept here is what was drawn -- an edge test against a
+    // row the window is not actually showing would scroll the wrong way.
+    chestScroll_ = art_.chestFirstRow;
+    if (cursor_ >= art_.slots) {
+        cursor_ = art_.slots > 0 ? art_.slots - 1 : 0;
+    }
+}
+
+bool ContainerScreen::scrollChest(int rows)
+{
+    if (art_.chestWindowRows <= 0 || art_.chestWindowRows >= art_.chestRows) {
+        return false;  // every screen that fits, which is nearly all of them
+    }
+    const int wanted = art_.chestFirstRow + rows;
+    if (wanted < 0 || wanted > art_.chestRows - art_.chestWindowRows) {
+        return false;
+    }
+    chestScroll_ = wanted;
+    rebuildArt();
+    // **The cursor never scrolls out of sight.** A slot outside the window has
+    // no rectangle, so a cursor left on one would be invisible, unmovable by
+    // the d-pad -- which steps between rectangles -- and still what A clicks.
+    // It comes back to the nearest row of the window, in its own column.
+    if (cursor_ >= 0 && cursor_ < session_.containerSlots() && art_.rect[cursor_].w <= 0) {
+        const int first = art_.chestFirstRow;
+        const int last = first + art_.chestWindowRows - 1;
+        int row = cursor_ / kChestColumns;
+        row = row < first ? first : (row > last ? last : row);
+        cursor_ = row * kChestColumns + cursor_ % kChestColumns;
+    }
+    return true;
+}
+
+bool ContainerScreen::cursorCentre(int* x, int* y) const
+{
+    if (cursor_ < 0 || cursor_ >= art_.slots || art_.rect[cursor_].w <= 0) {
+        return false;
+    }
+    const gui::SlotRect& r = art_.rect[cursor_];
+    *x = r.x + r.w / 2;
+    *y = r.y + r.h / 2;
+    return true;
+}
+
+bool ContainerScreen::scrollAtChestEdge(int dy)
+{
+    if (dy == 0 || art_.chestWindowRows <= 0 || art_.chestWindowRows >= art_.chestRows) {
+        return false;
+    }
+    if (cursor_ < 0 || cursor_ >= session_.containerSlots()) {
+        return false;  // the backpack and the hand scroll nothing
+    }
+    const int row = cursor_ / kChestColumns;
+    const int edge = dy < 0 ? art_.chestFirstRow
+                            : art_.chestFirstRow + art_.chestWindowRows - 1;
+    if (row != edge) {
+        return false;
+    }
+    return scrollChest(dy);
+}
+
+void ContainerScreen::centredOrigin(int screenWidth, int screenHeight, int* x, int* y) const
+{
+    *x = (screenWidth - art_.width) / 2;
+    *y = (screenHeight - art_.height) / 2;
+}
+
+bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world,
+                             item::Inventory& inventory)
+{
+    if (!session_.isOpen()) {
+        return false;
+    }
+    // A screen whose block has gone closes, which is the only answer that
+    // duplicates nothing -- see ContainerSession::pull. The player's own
+    // screen has no block and always answers true.
+    if (!session_.pull(world)) {
+        return true;
+    }
+    if (session_.takeChanged()) {
+        ++serial_;
+        drawnSerial_ = 0;
+    }
+    if (input.close) {
+        return true;
+    }
+    // The furnace's flame and arrow move without anything being clicked.
+    rebuildArt();
+
+    // **A touch names the slot; the d-pad walks to it.** Both end in the same
+    // place, so a finger and a cursor cannot disagree about what a press does.
+    // The two modifiers, Y and X, are a *hold* for a finger and a *press* for
+    // the cursor: taking the hold for the cursor too would fire every frame
+    // the button was down, which empties a stack one item per frame.
+    int clicked = -1;
+    int button = 0;
+    bool quick = false;
+    if (input.touched) {
+        const int slot = gui::containerArtSlotAt(art_, input.touchX, input.touchY);
+        if (slot >= 0) {
+            cursor_ = slot;
+            clicked = slot;
+            quick = input.quickMoveHeld;
+            button = input.rightHeld ? 1 : 0;
+        }
+    } else if (input.stepX != 0 || input.stepY != 0) {
+        // **Stepping off the top or the bottom of a scrolled chest scrolls
+        // it**, and the cursor rides with the content rather than running off
+        // the window. Only inside the chest's own slots, so the backpack is
+        // still one press below the last row once there is nothing left to
+        // scroll to. See `scrollAtChestEdge`.
+        if (scrollAtChestEdge(input.stepY)) {
+            const int moved = cursor_ + input.stepY * kChestColumns;
+            if (moved >= 0 && moved < session_.containerSlots()) {
+                cursor_ = moved;
+            }
+        } else {
+            cursor_ = gui::containerArtStep(art_, cursor_, input.stepX, input.stepY);
+        }
+    } else if (input.quickMove) {
+        clicked = cursor_;
+        quick = true;
+    } else if (input.click) {
+        clicked = cursor_;
+    } else if (input.rightClick) {
+        clicked = cursor_;
+        button = 1;
+    }
+
+    if (clicked < 0) {
+        return false;
+    }
+    // **One place, two rules.** `quickMove` is `lo.a(int)`'s shift-click and
+    // `click` is `slotClick`; both come back saying whether anything moved,
+    // and that answer is what the icon sheet and the HUD are redrawn from.
+    const item::SlotClick result = quick ? session_.quickMove(world, inventory, clicked)
+                                         : session_.click(world, inventory, clicked, button);
+    if (result.changed) {
+        ++serial_;
+        drawnSerial_ = 0;
+    }
+    return false;
+}
+
+void ContainerScreen::redrawIcons(const item::Inventory& inventory)
+{
+    const int width = kSheetColumns * kCell;
+    const int height = kSheetRows * kCell;
+    // **Kept, not made each time.** This is three quarters of a megabyte and
+    // a redraw happens on the frame a stack moved, which is a frame like any
+    // other -- see CONTRIBUTING.md on allocating inside one.
+    scratch_.assign(usize(width) * usize(height), kKey);
+    std::vector<gui::Pixel>& pixels = scratch_;
+    gui::Surface surface;
+    surface.pixels = pixels.data();
+    surface.strideX = 1;
+    surface.strideY = width;
+    surface.width = width;
+    surface.height = height;
+    gui::IconSheets sheets;
+    sheets.terrain = terrain_.data();
+    sheets.items = items_.data();
+
+    const int slots = session_.slotCount() < kCursorCell ? session_.slotCount() : kCursorCell;
+    for (int i = 0; i < slots; ++i) {
+        const item::ItemStack& stack = session_.slotAt(inventory, i);
+        if (stack.empty()) {
+            continue;
+        }
+        gui::drawItemIcon(surface, (i % kSheetColumns) * kCell, (i / kSheetColumns) * kCell,
+                          kCell, sheets, item::ItemId(stack.id));
+        // **The wear bar, over the icon**, which is where
+        // `renderItemOverlayIntoGUI` puts it. One cell per *slot* rather than
+        // per item id is what makes this possible at all: two pickaxes worn
+        // differently are two cells. See `gui::drawWearBar`.
+        gui::drawWearBar(surface, (i % kSheetColumns) * kCell, (i / kSheetColumns) * kCell,
+                         kCell, int(stack.damage),
+                         int(item::def(item::ItemId(stack.id)).durability));
+    }
+    // And the stack on the cursor, in the last cell.
+    if (!session_.cursor().empty()) {
+        const item::ItemStack& held = session_.cursor();
+        gui::drawItemIcon(surface, (kCursorCell % kSheetColumns) * kCell,
+                          (kCursorCell / kSheetColumns) * kCell, kCell, sheets,
+                          item::ItemId(held.id));
+        // A half-worn tool picked up off a slot keeps its bar while it is on
+        // the cursor, which is the only way to tell two of them apart mid-move.
+        gui::drawWearBar(surface, (kCursorCell % kSheetColumns) * kCell,
+                         (kCursorCell / kSheetColumns) * kCell, kCell, int(held.damage),
+                         int(item::def(item::ItemId(held.id)).durability));
+    }
+
+    current_ ^= 1;
+    Texture& t = icons_[current_];
+    for (int y = 0; y < height; ++y) {
+        u8* row = t.row(y);
+        for (int x = 0; x < width; ++x) {
+            const gui::Pixel p = pixels[usize(y) * usize(width) + usize(x)];
+            u8* out = row + x * 4;
+            if (p == kKey) {
+                out[0] = out[1] = out[2] = out[3] = 0;
+                continue;
+            }
+            const int r = (p >> 11) & 0x1F, g = (p >> 5) & 0x3F, b = p & 0x1F;
+            out[0] = u8((r << 3) | (r >> 2));
+            out[1] = u8((g << 2) | (g >> 4));
+            out[2] = u8((b << 3) | (b >> 2));
+            out[3] = 255;
+        }
+    }
+    t.flush();
+}
+
+// a1.1.2's window with no picture of it: the panel, its bevel, and a socket
+// sunk into it wherever a slot is. The sockets come from `art_`, so this and
+// the pack's own art cannot disagree about where a slot is.
+void ContainerScreen::drawPanel(GuiDraw& gui, GuiDraw::List* list, int originX, int originY)
+{
+    const int w = art_.width, h = art_.height;
+    gui.fill(list, originX, originY, w, h, kPanel);
+    gui.fill(list, originX, originY, w, 1, kPanelLight);
+    gui.fill(list, originX, originY, 1, h, kPanelLight);
+    gui.fill(list, originX, originY + h - 1, w, 1, kPanelDark);
+    gui.fill(list, originX + w - 1, originY, 1, h, kPanelDark);
+
+    for (int i = 0; i < art_.slots; ++i) {
+        const gui::SlotRect& r = art_.rect[i];
+        if (r.w <= 0) {
+            continue;  // a chest row scrolled out of the window
+        }
+        // The socket is the slot plus the one-pixel bevel a method of another original class
+        // counts as part of it.
+        const int x = originX + r.x - 1, y = originY + r.y - 1;
+        const int size = r.w + 2;
+        gui.fill(list, x, y, size, size, kSocket);
+        gui.fill(list, x, y, size, 1, kSocketDark);
+        gui.fill(list, x, y, 1, size, kSocketDark);
+        gui.fill(list, x, y + size - 1, size, 1, kPanelLight);
+        gui.fill(list, x + size - 1, y, 1, size, kPanelLight);
+    }
+}
+
+// **The scroll bar of a chest cluster taller than the jar's window**, which
+// the art has no room for: the grid fills the window to six pixels of its edge,
+// so the bar sits just outside the window's right side, level with the rows it
+// scrolls. The thumb is as much of the track as the window is of the cluster,
+// never thinner than the track is wide, and rides with `chestFirstRow`.
+void ContainerScreen::drawChestScrollBar(GuiDraw& gui, GuiDraw::List* list, int originX,
+                                         int originY)
+{
+    const int rows = art_.chestRows;
+    const int window = art_.chestWindowRows;
+    if (window <= 0 || rows <= window) {
+        return;
+    }
+    constexpr int kGap = 3;
+    constexpr int kWidth = 8;
+    const int x = originX + art_.width + kGap;
+    const int top = originY + 17;
+    const int height = window * gui::kArtSlotPitch + 1;
+
+    // The groove, bevelled like a socket, then the thumb like a raised button.
+    gui.fill(list, x - 1, top - 1, kWidth + 2, height + 2, kSocketDark);
+    gui.fill(list, x, top, kWidth, height, kSocket);
+
+    int thumb = height * window / rows;
+    if (thumb < kWidth) {
+        thumb = kWidth;
+    }
+    const int span = rows - window;
+    const int offset = span <= 0 ? 0 : (height - thumb) * art_.chestFirstRow / span;
+    gui.fill(list, x, top + offset, kWidth, thumb, kPanel);
+    gui.fill(list, x, top + offset, kWidth, 1, kPanelLight);
+    gui.fill(list, x, top + offset, 1, thumb, kPanelLight);
+    gui.fill(list, x, top + offset + thumb - 1, kWidth, 1, kPanelDark);
+    gui.fill(list, x + kWidth - 1, top + offset, 1, thumb, kPanelDark);
+}
+
+void ContainerScreen::drawIcon(GuiDraw& gui, GuiDraw::List* list, int cell, int x, int y,
+                               int count)
+{
+    const Texture* sheet = &icons_[current_];
+    constexpr int sheetW = kSheetColumns * kCell;
+    constexpr int sheetH = kSheetRows * kCell;
+    gui.quad(list, sheet, GuiDraw::Blend::Alpha, x, y, gui::kArtSlot, gui::kArtSlot,
+             (cell % kSheetColumns) * kCell, (cell / kSheetColumns) * kCell, kCell, kCell,
+             sheetW, sheetH);
+    // `RenderItem.renderItemOverlayIntoGUI`: the count at the bottom right of
+    // the slot, and above a count of one only.
+    if (count > 1) {
+        char text[8];
+        std::snprintf(text, sizeof(text), "%d", count);
+        gui.text(list, x + 17 - gui.textWidth(text), y + 9, text, 0xFFFFFFFFu);
+    }
+}
+
+void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,
+                            const item::Inventory& inventory, bool dim, int originX,
+                            int originY)
+{
+    if (!session_.isOpen()) {
+        return;
+    }
+    if (serial_ != drawnSerial_) {
+        redrawIcons(inventory);
+        drawnSerial_ = serial_;
+    }
+
+    if (dim) {
+        // Over the whole panel, television border included: a dimmed world
+        // with a bright frame around it would be worse than no dim at all.
+        gui.gradient(list, -list->bleedX(), -list->bleedY(),
+                     list->width + 2 * list->bleedX(), list->height + 2 * list->bleedY(),
+                     kDimTop, kDimBottom);
+    }
+
+    // **The pack's picture, or the same window drawn as fills.** `ArtPiece` is
+    // one `drawTexturedModalRect` -- one rectangle for every screen but a
+    // chest, which is two because its window grows with it.
+    const Texture* window = sheets.windowFor(art_.sheet);
+    if (window != nullptr) {
+        for (int i = 0; i < art_.pieces; ++i) {
+            const gui::ArtPiece& p = art_.piece[i];
+            gui.quad(list, window, GuiDraw::Blend::Alpha, originX + p.x, originY + p.y, p.w, p.h,
+                     p.u, p.v, p.w, p.h, gui::kArtSheetEdge, gui::kArtSheetEdge);
+        }
+        for (int i = 0; i < art_.overlays; ++i) {
+            const gui::ArtPiece& p = art_.overlay[i];
+            gui.quad(list, window, GuiDraw::Blend::Alpha, originX + p.x, originY + p.y, p.w, p.h,
+                     p.u, p.v, p.w, p.h, gui::kArtSheetEdge, gui::kArtSheetEdge);
+        }
+    } else {
+        drawPanel(gui, list, originX, originY);
+    }
+
+    for (int i = 0; i < art_.titles; ++i) {
+        // a field of another original class, which is drawString and not drawStringWithShadow: a1.1.2's
+        // container titles are flat dark grey on the panel.
+        gui.text(list, originX + art_.titleX[i], originY + art_.titleY[i], art_.title[i],
+                 gui::kArtTitleColour, false);
+    }
+
+    drawChestScrollBar(gui, list, originX, originY);
+
+    const int slots = art_.slots < kCursorCell ? art_.slots : kCursorCell;
+    for (int i = 0; i < slots; ++i) {
+        const gui::SlotRect& r = art_.rect[i];
+        const item::ItemStack& stack = session_.slotAt(inventory, i);
+        if (r.w <= 0 || stack.empty()) {
+            continue;
+        }
+        drawIcon(gui, list, i, originX + r.x, originY + r.y, int(stack.count));
+    }
+
+    // **The slot the cursor is on, over its icon and not under it.** `ee`
+    // draws its hovered-slot wash inside the same loop that draws the items,
+    // after `a(mm)` and before the next slot -- so the highlight is on top of
+    // the stack it is highlighting. There is no pointer here, so what it marks
+    // is where the d-pad is.
+    if (cursor_ >= 0 && cursor_ < art_.slots && art_.rect[cursor_].w > 0) {
+        const gui::SlotRect& r = art_.rect[cursor_];
+        gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
+    }
+
+    // **The stack on the cursor, over the slot the cursor is on**, because
+    // there is no mouse pointer here to hang it from. It is drawn last so that
+    // it is over everything, which is what a held stack is, and offset by half
+    // a slot so the stack underneath it is still readable.
+    if (!session_.cursor().empty() && cursor_ >= 0 && cursor_ < art_.slots
+        && art_.rect[cursor_].w > 0) {
+        const gui::SlotRect& r = art_.rect[cursor_];
+        drawIcon(gui, list, kCursorCell, originX + r.x + gui::kArtSlot / 2,
+                 originY + r.y + gui::kArtSlot / 2, int(session_.cursor().count));
+    }
+}
+
+}  // namespace mc::nx

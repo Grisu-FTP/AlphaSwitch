@@ -1,0 +1,528 @@
+#pragma once
+
+// The menus, ported from 3DAlpha's rather than from a1.1.2's.
+//
+// **The screens and their rows are 3DAlpha's**: a title of four buttons, a
+// scrolling list of the worlds actually on the card (not a1.1.2's five fixed
+// slots), a Create World screen, per-world settings with the Extra Settings
+// behind them, one Options list in groups, an Info screen carrying the
+// licences, and a pause menu of Resume / World Settings / Options / Exit
+// World. Difficulty and gamemode live with the world, as they do there, not on
+// the options screen, and the options list is the 3DS build's: distance,
+// sensitivity, controls, pack, skin, audio, music, sound, autosave, profile,
+// info, back.
+//
+// The look is 3DAlpha's too -- its palette, its bevelled buttons, a name on the
+// left of a settings row and the value on the right -- drawn as plain fills
+// rather than out of a field of another original class, which is what the 3DS build does with citro2d.
+// The one thing the Wii U adds is where the explanation goes: 3DAlpha writes it
+// on the bottom screen, and the GamePad is that screen here.
+//
+// Rows that need something this port has not built yet are drawn and disabled,
+// so the shape of the menu is the finished one from the start.
+//
+// **Multiplayer keeps 3DAlpha's shape: two ways to meet another console above
+// the rule, and the saved Java servers below it.** What differs is the radio.
+// There, Host Game and Join Game are two 3DSs over local wireless; **the Wii U
+// has no UDS**, no local wireless mode a title can drive, so both go through
+// AlphaComputer instead -- which is also what makes a Wii U and a 3DS able to
+// play together at all. Below the rule, the saved server list is unchanged,
+// down to the port only being shown when it is not 25565.
+//
+// **The name is never typed.** It is the AlphaComputer display name once this
+// console is logged in, and the Wii U account's own name before that -- see
+// `username()`. A player who could type anything into it would be choosing a
+// name the server has already decided, and the row that used to offer that is
+// now a readout.
+
+#include "core/audio/sound_engine.hpp"
+#include "core/io/file_system.hpp"
+#include "core/net/server_list.hpp"
+#include "platform/switch/guest_play.hpp"
+#include "platform/switch/host_play.hpp"
+#include "platform/switch/online.hpp"
+#include "platform/switch/online_share.hpp"
+#include "core/settings/settings_file.hpp"
+#include "core/settings/world_settings.hpp"
+#include "core/texture/jar_import.hpp"
+#include "core/texture/pack_list.hpp"
+#include "core/texture/skin_list.hpp"
+#include "core/world/format/converter.hpp"
+#include "core/world/world_list.hpp"
+#include "platform/switch/gui_draw.hpp"
+#include "platform/switch/gui_sheets.hpp"
+#include "platform/switch/menu_preview.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace mc::nx {
+
+// One frame of menu input, already reduced to presses (a held direction
+// repeats in the caller).
+struct MenuInput {
+    bool up = false, down = false, left = false, right = false;
+    bool accept = false;
+    bool back = false;
+    bool settings = false;  // X: the highlighted world's own screen
+    bool touched = false;   // a new touch this frame, in GamePad pixels
+    int touchX = 0, touchY = 0;
+    // **The finger landed on the screen carrying the preview**, which on those
+    // screens is the GamePad: there are no rows under it, so the touch can only
+    // work the swap icon. See `App::draw`.
+    bool touchOnPreview = false;
+};
+
+enum class MenuResult {
+    None,
+    PlayWorld,   // worldPath() / worldName(), created first when `creating`
+    Resume,      // back to the game
+    ExitWorld,   // save and leave for the title
+    Respawn,
+    TitleMenu,   // from the game-over screen
+    SettingsChanged,
+    Quit,        // the title screen's Quit: back to the HOME Menu
+    EditText,    // a row wants the system keyboard -- see pendingEdit()
+    SwapScreens, // the Swap screen button; `-` does the same from anywhere
+    JoinServer,  // serverHost() / serverPort() / username()
+    // A session between consoles is ready to become a world: `takeHost` for
+    // the end that owns it, `takeGuest` for the end that joined.
+    HostWorld,
+    JoinSession,
+    SendChat,    // the pause menu's Chat row came back with takeChat()
+    // The confirm screen's Convert was pressed: call `runConvert`, which blocks
+    // and draws its own progress through the callback it is given.
+    ConvertWorld,
+};
+
+// **The swap-screen icon, on every menu screen.** It swaps which display is
+// playing the game, and it is on every screen rather than on a row of the
+// options list because it is not a setting about the game -- it is how the
+// player is holding the console, and the answer can change in the middle of a
+// session.
+//
+// **The Wii U's swap-screens icon, which this console has no use for.** The
+// Switch has one display, so there is nothing to swap and no corner of it is
+// reserved: all three measurements are zero, which empties the touch target and
+// takes the width the icon claimed back from the headings and the text that
+// wrapped clear of it. The names stay so the layout code reads as it did.
+inline constexpr int kSwapIcon = 0;
+inline constexpr int kSwapMargin = 0;
+inline constexpr int kSwapHintWidth = 0;
+
+inline int swapButtonLeft(int width) { return width - kSwapIcon - kSwapMargin; }
+inline int swapButtonTop(int height) { return height - kSwapIcon - kSwapMargin; }
+
+// Generous by the hint's width to the left, so the whole corner is the target
+// rather than the 32 pixels of picture.
+inline bool inSwapButton(int width, int height, int x, int y)
+{
+    const int left = swapButtonLeft(width) - kSwapHintWidth;
+    const int top = swapButtonTop(height);
+    return x >= left && x < width - kSwapMargin / 2 && y >= top
+           && y < height - kSwapMargin / 2;
+}
+
+// What Create World asks for, handed to the caller to make.
+struct NewWorld {
+    std::string name = "World";
+    i64 seed = 0;
+    bool seedChosen = false;  // false: a fresh random one at creation
+    settings::Gamemode gamemode = settings::kNewWorldGamemode;
+    settings::Difficulty difficulty = settings::Difficulty::Normal;
+    // a1.1.2 rolls one world in four snow-covered; the row can force it.
+    enum class Snow { Roll, Yes, No };
+    Snow snow = Snow::Roll;
+    settings::WorldSettings extras;  // the Extra Settings rows
+    // How the chunks are stored, chosen per world: one file per chunk like the
+    // original, or packed region files. Either can be converted afterwards.
+    world::WorldFormat format = world::WorldFormat::Folder;
+};
+
+class Menu {
+public:
+    enum class Screen {
+        Title,
+        Worlds,
+        CreateWorld,
+        WorldSettings,
+        ExtraSettings,
+        Options,
+        TexturePacks,
+        PickJar,
+        Skins,
+        Info,
+        ConfirmDelete,
+        // What converting this world between its two storage shapes will cost,
+        // before anything is written. See `beginConvert`.
+        ConfirmConvert,
+        Multiplayer,
+        EditServer,
+        Disconnected,
+        Profile,
+        // **Where a session is arranged**, from either end: the login, the
+        // join code a host hands out, and the punch that follows. It is one
+        // screen for both because from here the two look the same -- a state,
+        // a code and a way out -- and they differ only in which of them typed
+        // the code. See platform/switch/online.hpp.
+        Session,
+        // **Typing what an imported world will be called and the code that
+        // names it.** Reached from the Worlds list's Import row; nothing is
+        // connected until both are answered and the button below them is
+        // pressed. See platform/switch/online_share.hpp.
+        ImportWorld,
+        // **A world going through AlphaComputer, from either end.** Export
+        // reads World Settings' own world and asks the server for a code;
+        // Import connects with the code `ImportWorld` asked for. One screen
+        // for both, because a transfer looks the same from both sides -- a
+        // status line, a code where there is one, and a way out.
+        Transfer,
+        Pause,
+        GameOver,
+        Loading,
+    };
+
+    void init(io::FileSystem& fs, const std::string& savesDir, settings::GameSettings* settings,
+              const std::string& settingsPath);
+
+    // The menu's own sounds: `random.click` on a press, quieter and lower on a
+    // move, which is 3DAlpha's pair. Null is silence.
+    void setSound(audio::SoundEngine* sound) { sound_ = sound; }
+
+    void open(Screen screen);
+    Screen screen() const { return screen_; }
+    // A line under the heading, in the warning colour, until the next screen.
+    // What the app says when opening a world failed: the menu never learns that
+    // on its own, and a Create World that simply does nothing is a bug report
+    // with nothing in it.
+    void setMessage(std::string text) { message_ = std::move(text); }
+
+    // **Converting the chosen world between Folder and Packed**, which the
+    // confirm screen asks for with `MenuResult::ConvertWorld`. Runs to the end
+    // where it is called -- nothing else is going on with the world closed --
+    // and calls `frame` with the stage and a count so the caller can draw a
+    // frame. The original is untouched until the copy is verified, so stopping
+    // here at any point loses nothing. Afterwards the menu is back on Extra
+    // Settings with the result said.
+    using ConvertFrame = void (*)(void* context, const char* stage, u32 done, u32 total);
+    void runConvert(ConvertFrame frame, void* context);
+    bool inGameScreen() const { return screen_ == Screen::Pause || screen_ == Screen::GameOver; }
+
+    // ---------------------------------------------------------------------
+    // Multiplayer.
+
+    // The server list, freshly read from the card. The Title screen's
+    // Multiplayer row goes through here.
+    void showMultiplayer();
+    // a1.1.2's `GuiDisconnected`: why the session ended, over the backdrop,
+    // with one button back to the list. What `App` calls when a session closed
+    // itself rather than being left.
+    void showDisconnected(const std::string& title, const std::string& detail);
+    // **The pause menu of a world with a server behind it**, which is a1.1.2's
+    // `ie` with a different set of rows: nothing here saves, the world's own
+    // settings are the server's, and there is a line to type.
+    void setMultiplayer(bool multiplayer) { multiplayer_ = multiplayer; }
+    bool multiplayer() const { return multiplayer_; }
+
+    // What `JoinServer` refers to.
+    const std::string& serverHost() const { return joinHost_; }
+    u16 serverPort() const { return joinPort_; }
+    const std::string& serverName() const { return joinName_; }
+
+    // **The name this console plays under, which nobody types.** The
+    // AlphaComputer display name while logged in -- that is the name the server
+    // has decided and the one other consoles will see -- and the Wii U
+    // account's own name otherwise. 3DAlpha's `onlineUsername`, and the same
+    // reason: a name the player could edit would disagree with the one the
+    // server shows the moment they linked an account.
+    std::string username() const;
+
+    // What the Chat row came back with, cleared by the read.
+    std::string takeChat();
+
+    // **The session, handed to whoever runs the world.** Taken on the way in
+    // and given back on the way out, because leaving a world must not drop a
+    // link the player may be about to rejoin through.
+    // **Taking one pins the login.** `HostPlay` and `GuestPlay` borrow their
+    // link from `Online`, which this menu owns and would otherwise let go the
+    // moment it leaves the lobby screen -- and the world opens by leaving it.
+    // See `stopOnline` and `endSession`.
+    std::unique_ptr<HostPlay> takeHost()
+    {
+        sessionLive_ = host_ != nullptr;
+        return std::move(host_);
+    }
+    std::unique_ptr<GuestPlay> takeGuest()
+    {
+        sessionLive_ = guest_ != nullptr;
+        return std::move(guest_);
+    }
+    // The world that was running over the session has closed: the pin comes
+    // off and the login goes with it.
+    void endSession();
+    void putHost(std::unique_ptr<HostPlay> host) { host_ = std::move(host); }
+    void putGuest(std::unique_ptr<GuestPlay> guest) { guest_ = std::move(guest); }
+    // `HostWorld` refers to these.
+    const std::string& hostWorldPath() const { return hostWorldPath_; }
+    const std::string& hostWorldName() const { return hostWorldName_; }
+    // **The host's Login has arrived**, which is when a guest has a world to
+    // enter. Polled by the frame loop after `pumpOnline`.
+    bool guestReady() const;
+
+    // **Once a frame, and only while there is a login to carry.** `Online`
+    // costs nothing while it does not exist, which is the whole of single
+    // player -- see the note at the top of online.hpp -- so this is a null
+    // check and a return until the player opens the Profile screen.
+    void pumpOnline(u32 nowMs);
+
+    // The open world: its settings (Gamemode and Difficulty edit these), its
+    // folder and the name the pause menu shows. Null clears them.
+    void setWorld(settings::WorldSettings* world, const std::string& dir, const std::string& name);
+    void setScore(int score) { score_ = score; }
+    void setLoading(const std::string& title, const std::string& stage, int percent);
+
+    MenuResult update(const MenuInput& input, int drcWidth, int drcHeight);
+
+    // ---------------------------------------------------------------------
+    // The second screen's picture -- platform/switch/menu_preview.hpp.
+    //
+    // 3DAlpha draws a turning diorama of the world under the cursor, a scene in
+    // the pack under it and a row of characters wearing the skins on its bottom
+    // screen; here that screen is whichever display is not carrying the menu.
+    // All of this is inert when the preview would not initialise, in which case
+    // both screens draw the rows as they did before it existed.
+
+    // Which picture this screen wants, or None.
+    PreviewScreen previewScreen() const;
+    // Once a frame while a menu is up: hands the list and the cursor over and
+    // picks up whatever the worker finished.
+    void updatePreview(float seconds);
+    // The 3D half, on the screen `view` names. Between the backdrop and the
+    // labels, which are the two calls below.
+    void drawPreview(const PreviewView& view);
+    // One player into a rectangle of a screen, for the inventory window. See
+    // `MenuPreview::drawPlayer`; nothing when there is no preview.
+    void drawPlayer(const PreviewView& view, const Texture& sheet, const Texture& armourSheet,
+                    int pageX, int pageY,
+                    float footX, float footY, float pixelsPerBlock, int clipX, int clipY,
+                    int clipW, int clipH, const MenuPreview::PlayerPose& pose);
+    void buildPreviewBackdrop(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
+    void buildPreviewLabels(GuiDraw& gui, GuiDraw::List* list) const;
+
+    // A pack was applied: the diorama's colours, the table's slab and the
+    // Default skin all come out of it.
+    void setActivePack(const texture::AtlasImage& atlas);
+
+    // Stops every preview read of this world and waits for one in flight to
+    // notice -- before it is opened, deleted or copied.
+    void quiescePreview(const std::string& worldPath);
+    // `inGame` darkens the world behind instead of drawing the backdrop;
+    // `explain` adds the selected row's explanation (the GamePad's panel).
+    void build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, bool inGame,
+               bool explain) const;
+
+    // Which row asked for the keyboard, what it starts with, and what to do
+    // with what was typed.
+    enum class Edit {
+        None, Name, Seed, ServerName, ServerAddress, ServerPort, Chat, ServerUrl, JoinCode,
+        ImportWorldName, TransferCode
+    };
+    Edit pendingEdit() const { return edit_; }
+    std::string editInitial() const;
+    int editMaxLength() const;
+    void applyEdit(const std::string& text);
+    // The keyboard was dismissed: the row keeps what it had.
+    void cancelEdit() { edit_ = Edit::None; }
+
+    // What PlayWorld refers to.
+    const std::string& worldPath() const { return chosenPath_; }
+    const std::string& worldName() const { return chosenName_; }
+    bool creating() const { return creating_; }
+    const NewWorld& newWorld() const { return newWorld_; }
+
+private:
+    struct Row {
+        int id = 0;
+        std::string name;
+        std::string value;  // empty: a plain button
+        bool enabled = true;
+        u8 group = 0;
+        bool dimValue = false;
+        // **This row shares its line with the next one**, left half and right
+        // half -- 3DAlpha's Host Game / Join Game pair. Two buttons that are
+        // one choice read as one choice; stacked, they read as the top of a
+        // list. The d-pad moves between the halves with left and right and
+        // steps over the pair with up and down, and a touch picks by which
+        // side of the line it landed on.
+        bool half = false;
+    };
+
+    void rows(int width, int height, std::vector<Row>* out) const;
+    // The dirt behind a menu, covering the border as well as the list.
+    void drawBackdrop(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
+    // The preview's list for this screen, and where the cursor is in it (-1 for
+    // a row that has nothing to show, which leaves the picture where it was).
+    std::vector<PreviewRow> previewRows() const;
+    int previewCursor() const;
+    void syncPreview();
+    void drawSwapIcon(GuiDraw& gui, GuiDraw::List* list) const;
+    settings::WorldSettings* target() const;
+    const std::string& targetDir() const;
+    std::string explainRow(int id) const;
+    MenuResult activate(int id, int step);
+    void refreshWorlds();
+    void startOnline(bool hosting);
+    void stopOnline();
+    void leaveSession();
+    // **The internet answer to Import and Export**: World Settings' Export row
+    // and `ImportWorld`'s Go button both land here. Export logs in and uploads
+    // the world under `selectedDir_`/`selectedName_`; import logs in and
+    // downloads whatever `importCode_` names, saving it as `importName_`. See
+    // platform/switch/online_share.hpp.
+    void startOnlineExport();
+    void startOnlineImport();
+    // Once a frame, from `pumpOnline`: starts the job when the login lands,
+    // collects a worker that finished, and leaves once a cancel or a
+    // withdrawal has gone through.
+    void pumpOnlineShare();
+    // Down, and back to World Settings (export) or the world list (a
+    // finished import), or to `ImportWorld` (a failed one, so a mistyped code
+    // is one press and one field away from a second try).
+    void endOnlineShare();
+    // What `kXferAction` and B both do on `Screen::Transfer`: withdraw a share
+    // that is live, cancel one still running, or close a finished one.
+    void handleTransferAction();
+    std::string profileStatusText() const;
+    std::string profileAccountText() const;
+    std::string sessionStatusText() const;
+    std::string sessionPeerText() const;
+    std::string transferStatusText() const;
+    std::string transferActionLabel() const;
+    // Whether `kXferAction` closes the screen outright rather than asking the
+    // worker to stop something first.
+    bool transferClosable() const;
+    void refreshServers();
+    // The working copy in `editing_` written back to the list and the card.
+    void commitServer();
+    void refreshPacks();
+    void refreshSkins();
+    void refreshJars();
+    std::string packLabel() const;
+    // "Off", or the percentage of each television edge being kept clear.
+    std::string tvBorderLabel() const;
+    // "Off", "2x" or "4x".
+    std::string tvRenderHeightLabel() const;
+    std::string skinLabel() const;
+    void saveSettings();
+    void moveCursor(int delta, const std::vector<Row>& list);
+    int rowAt(int x, int y, const std::vector<Row>& list, int width, int height) const;
+    // The index of `cursor_` in `list`, or -1.
+    int cursorIndex(const std::vector<Row>& list) const;
+    void layoutRows(const std::vector<Row>& list, int width, int height, int* top, int* pitch,
+                    int* gap, int* first, int* visible) const;
+
+    io::FileSystem* fs_ = nullptr;
+    std::string savesDir_;
+    settings::GameSettings* settings_ = nullptr;
+    std::string settingsPath_;
+    // The world being played, owned by the caller...
+    settings::WorldSettings* live_ = nullptr;
+    std::string liveDir_, liveName_;
+    // ...and a world picked out of the list with X, read from its own file.
+    settings::WorldSettings selected_;
+    std::string selectedDir_, selectedName_;
+    // Which of the two the World Settings screen is editing.
+    bool editingLive_ = false;
+
+    Screen screen_ = Screen::Title;
+    Screen optionsBack_ = Screen::Title;
+    Screen extrasBack_ = Screen::WorldSettings;
+    int cursor_ = 0;
+    int scroll_ = 0;
+    int infoScroll_ = 0;
+    int score_ = 0;
+    bool creating_ = false;
+    NewWorld newWorld_;
+    Edit edit_ = Edit::None;
+    std::string chosenPath_, chosenName_;
+    // The shape the chosen world is in, read off the card when its screen was
+    // opened; Unknown when it was not (a new world, a world being played).
+    world::WorldFormat chosenFormat_ = world::WorldFormat::Unknown;
+    world::WorldFormat convertTarget_ = world::WorldFormat::Unknown;
+    world::format::ConvertEstimate convertEstimate_;
+    void beginConvert();
+    std::vector<world::WorldEntry> worlds_;
+    std::vector<net::ServerEntry> servers_;
+    // The row `EditServer` is changing, -1 for one being added, and its
+    // working copy -- so Cancel really does cancel.
+    int editingServer_ = -1;
+    net::ServerEntry editing_;
+    std::string joinHost_, joinName_;
+    u16 joinPort_ = net::kDefaultPort;
+    // The Session screen: which end of it this console is, the code that was
+    // typed to get here, and whether the request has been made yet.
+    bool hostWanted_ = false;
+    std::string joinCode_;
+    bool sessionAsked_ = false;
+    // **The world list, opened to choose what to host.** A world hosted between
+    // consoles cannot open straight from the pick: it has to be registered with
+    // the rendezvous server and the player shown the join code first, and none
+    // of that can happen once a world is loading. So the pick lands in the
+    // lobby instead. 3DAlpha's `pickingHost_`.
+    bool pickingHost_ = false;
+    std::string hostWorldPath_, hostWorldName_;
+    std::unique_ptr<HostPlay> host_;
+    std::unique_ptr<GuestPlay> guest_;
+    // The guest's handshake has been started over the punched link.
+    bool guestJoined_ = false;
+    // Somebody outside this menu is holding a session over `online_`, so the
+    // login must not be let go however the screens move. See `takeHost`.
+    bool sessionLive_ = false;
+    // Empty until first asked for; see `username()`.
+    mutable std::string username_;
+    std::string chat_;
+    // **Null until the player asks for it.** Nothing in a single-player
+    // session constructs this, opens a socket or resolves a name.
+    std::unique_ptr<Online> online_;
+    std::string onlineMessage_;
+    // The last account the Profile screen saw, so the row still says who this
+    // console is after the socket has been let go.
+    std::string accountHandle_, accountLabel_;
+    std::string disconnectTitle_, disconnectDetail_;
+    bool multiplayer_ = false;
+    // **A world on its way through AlphaComputer**, and everything the
+    // `Transfer` screen needs to draw it. Null except while one is running.
+    // `shareLeaving_` is the screen waiting for the worker to finish a cancel
+    // or a withdrawal before it goes; `shareError_` is a job that could not
+    // start at all. See platform/switch/online_share.hpp.
+    std::unique_ptr<OnlineShare> share_;
+    bool shareLeaving_ = false;
+    std::string shareError_;
+    // What an incoming world will be called on this card, and the code that
+    // names it -- both asked on `ImportWorld` before anything is connected.
+    std::string importName_;
+    std::string importCode_;
+    std::vector<texture::PackEntry> packs_;
+    std::vector<texture::JarEntry> jars_;
+    std::vector<texture::SkinEntry> skins_;
+    // What the last import said, drawn under the list that caused it.
+    void playClick();
+    void playMoveClick();
+
+    std::string message_;
+    audio::SoundEngine* sound_ = nullptr;
+    std::string loadingTitle_, loadingStage_;
+    int loadingPercent_ = -1;
+
+    // Null when the preview would not initialise; see the note above.
+    std::unique_ptr<MenuPreview> preview_;
+    PreviewScreen previewScreen_ = PreviewScreen::None;
+    bool previewRowsDirty_ = true;
+    // What `MenuPreview::setActivePack` compares against: a pack applied twice
+    // costs nothing, and a pack changed from the Texture Packs screen has to
+    // repaint the diorama.
+    u32 packRevision_ = 0;
+};
+
+}  // namespace mc::nx

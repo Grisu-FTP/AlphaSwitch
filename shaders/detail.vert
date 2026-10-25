@@ -1,0 +1,50 @@
+#version 300 es
+precision highp float;
+precision highp int;
+// Detail and translucent passes: the 16-byte mesh::DetailVertex, for every
+// block that is not a plain cube (flowers, torches, fluids, stairs, ...).
+// A port of 3DAlpha's shaders/detail.v.pica; lighting, texturing and fog must
+// match world.vert exactly or a flower is lit differently from its block.
+//
+//   aPos    s16 x, y, z, face   position in 1/1024 block, 0..16384
+//   aUv     s16 u, v            terrain-atlas coordinates, 1/16384 units
+//   aColour u8  r, g, b, light
+layout(location = 0) in vec4 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aColour;
+
+// The view-projection and the per-draw origin, split for the reason
+// world.vert's own comment gives: a draw costs four floats, not sixteen.
+uniform vec4 uViewProj[4];
+// xyz is the draw's origin in blocks, relative to the origin chunk. **w is the
+// size of one position unit**, as a multiple of the 1/1024 the format's name
+// promises: 1 for every mesher and every entity builder in the project bar one,
+// and 2 for the sign's two, which write 1/512 so that text a sixtieth of a block
+// tall survives being rounded to an integer. See core/render/sign_mesh.hpp and
+// Renderer::setOrigin.
+uniform vec4 uOrigin;
+// Linear fog in x/y (amount = clamp(d * x + y, 0, 1)), or -- while the head is
+// in water or lava -- the exponential curve in z instead, with x/y zeroed so
+// the max below picks it up exclusively. See core/world/view_fog.hpp and
+// Renderer::setFog.
+uniform vec4 uFog;
+
+out vec2 vUv;
+out vec2 vLight;
+out vec4 vColour;
+
+void main()
+{
+    vec4 p = vec4(aPos.xyz * (uOrigin.w * (1.0 / 1024.0)) + uOrigin.xyz, 1.0);
+    gl_Position =
+        vec4(dot(uViewProj[0], p), dot(uViewProj[1], p), dot(uViewProj[2], p), dot(uViewProj[3], p));
+
+    vUv = aUv * (1.0 / 16384.0);
+    float sky = floor(aColour.w * (1.0 / 16.0));
+    float block = aColour.w - sky * 16.0;
+    vLight = (vec2(block, sky) + 0.5) * (1.0 / 16.0);
+
+    float linearFog = gl_Position.w * uFog.x + uFog.y;
+    float expFog = 1.0 - exp2(-gl_Position.w * uFog.z);
+    vColour = vec4(aColour.rgb * (1.0 / 255.0), clamp(max(linearFog, expFog), 0.0, 1.0));
+}

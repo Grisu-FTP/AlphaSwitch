@@ -1,0 +1,56 @@
+#pragma once
+
+// Who is playing: the Switch account this run belongs to, and the save data that
+// account owns.
+//
+// **A Switch identity is a user, not a console** -- the system's own grain. A
+// title launched from the home menu is handed the user who launched it
+// (`accountGetPreselectedUser`); one launched from the Homebrew Menu is not, and
+// asks with the system's user selector instead. Either way the rest of the game
+// sees one `User`.
+//
+// **Each player's options live in that player's own save data.** When the
+// binary is installed as a title (the .nsp), `fsdevMountSaveData` mounts the
+// per-user save its NACP asked for at `save:/`, and `settings.ini` and the
+// identity key go there -- so two people sharing a console have their own
+// render distance, controls and online identity, and neither can read the
+// other's. When it is run from the Homebrew Menu there is no save for a
+// homebrew process to mount, and the same files live under
+// `sdmc:/alpha/users/<id>/` instead. Worlds, texture packs and
+// skins are not per-user: they are shared, big, and the SD card's.
+
+#include "core/util/types.hpp"
+
+#include <string>
+
+namespace mc::nx {
+
+struct User {
+    bool valid = false;
+    std::string name;   // the account's nickname, UTF-8
+    std::string idHex;  // 32 hex characters naming the local account
+    // The 16 bytes the online identity is made from. See `identityName`.
+    u8 deviceId[16] = {};
+};
+
+// Selects the user and mounts their save. Safe to call once, early; false when
+// there is no account service at all, which leaves a valid-but-nameless guest so
+// the game still runs.
+bool userInit();
+void userShutdown();
+
+const User& currentUser();
+
+// True when the user's own save data is mounted at `save:/`.
+bool userSaveMounted();
+
+// Where this user's `settings.ini` lives.
+std::string userSettingsPath();
+// Where this user's online identity key lives.
+std::string userIdentityKeyPath();
+
+// Makes what has been written to the save durable. A no-op when the save is not
+// mounted. Must follow any write to `save:/`; the system does not do it at exit.
+void userCommit();
+
+}  // namespace mc::nx

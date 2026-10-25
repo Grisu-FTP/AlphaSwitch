@@ -22,3 +22,19 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# AlphaSwitch
+/build/
+/build-*/
+/compile_commands.json
+/hacbrewpack_backup/
+/hacbrewpack_nsp/
+*.nro
+*.nsp
+*.nacp
+*.pfs0
+__pycache__/
+
+# Console keys for `make nsp` -- never commit these.
+/.switch/
+*.keys

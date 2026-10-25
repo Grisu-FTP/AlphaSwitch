@@ -1,0 +1,60 @@
+# Working in AlphaSwitch
+
+Minecraft Java Alpha 1.1.2 for the Nintendo Switch; C++17, no exceptions/RTTI. A port of **AlphaU**
+(`../AlphaU`, the Wii U port) and through it **3DAlpha** (`../3DAlpha`), whose core, tests, data and
+behaviour docs were copied here from AlphaU. Preserve format/protocol compatibility. Use the
+session's actual shell (fish).
+
+## Read narrowly
+
+- `docs/switch-port.md` -- what was copied, the cafe->switch module map, what is unverified. Read this
+  first for any platform task.
+- `docs/switch-identity.md` -- the `switch:` identity contract with AlphaComputer.
+- `docs/current-work.md` -- the short, dated handoff for this repo.
+- `docs/task-map.md`, `docs/code-map.md`, `docs/doc-index.md` -- navigation, inherited. Rows naming
+  `src/platform/ctr/...` point at **`../3DAlpha/src/platform/ctr/`**, rows naming
+  `src/platform/cafe/...` at **`../AlphaU/src/platform/cafe/`**; the Switch code is in
+  `src/platform/switch/`.
+- Behaviour docs (`physics-`, `tick-`, `mobs-`, `worldgen-`, `protocol-`, `audio-a1.1.2.md`,
+  `world-format.md`, ...) apply unchanged. `status.md` and `3ds-performance.md` are 3DAlpha's record:
+  its measurements are **3DS measurements**. Don't open `status.md` whole (~53k tokens); use
+  `doc-index.md` ranges.
+
+## Essential constraints
+
+- `src/core` and `src/impl` stay platform-independent: no libnx/EGL/GL headers, no `__SWITCH__`
+  conditionals except a newlib capability check like `posix_file_system.cpp`'s. They should remain
+  syncable with AlphaU and 3DAlpha -- prefer fixing a shared bug in a way that applies to all, and
+  say so when a change should go back.
+- **One display.** Do not reintroduce the GamePad's second-screen features (map, bottom screen,
+  menu previews, swap); the menus are rows, windows are centred.
+- **AArch64 has FMA.** `-ffp-contract=off` stays; never add `-ffast-math`/`-Ofast`. Seed-exact
+  worldgen depends on it; `core/diag/self_check` is the on-console proof.
+- GL is main-thread only. Everything in a field of another original class that is not `GlVboAllocator::allocate/release`
+  must run on the thread that owns the context.
+- IDs and dimensions come from generated registries/config. Version differences use generated
+  feature constants or slots, never version comparisons or preprocessor branches.
+- No allocations in frame hot paths; no main-thread waits on workers; revision checks on worker
+  results. Frames stay under 8 KB (`-Werror=stack-usage=8192`).
+- Preserve unknown NBT. Test negative chunk coordinates for storage changes.
+  **Copy real worlds before opening them:** storage open/close writes locks and level data.
+- Derive Alpha behaviour from the local client jar/JVM tools, not memory or a wiki. Never ship jar
+  contents or require player-supplied game data (textures and sounds are the only optional
+  player-supplied assets).
+- New source files start with a useful summary comment. New core logic needs host coverage.
+  Hardware performance claims need hardware numbers.
+- Commit messages carry no AI attribution trailers.
+
+## Build and verify
+
+```sh
+make                 # NRO: build/a1.1.2/AlphaSwitch-a1.1.2.nro
+make host && make test   # host, ASan/UBSan; ./build-host/3dalpha_tests <substring>
+make nsp             # needs hacBrewPack + keys
+python3 tools/gen_index.py [--check]
+```
+
+Toolchain details: `docs/toolchain-setup.md`. Keep long build/test output in the scratchpad,
+inspect failures and the final result.
+
+After meaningful work, replace the relevant facts in `docs/current-work.md` (keep it short).

@@ -1,0 +1,246 @@
+#include "platform/switch/gui_sheets.hpp"
+
+#include "core/io/posix_file_system.hpp"
+#include "core/item/inventory.hpp"
+#include "core/texture/atlas_image.hpp"
+#include "core/texture/background.hpp"
+#include "core/texture/icon_sheet.hpp"
+
+#include "platform/switch/log.hpp"
+
+#include "libctru_console_8x8_bin.h"
+
+namespace mc::nx {
+
+// In `gui::ArtSheet`'s order: Inventory, Crafting, Container, Furnace.
+const char* const kWindowSheetPaths[kWindowSheetCount] = {
+    "gui/inventory.png",
+    "gui/crafting.png",
+    "gui/container.png",
+    "gui/furnace.png",
+};
+
+namespace {
+
+void put(std::vector<u8>& rgba, int x, int y, u8 r, u8 g, u8 b, u8 a)
+{
+    u8* p = &rgba[(usize(y) * kGuiSheetEdge + usize(x)) * 4];
+    p[0] = r;
+    p[1] = g;
+    p[2] = b;
+    p[3] = a;
+}
+
+// One 200 x 20 button row: a flat face with a one-pixel dark outline and a
+// light bevel inside it. `face` and `bevel` differ by state.
+void buttonRow(std::vector<u8>& rgba, int top, u8 face, u8 bevel, u8 outline)
+{
+    for (int y = 0; y < kButtonHeight; ++y) {
+        for (int x = 0; x < kButtonSheetWidth; ++x) {
+            const bool edge = x == 0 || y == 0 || x == kButtonSheetWidth - 1 || y == kButtonHeight - 1;
+            const bool light = !edge && (x == 1 || y == 1);
+            const bool dark = !edge && (x == kButtonSheetWidth - 2 || y == kButtonHeight - 2);
+            const u8 v = edge ? outline : (light ? bevel : (dark ? u8(face / 2) : face));
+            put(rgba, x, top + y, v, v, u8(v + (v < 250 ? 4 : 0)), 255);
+        }
+    }
+}
+
+// A stand-in a field of another original class; see the header for what goes where and why.
+void buildGuiStandIn(std::vector<u8>* out)
+{
+    std::vector<u8>& rgba = *out;
+    rgba.assign(usize(kGuiSheetEdge) * kGuiSheetEdge * 4, 0);
+    // The hotbar strip, 182 x 22, with nine bevelled slots 20 apart.
+    for (int y = 0; y < 22; ++y) {
+        for (int x = 0; x < 182; ++x) {
+            const bool edge = x == 0 || y == 0 || x == 181 || y == 21;
+            if (edge) {
+                put(rgba, x, y, 16, 16, 16, 230);
+            } else {
+                put(rgba, x, y, 58, 58, 62, 200);
+            }
+        }
+    }
+    for (int slot = 0; slot < item::kHotbarSlots; ++slot) {
+        const int left = 2 + slot * 20;
+        for (int y = 2; y < 20; ++y) {
+            for (int x = left; x < left + 18; ++x) {
+                const bool dark = x == left || y == 2;
+                const bool light = x == left + 17 || y == 19;
+                if (dark) {
+                    put(rgba, x, y, 22, 22, 26, 230);
+                } else if (light) {
+                    put(rgba, x, y, 112, 112, 118, 230);
+                } else {
+                    put(rgba, x, y, 38, 38, 42, 210);
+                }
+            }
+        }
+    }
+    // The selection box, 24 x 22: a two-pixel light frame.
+    for (int y = 0; y < 22; ++y) {
+        for (int x = 0; x < 24; ++x) {
+            if (x < 2 || y < 2 || x >= 22 || y >= 20) {
+                put(rgba, x, 22 + y, 236, 236, 236, 255);
+            }
+        }
+    }
+    // The three button rows.
+    buttonRow(rgba, kButtonDisabledV, 44, 60, 0);
+    buttonRow(rgba, kButtonNormalV, 110, 160, 0);
+    buttonRow(rgba, kButtonHoveredV, 130, 190, 240);
+}
+
+// Core's heart/armour/bubble stand-in, plus the crosshair `icons.png` keeps
+// in its first 16 x 16 cell: a thin plus, white, for the inverting blend.
+void buildIconsStandIn(std::vector<u8>* out)
+{
+    texture::buildIconStandIn(out);
+    std::vector<u8>& rgba = *out;
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 16; ++x) {
+            put(rgba, x, y, 0, 0, 0, 0);
+        }
+    }
+    for (int i = 3; i <= 11; ++i) {
+        put(rgba, i, 7, 255, 255, 255, 255);
+        put(rgba, 7, i, 255, 255, 255, 255);
+    }
+}
+
+// libctru's console font, **each glyph left-aligned by its own empty
+// columns**, then measured by core with a1.1.2's rule (last lit column + 2).
+//
+// core/gui/text's fontFromBitmap removes only the margin every glyph shares,
+// which keeps a console font's grid: libctru centres its glyphs in the cell,
+// so "l" and "A" advance 7 and 8 and text reads nearly monospaced. On the 3DS
+// that suits a small panel; on a TV it pushed a1.1.2's own labels ("Render
+// distance: NORMAL") out of the 150-wide buttons the original sized for its
+// proportional font. Aligning per glyph gives the proportions the layouts
+// assume. The space keeps core's forced advance.
+void buildFallbackFont(texture::FontImage* out)
+{
+    out->rgba.assign(texture::kFontBytes, 0);
+    out->sourceEdge = texture::kFontEdge;
+    const u8* table = libctru_console_8x8_bin;
+    for (int code = 0; code < 256; ++code) {
+        const u8* rows = table + usize(code) * 8;
+        u8 used = 0;
+        for (int row = 0; row < 8; ++row) {
+            used |= rows[row];
+        }
+        int shift = 0;
+        while (shift < 7 && used != 0 && (used & (0x80 >> shift)) == 0) {
+            ++shift;
+        }
+        const int cellX = (code % texture::kFontGlyphsPerEdge) * texture::kFontCellPixels;
+        const int cellY = (code / texture::kFontGlyphsPerEdge) * texture::kFontCellPixels;
+        for (int row = 0; row < 8; ++row) {
+            const u8 bits = u8(rows[row] << shift);
+            for (int col = 0; col < 8; ++col) {
+                if ((bits & (0x80 >> col)) != 0) {
+                    u8* texel = &out->rgba[(usize(cellY + row) * texture::kFontEdge
+                                            + usize(cellX + col)) * 4];
+                    texel[0] = texel[1] = texel[2] = texel[3] = 255;
+                }
+            }
+        }
+    }
+    texture::measureGlyphWidths(out->rgba.data(), out->widths);
+}
+
+}  // namespace
+
+bool GuiSheets::init(const std::vector<u8>& terrainRgba)
+{
+    std::vector<u8> sheet;
+    buildGuiStandIn(&sheet);
+    if (!gui.create(kGuiSheetEdge, kGuiSheetEdge)) {
+        return false;
+    }
+    gui.upload(sheet.data());
+
+    buildIconsStandIn(&sheet);
+    if (!icons.create(kGuiSheetEdge, kGuiSheetEdge)) {
+        return false;
+    }
+    icons.upload(sheet.data());
+
+    // No pack path: core falls back to the atlas's own dirt tile.
+    io::PosixFileSystem fs;
+    texture::AtlasImage atlas;
+    atlas.rgba = terrainRgba;
+    std::vector<u8> tile;
+    texture::buildBackground(fs, "", atlas, &tile);
+    if (tile.size() == texture::kBackgroundBytes
+        && background.create(texture::kBackgroundEdge, texture::kBackgroundEdge)) {
+        background.upload(tile.data());
+    } else {
+        logPrintf("gui: no backdrop tile");
+    }
+
+    buildFallbackFont(&fallbackFont_);
+    font = fallbackFont_;
+    return !font.empty();
+}
+
+void GuiSheets::setGui(const std::vector<u8>& guiRgba)
+{
+    if (guiRgba.size() == usize(kGuiSheetEdge) * kGuiSheetEdge * 4) {
+        gui.upload(guiRgba.data());
+        return;
+    }
+    std::vector<u8> sheet;
+    buildGuiStandIn(&sheet);
+    gui.upload(sheet.data());
+}
+
+void GuiSheets::setWindow(gui::ArtSheet sheet, const std::vector<u8>& rgba)
+{
+    const int i = int(sheet);
+    if (rgba.size() != usize(kGuiSheetEdge) * kGuiSheetEdge * 4) {
+        // The pack has none. The texture is left alone rather than destroyed:
+        // `hasWindow` is what the screen reads, and a texture the GPU may
+        // still be holding is not something to free mid-frame.
+        hasWindow[i] = false;
+        return;
+    }
+    if (!window[i].valid() && !window[i].create(kGuiSheetEdge, kGuiSheetEdge)) {
+        hasWindow[i] = false;
+        return;
+    }
+    window[i].upload(rgba.data());
+    hasWindow[i] = true;
+}
+
+void GuiSheets::setIcons(const std::vector<u8>& iconsRgba)
+{
+    if (iconsRgba.size() == usize(kGuiSheetEdge) * kGuiSheetEdge * 4) {
+        icons.upload(iconsRgba.data());
+        return;
+    }
+    std::vector<u8> sheet;
+    buildIconsStandIn(&sheet);
+    icons.upload(sheet.data());
+}
+
+void GuiSheets::setBackground(const std::vector<u8>& tile)
+{
+    if (tile.size() == texture::kBackgroundBytes && background.valid()) {
+        background.upload(tile.data());
+    }
+}
+
+void GuiSheets::shutdown()
+{
+    gui.destroy();
+    icons.destroy();
+    background.destroy();
+    for (int i = 0; i < kWindowSheetCount; ++i) {
+        window[i].destroy();
+        hasWindow[i] = false;
+    }
+}
+
+}  // namespace mc::nx

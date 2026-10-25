@@ -31,6 +31,8 @@
 // container window exactly as the GamePad's did.
 
 #include "core/gui/chat_log.hpp"
+#include "core/util/memory_plan.hpp"
+#include "core/world/chunk_cache.hpp"
 #include "core/io/posix_file_system.hpp"
 #include "core/net/client_session.hpp"
 #include "core/render/chunk_renderer.hpp"
@@ -174,6 +176,12 @@ private:
     // Loads the named pack (empty: the built-in Dev Art) into every sheet.
     void applyPack(const std::string& name);
     int meshDistance() const;
+    // **How the heap is shared out for the render distance**, from what it has
+    // left now. `reclaimable` is what a world already open holds that is about to
+    // be given back (the old arena, twice, and the columns).
+    MemoryPlan memoryPlan(usize reclaimable) const;
+    // The chunk cache's sizes, for a streamer about to open.
+    static world::ChunkCache::Config cacheConfigFor(const MemoryPlan& plan);
 
     io::PosixFileSystem fs_;
     settings::GameSettings settings_;
@@ -198,7 +206,7 @@ private:
     i32 signEditX_ = 0;
     int signEditY_ = 0;
     i32 signEditZ_ = 0;
-    GlVboAllocator allocator_{kVboArenaBytes};
+    GlVboAllocator allocator_{0};
     FrameProfiler perf_;
 
     // The open world, if any.

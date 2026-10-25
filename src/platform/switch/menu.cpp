@@ -2486,7 +2486,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // Headings, 3DAlpha's for each screen.
     switch (screen_) {
     case Screen::Title:
-        gui.centredText(list, w / 2, 30, "AlphaU", kInk, true, 3);
+        gui.centredText(list, w / 2, 30, "AlphaSwitch", kInk, true, 3);
         gui.centredText(list, w / 2, 72, mcver::kDisplay, kInkDim);
         break;
     case Screen::Worlds:
@@ -2606,7 +2606,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         // The licences, scrolled a line at a time.
         std::vector<std::string> lines;
         const int wrapWidth = w - 40;
-        gui.wrap(std::string("AlphaU ") + about::kVersion + "\n\n" + about::kDisclaimer + "\n\n"
+        gui.wrap(std::string("AlphaSwitch ") + about::kVersion + "\n\n" + about::kDisclaimer + "\n\n"
                      + about::kLicence,
                  wrapWidth, &lines);
         for (const about::Credit& credit : about::credits()) {

@@ -146,16 +146,6 @@ private:
     usize bytes_ = 0;
 };
 
-// How much memory the world's section meshes get, as one arena (see
-// `GlVboAllocator`). **It exists twice** -- the CPU array the pool writes into and
-// the GL buffer the driver keeps -- and both come out of the memory the process
-// was given, which under the Homebrew Menu's applet mode is a few hundred
-// megabytes. A world at the default distance draws 2-8 MB of it
-// (docs/3ds-performance.md); the pool's own budget is a little under the arena so
-// first-fit fragmentation has room to be wrong in.
-inline constexpr usize kVboArenaBytes = 56u << 20;
-inline constexpr usize kVboBudgetBytes = 40u << 20;
-
 // A place in a GL buffer a draw reads from.
 struct BufferRef {
     GLuint buffer = 0;
@@ -180,6 +170,12 @@ public:
     // "this tier is full" and answers by evicting.
     explicit GlVboAllocator(usize arenaBytes) : arenaBytes_(arenaBytes) {}
     ~GlVboAllocator() override;
+
+    // Gives the arena a new size. Only while nothing is allocated from it -- the
+    // pool has been shut down -- and on the main thread: the CPU array and the GL
+    // buffer are dropped and made again, lazily, at the new size.
+    void resize(usize arenaBytes);
+    usize arenaBytes() const { return arenaBytes_; }
 
     void* allocate(usize bytes, render::VboTier tier) override;
     void release(void* pointer, usize bytes, render::VboTier tier) override;

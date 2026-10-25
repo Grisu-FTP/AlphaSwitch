@@ -3,7 +3,7 @@
 
     tools/make_packaging_art.py [version-badge]
 
-AlphaU ships no Mojang content, so its HOME Menu art is drawn here from
+AlphaSwitch ships no Mojang content, so its HOME Menu art is drawn here from
 nothing: a flat isometric cube and the project's name. Run by hand when the art
 should change; the PNGs it writes are checked in, and the build only reads them.
 
@@ -82,7 +82,7 @@ def splash(w: int, h: int, badge: str) -> Image.Image:
     d = ImageDraw.Draw(img)
     unit = h / 720
     cube(d, w / 2, h * 0.44, 120 * unit)
-    centred_text(d, h * 0.64, "AlphaU", font(round(84 * unit)), TEXT, w)
+    centred_text(d, h * 0.64, "AlphaSwitch", font(round(84 * unit)), TEXT, w)
     centred_text(d, h * 0.64 + 104 * unit, badge, font(round(36 * unit)), MUTED, w)
     return img
 

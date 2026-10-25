@@ -10,7 +10,7 @@ namespace {
 
 // The game tag a session is filed under. Cross-play is allowed, and a player
 // should still be able to see what they are joining.
-constexpr char kGame[] = "3ds";
+constexpr char kGame[] = "switch";
 
 }  // namespace
 

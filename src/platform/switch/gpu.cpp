@@ -411,6 +411,22 @@ const GlVboAllocator::State* GlVboAllocator::state() const
     return state_;
 }
 
+void GlVboAllocator::resize(usize arenaBytes)
+{
+    arenaBytes_ = arenaBytes;
+    if (state_ == nullptr) {
+        return;
+    }
+    gpuFree(state_->cpu);
+    state_->cpu = nullptr;
+    if (state_->buffer != 0) {
+        glDeleteBuffers(1, &state_->buffer);
+        state_->buffer = 0;
+    }
+    state_->free.clear();
+    state_->failed = false;
+}
+
 GlVboAllocator::~GlVboAllocator()
 {
     if (state_ != nullptr) {

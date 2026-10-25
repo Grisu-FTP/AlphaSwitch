@@ -29,6 +29,7 @@
 
 #include "platform/switch/clock.hpp"
 #include "platform/switch/log.hpp"
+#include "platform/switch/memory.hpp"
 #include "platform/switch/user.hpp"
 
 #include <switch.h>
@@ -54,10 +55,6 @@ const char* const kRoot = "sdmc:/alpha";
 
 // a1.1.2's "NORMAL", and what an unset render distance plays as.
 constexpr int kDefaultMeshDistance = 8;
-
-// The pool of section meshes: see `kVboBudgetBytes`, which is a little under the
-// arena it is carved from.
-constexpr usize kVertexBudgetBytes = kVboBudgetBytes;
 
 constexpr double kTickSeconds = 0.05;  // 20 ticks a second
 constexpr int kMaxTicksPerFrame = 5;   // a hitch is slowness, not a jump
@@ -101,6 +98,29 @@ void selfCheck()
 
 }  // namespace
 
+MemoryPlan App::memoryPlan(usize reclaimable) const
+{
+    const usize total = heapTotalBytes();
+    const usize free = heapFreeBytes() + reclaimable;
+    const MemoryPlan plan = planMemory(free > total ? total : free, total, meshDistance());
+    logPrintf("memory: heap %u MB, %u MB free, distance %d -> meshes %u MB (x2), columns %u MB, "
+              "cache %u+%u MB",
+              unsigned(total >> 20), unsigned(free >> 20), meshDistance(),
+              unsigned(plan.meshArenaBytes >> 20), unsigned(plan.columnBudgetBytes >> 20),
+              unsigned(plan.cleanCacheBytes >> 20), unsigned(plan.dirtyCacheBytes >> 20));
+    return plan;
+}
+
+world::ChunkCache::Config App::cacheConfigFor(const MemoryPlan& plan)
+{
+    world::ChunkCache::Config config;
+    config.cleanCapBytes = plan.cleanCacheBytes;
+    config.dirtyCapBytes = plan.dirtyCacheBytes;
+    // Let the dirty cap grow with the heap, as the core's hint allows.
+    config.dirtyCapMaxBytes = plan.dirtyCacheBytes * 4;
+    return config;
+}
+
 int App::meshDistance() const
 {
     return settings_.renderDistance > 0 ? settings_.renderDistance : kDefaultMeshDistance;
@@ -111,6 +131,7 @@ bool App::init()
     // Before any world opens, which is what setWorkerThreadOps requires and
     // also when the first worker (the sound engine's) is created.
     installWorkerThreadOps();
+    installHeapQuery();
 
     selfCheck();
 
@@ -278,18 +299,21 @@ bool App::openWorld()
         logPrintf("world: %s has no settings file", worldDir_.c_str());
     }
 
+    const MemoryPlan plan = memoryPlan(0);
+    allocator_.resize(plan.meshArenaBytes);
     chunks_ = std::make_unique<render::ChunkRenderer>();
     render::ChunkRendererConfig chunkConfig;
     chunkConfig.meshDistance = meshDistance();
-    chunkConfig.budget = {0, kVertexBudgetBytes};
+    chunkConfig.budget = {0, plan.meshBudgetBytes};
     chunkConfig.meshBudgetPerFrame = 16;
     chunks_->reset(&allocator_, chunkConfig);
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(true);
     streamer_->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
-    world::ChunkCache::Config cacheConfig;
+    world::ChunkCache::Config cacheConfig = cacheConfigFor(plan);
     cacheConfig.threaded = true;
     streamer_->setCacheConfig(cacheConfig);
     if (!streamer_->open(worldDir_.c_str(), meshDistance(), nowMillis())) {
@@ -339,15 +363,18 @@ bool App::openServer()
     worldSettings_ = settings::WorldSettings{};
     worldSettings_.gamemode = settings::Gamemode::Survival;
 
+    const MemoryPlan plan = memoryPlan(0);
+    allocator_.resize(plan.meshArenaBytes);
     chunks_ = std::make_unique<render::ChunkRenderer>();
     render::ChunkRendererConfig chunkConfig;
     chunkConfig.meshDistance = meshDistance();
-    chunkConfig.budget = {0, kVertexBudgetBytes};
+    chunkConfig.budget = {0, plan.meshBudgetBytes};
     chunkConfig.meshBudgetPerFrame = 16;
     chunks_->reset(&allocator_, chunkConfig);
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(false);
     streamer_->setAutosaveSeconds(0);
     if (!streamer_->openRemote(meshDistance())) {
@@ -420,18 +447,21 @@ bool App::openHostedWorld()
         logPrintf("world: %s has no settings file", worldDir_.c_str());
     }
 
+    const MemoryPlan plan = memoryPlan(0);
+    allocator_.resize(plan.meshArenaBytes);
     chunks_ = std::make_unique<render::ChunkRenderer>();
     render::ChunkRendererConfig chunkConfig;
     chunkConfig.meshDistance = meshDistance();
-    chunkConfig.budget = {0, kVertexBudgetBytes};
+    chunkConfig.budget = {0, plan.meshBudgetBytes};
     chunkConfig.meshBudgetPerFrame = 16;
     chunks_->reset(&allocator_, chunkConfig);
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(true);
     streamer_->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
-    world::ChunkCache::Config cacheConfig;
+    world::ChunkCache::Config cacheConfig = cacheConfigFor(plan);
     cacheConfig.threaded = true;
     streamer_->setCacheConfig(cacheConfig);
     // **Before the world opens**, because the generator is built inside `open`
@@ -519,15 +549,18 @@ bool App::openGuestWorld()
     worldSettings_.gamemode = guest_->gamemode();
     worldSettings_.difficulty = guest_->difficulty();
 
+    const MemoryPlan plan = memoryPlan(0);
+    allocator_.resize(plan.meshArenaBytes);
     chunks_ = std::make_unique<render::ChunkRenderer>();
     render::ChunkRendererConfig chunkConfig;
     chunkConfig.meshDistance = meshDistance();
-    chunkConfig.budget = {0, kVertexBudgetBytes};
+    chunkConfig.budget = {0, plan.meshBudgetBytes};
     chunkConfig.meshBudgetPerFrame = 16;
     chunks_->reset(&allocator_, chunkConfig);
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(false);
     streamer_->setAutosaveSeconds(0);
     // **What the other end actually sends.** A Java server sends ten columns
@@ -1701,6 +1734,17 @@ void App::frame(float dt)
                     // WorldStreamer::setMeshDistance.
                     render::ChunkRendererConfig config = chunks_->config();
                     config.meshDistance = meshDistance();
+                    // **Re-planned for the new distance.** The pool is emptied
+                    // first so its blocks go back to the arena they came from,
+                    // then the arena is made the size the new view wants, and
+                    // what the open world already holds counts as free again.
+                    const usize reclaim =
+                        allocator_.arenaBytes() * 2 + streamer_->stats().blockBytes;
+                    chunks_->shutdown();
+                    const MemoryPlan plan = memoryPlan(reclaim);
+                    allocator_.resize(plan.meshArenaBytes);
+                    config.budget = {0, plan.meshBudgetBytes};
+                    streamer_->setMemoryBudget(plan.columnBudgetBytes);
                     chunks_->reset(&allocator_, config);
                     streamer_->setMeshDistance(meshDistance(), *chunks_);
                     renderer_->setMeshDistance(meshDistance());

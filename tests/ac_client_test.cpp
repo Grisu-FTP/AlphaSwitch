@@ -104,6 +104,31 @@ bool same(const std::vector<u8>& got, const u8* expected, usize size)
 
 #define CHECK_SENT(transport, vector) CHECK(same((transport).last(), vector, sizeof(vector)))
 
+// **One of the server's vectors that carries the game label, with this port's name in it.** The server
+// prints its vectors with the game label `3ds`; this build says `switch` (so a
+// player browsing sessions sees what they are joining), and that is the only
+// byte range that differs. Everything else is still the server's own bytes.
+std::vector<u8> asSwitch(const u8* vector, usize size)
+{
+    std::vector<u8> out(vector, vector + size);
+    const u8 from[] = {0x00, 0x03, '3', 'd', 's'};
+    const u8 to[] = {0x00, 0x06, 's', 'w', 'i', 't', 'c', 'h'};
+    for (usize i = 0; i + sizeof(from) <= out.size(); ++i) {
+        if (std::memcmp(&out[i], from, sizeof(from)) == 0) {
+            out.erase(out.begin() + long(i), out.begin() + long(i + sizeof(from)));
+            out.insert(out.begin() + long(i), to, to + sizeof(to));
+            break;
+        }
+    }
+    return out;
+}
+
+#define CHECK_SENT_SWITCH(transport, bytes)                                   \
+    do {                                                                       \
+        const std::vector<u8> expected_ = asSwitch(bytes, sizeof(bytes));        \
+        CHECK(same((transport).last(), expected_.data(), expected_.size()));   \
+    } while (0)
+
 const Endpoint kServer = v4(203, 0, 113, 1, kDefaultPort);
 
 // Drives a client all the way to Ready using the server's own Challenge and
@@ -681,7 +706,7 @@ TEST(hosting_listing_and_joining_are_the_servers_own_bytes)
     // characters its host reads out, not walked into off a public list.
     client.hostSession("New World", 4, true);
     client.pump(10);
-    CHECK_SENT(transport, test::kAcHostSession);
+    CHECK_SENT_SWITCH(transport, test::kAcHostSession);
 
     client.onDatagram(test::kAcSessionOpened, sizeof(test::kAcSessionOpened), 20);
     CHECK(client.takeEvent() == Event::SessionOpened);
@@ -690,7 +715,7 @@ TEST(hosting_listing_and_joining_are_the_servers_own_bytes)
 
     client.listSessions();
     client.pump(30);
-    CHECK_SENT(transport, test::kAcListSessions);
+    CHECK_SENT_SWITCH(transport, test::kAcListSessions);
     client.onDatagram(test::kAcSessionList, sizeof(test::kAcSessionList), 40);
     CHECK(client.takeEvent() == Event::SessionsListed);
     CHECK_EQ(int(client.sessions().size()), 2);

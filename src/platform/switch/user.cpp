@@ -52,10 +52,20 @@ bool userInit()
     gAccountUp = true;
 
     AccountUid uid = {};
-    bool have = R_SUCCEEDED(accountGetPreselectedUser(&uid)) && accountUidIsValid(&uid);
+    const Result preselected = accountGetPreselectedUser(&uid);
+    bool have = R_SUCCEEDED(preselected) && accountUidIsValid(&uid);
+    // Which way the user was found says whether the system opened them for us
+    // (launched from HOME, so the profile shows on the running title and the
+    // play time is theirs) or an applet had to ask.
+    logPrintf("user: preselected 0x%x (%s)", unsigned(preselected), have ? "used" : "none");
     if (!have) {
-        have = R_SUCCEEDED(accountTrySelectUserWithoutInteraction(&uid, false))
-               && accountUidIsValid(&uid);
+        // Only when there is nothing to choose between: with several users the
+        // system's selector must be shown, or the first one plays as everyone.
+        s32 users = 0;
+        if (R_SUCCEEDED(accountGetUserCount(&users)) && users == 1) {
+            have = R_SUCCEEDED(accountTrySelectUserWithoutInteraction(&uid, false))
+                   && accountUidIsValid(&uid);
+        }
     }
     if (!have) {
         // Launched from the Homebrew Menu with more than one user on the console:
@@ -97,7 +107,32 @@ bool userInit()
     gUser.idHex = hex(gUser.deviceId, sizeof(gUser.deviceId));
 
     // This user's own save, if this binary is a title with one to mount.
-    gSaveMounted = R_SUCCEEDED(fsdevMountSaveData("save", ownProgramId(), uid));
+    const u64 program = ownProgramId();
+    Result mounted = fsdevMountSaveData("save", program, uid);
+    if (R_FAILED(mounted)) {
+        // **The system does not make a user's save for the title; the title
+        // does** (nn::fs::EnsureSaveData). Sizes come from the NACP's
+        // `user_account_save_data_size`, and the owner is the title itself.
+        FsSaveDataAttribute attribute = {};
+        attribute.application_id = 0;  // the running title
+        attribute.uid = uid;
+        attribute.save_data_type = FsSaveDataType_Account;
+        FsSaveDataCreationInfo info = {};
+        info.save_data_size = 0x100000;
+        info.journal_size = 0x80000;
+        info.available_size = 0x4000;
+        info.owner_id = program;
+        info.save_data_space_id = FsSaveDataSpaceId_User;
+        FsSaveDataMetaInfo meta = {};
+        const Result created = fsCreateSaveDataFileSystem(&attribute, &info, &meta);
+        logPrintf("user: mount 0x%x; create 0x%x", unsigned(mounted), unsigned(created));
+        mounted = fsdevMountSaveData("save", program, uid);
+        if (R_FAILED(mounted)) {
+            logPrintf("user: mount after create 0x%x (program %016llx)", unsigned(mounted),
+                      (unsigned long long)program);
+        }
+    }
+    gSaveMounted = R_SUCCEEDED(mounted);
     logPrintf("user: %s (%s), %s", gUser.name.c_str(), gUser.idHex.c_str(),
               gSaveMounted ? "save data mounted" : "no save data; options on the SD card");
     if (!gSaveMounted) {

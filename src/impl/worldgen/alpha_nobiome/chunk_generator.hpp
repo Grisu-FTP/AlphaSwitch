@@ -376,6 +376,10 @@ private:
         // Empty for the overwhelming majority of entries: eight tries a chunk
         // and nearly all of them refused.
         std::vector<world::TileEntity> tileEntities;
+
+        // Sand, gravel and spring cells a pass wrote into this column, owed an
+        // `onBlockAdded` -- see ChunkColumn::pendingAdds. Handed over by `finish`.
+        std::vector<world::PendingAdd> pendingAdds;
     };
 
     static constexpr u8 kFinalMask = 0x0F;
@@ -490,6 +494,7 @@ private:
     // Reused across populations so a chunk with no dungeon in it -- nearly
     // every one -- allocates nothing on the generation worker.
     PopulationSideEffects sideEffects_;
+    std::vector<world::PendingAdd> added_;  // scratch for the pass in flight
     std::unique_ptr<world::ChunkColumn> loaded_;
 
     Stats stats_;

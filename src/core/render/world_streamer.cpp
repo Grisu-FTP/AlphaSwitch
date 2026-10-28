@@ -152,6 +152,7 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
     light_ = std::make_unique<world::LightUpdater>(lightAccess);
 
     builder_.reserveQuads(4096);
+    startMeshPool();
     return true;
 }
 
@@ -304,6 +305,10 @@ void WorldStreamer::tickBlockChanged(void* ctx, i32 x, int y, i32 z)
         // reads this whenever it next looks rather than at the moment of the
         // write. See `blockChangeSerial`.
         cell->mapSerial = ++self->blockSerial_;
+        if (cell->maskDirty == 0) {
+            self->maskPending_.emplace_back(cx, cz);
+        }
+        cell->maskDirty = u8(cell->maskDirty | (1u << (y / world::Section::kSize)));
         // **...and the coordinate goes on the list, once.** A fluid rewrites
         // hundreds of blocks in this chunk in one tick and every one of them
         // arrives here; `ChunkQueue::push` answers the second and the
@@ -318,6 +323,27 @@ void WorldStreamer::tickBlockChanged(void* ctx, i32 x, int y, i32 z)
     if (self->blockWatcher_ != nullptr) {
         self->blockWatcher_(self->blockWatcherCtx_, x, y, z);
     }
+}
+
+void WorldStreamer::refreshMasks(ChunkRenderer& renderer)
+{
+    for (const auto& [cx, cz] : maskPending_) {
+        Cell* cell = loadedCell(cx, cz);
+        if (cell == nullptr || cell->column == nullptr || cell->maskDirty == 0) {
+            continue;
+        }
+        for (int sy = 0; sy < world::ChunkColumn::kSectionCount; ++sy) {
+            if ((cell->maskDirty & (1u << sy)) == 0) {
+                continue;
+            }
+            cell->masks[sy] = mesh::computeVisibility(cell->column->section(sy), visScratch_);
+            if (cell->published) {
+                renderer.setSectionVisibility(cx, sy, cz, cell->masks[sy]);
+            }
+        }
+        cell->maskDirty = 0;
+    }
+    maskPending_.clear();
 }
 
 void WorldStreamer::stepTicks(ChunkRenderer& renderer, int ticks)
@@ -1455,6 +1481,7 @@ void WorldStreamer::setCubeFormat(mesh::CubeFormat format, ChunkRenderer& render
         return;
     }
     builder_.setCubeFormat(format);
+    meshPool_.setCubeFormat(format);
     republishAll(renderer);
 }
 
@@ -1467,6 +1494,7 @@ void WorldStreamer::setGreedy(bool on, ChunkRenderer& renderer)
     // should mesh the way the setting says without anyone having to call this
     // again.
     builder_.setGreedy(on);
+    meshPool_.setGreedy(on);
     if (open_) {
         republishAll(renderer);
     }
@@ -1575,6 +1603,9 @@ void WorldStreamer::close(i64 nowMillis, void* progressContext, SaveProgressFn p
     // user of the slot, and joining it is what makes the rest of this function
     // single-threaded again.
     stopWorker(&report);
+    // Also before the grid goes: a job's snapshot is its own copy, but its
+    // result names columns that are about to stop existing.
+    meshPool_.stop();
     report.stage(kSaveStageCollecting, tickDirtyCells_);
 
     // Anything a tick changed and the autosave has not picked up yet. This has
@@ -1784,6 +1815,7 @@ bool WorldStreamer::openRemote(int meshDistance)
     light_ = std::make_unique<world::LightUpdater>(lightAccess);
 
     builder_.reserveQuads(4096);
+    startMeshPool();
     return true;
 }
 
@@ -1897,6 +1929,7 @@ void WorldStreamer::applyRegion(ChunkRenderer& renderer, const net::MapChunkRegi
             for (int sy = 0; sy < world::ChunkColumn::kSectionCount; ++sy) {
                 cell->masks[sy] = mesh::computeVisibility(cell->column->section(sy), visScratch_);
             }
+            cell->maskDirty = 0;
             if (cell->published) {
                 renderer.dropColumn(cx, cz);
                 cell->published = false;
@@ -2148,6 +2181,7 @@ void WorldStreamer::adoptColumn(Cell& cell, std::unique_ptr<world::ChunkColumn> 
     for (int sy = 0; sy < world::ChunkColumn::kSectionCount; ++sy) {
         cell.masks[sy] = mesh::computeVisibility(column->section(sy), visScratch_);
     }
+    cell.maskDirty = 0;
     // **The tick's column cache holds a raw pointer at whatever was here.**
     // Replacing the cell's column leaves that pointer at a freed object, and
     // TickWorld's contract says whoever moves a column has to say so. It was
@@ -2719,6 +2753,25 @@ bool WorldStreamer::meshSection(const VisibleSection& section, ChunkRenderer& re
         }
     }
 
+    // **A remesh beside the player stays on this thread.** Breaking a block
+    // must show this frame, and a job that goes out and comes back is at least
+    // a frame late. Anything else -- first meshes, and everything further than
+    // the neighbouring columns -- is background work. A section that already has
+    // a mesh (or a recorded empty one) is a remesh; kNoMesh is a first mesh.
+    const bool nearCamera = std::abs(section.chunkX - centreX_) <= 1
+                            && std::abs(section.chunkZ - centreZ_) <= 1;
+    const bool remesh = section.slot != SectionField::kNoMesh;
+    if (meshPool_.threaded() && !(nearCamera && remesh)) {
+        if (meshPool_.inFlight(section.chunkX, sy, section.chunkZ)) {
+            return true;
+        }
+        // No free slot is the pool saying it is full, which ends the frame's
+        // submitting exactly as a full VBO pool ends its uploading.
+        return meshPool_.submit(section.chunkX, sy, section.chunkZ,
+                                renderer.sectionRevision(section.chunkX, sy, section.chunkZ),
+                                neighbourhood);
+    }
+
     builder_.clear();
     scratch_.fill(neighbourhood, sy);
     mesh::meshSection(scratch_, builder_);
@@ -2746,6 +2799,58 @@ bool WorldStreamer::meshSection(const VisibleSection& section, ChunkRenderer& re
     return true;
 }
 
+void WorldStreamer::startMeshPool()
+{
+    // Four jobs in flight: each is a 23 KB snapshot, and the worker finishes one
+    // in well under a frame, so more would only queue.
+    constexpr int kMeshSlots = 4;
+    meshPool_.setGreedy(builder_.greedy());
+    meshPool_.setCubeFormat(builder_.cubeFormat());
+    meshPool_.start(kMeshSlots, meshThreaded_, 4096);
+}
+
+// Collects what the mesh thread has finished, on the main thread, before the
+// frame submits anything new. Uploading is the part that has to be here: GL and
+// the VBO pool are main-thread only.
+void WorldStreamer::drainMeshes(ChunkRenderer& renderer)
+{
+    mesh::MeshPool::Result done;
+    while (meshPool_.poll(&done)) {
+        const Cell* cell = find(done.chunkX, done.chunkZ);
+        const bool current =
+            cell != nullptr && cell->state == CellState::Loaded
+            && done.revision == renderer.sectionRevision(done.chunkX, done.sectionY, done.chunkZ);
+        if (!current) {
+            // The section changed after the snapshot, so the section is still
+            // dirty (or unmeshed) and the walk will ask for it again. Uploading
+            // this would show geometry that was already wrong.
+            ++stats_.meshStaleThisFrame;
+            ++stats_.meshStaleTotal;
+            meshPool_.release(done.slot);
+            continue;
+        }
+
+        const mesh::MeshBuilder& built = *done.builder;
+        if (built.empty()) {
+            renderer.noteEmptySection(done.chunkX, done.sectionY, done.chunkZ);
+            ++stats_.emptyThisFrame;
+        } else {
+            const mesh::MeshRanges ranges = built.ranges();
+            staging_.resize(ranges.total());
+            built.copyTo(staging_.data());
+            if (renderer.uploadSection(done.chunkX, done.sectionY, done.chunkZ, staging_.data(),
+                                       ranges)) {
+                ++stats_.meshedThisFrame;
+                ++stats_.meshedAsyncThisFrame;
+                ++stats_.meshAsyncTotal;
+            }
+            // A refused upload leaves the section dirty or unmeshed; it comes
+            // round again and the work is lost, which the budget keeps small.
+        }
+        meshPool_.release(done.slot);
+    }
+}
+
 void WorldStreamer::update(ChunkRenderer& renderer, i32 cameraChunkX, i32 cameraChunkZ,
                        const Budget& budget)
 {
@@ -2753,6 +2858,8 @@ void WorldStreamer::update(ChunkRenderer& renderer, i32 cameraChunkX, i32 camera
     stats_.columnsLoadedThisFrame = 0;
     stats_.meshedThisFrame = 0;
     stats_.emptyThisFrame = 0;
+    stats_.meshedAsyncThisFrame = 0;
+    stats_.meshStaleThisFrame = 0;
     stats_.generatedThisFrame = 0;
     stats_.adoptedThisFrame = 0;
     stats_.generateMicros = 0;
@@ -2766,6 +2873,8 @@ void WorldStreamer::update(ChunkRenderer& renderer, i32 cameraChunkX, i32 camera
     // column the next few hundred lines can drop, re-adopt or mesh, and this is
     // the line that says it is not. See `offerColumnWork`.
     reclaimColumnWork();
+
+    refreshMasks(renderer);
 
     // Moving the centre invalidates nothing by itself -- the grid wraps -- but
     // a cell now holding a column from outside the new radius has to go, or it
@@ -2965,6 +3074,7 @@ void WorldStreamer::update(ChunkRenderer& renderer, i32 cameraChunkX, i32 camera
 
     // Anything the walk asked for, up to the budget. The queue is already cut
     // to it by the renderer and is ordered nearest first.
+    drainMeshes(renderer);
     const bool timed = budget.meshNanos > 0 && budget.clockNanos != nullptr;
     const i64 meshStart = timed ? budget.clockNanos() : 0;
     for (const VisibleSection& section : renderer.meshQueue()) {

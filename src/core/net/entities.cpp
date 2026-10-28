@@ -272,6 +272,7 @@ bool RemoteEntities::apply(const Packet& packet, tick::TickWorld* world)
         player->yaw = fromByteAngle(packet.integer(4));
         player->pitch = fromByteAngle(packet.integer(5));
         player->prevYaw = player->yaw;
+        player->renderYaw = player->prevRenderYaw = player->yaw;
         player->prevPitch = player->pitch;
         player->targetYaw = player->yaw;
         player->targetPitch = player->pitch;
@@ -298,9 +299,19 @@ bool RemoteEntities::apply(const Packet& packet, tick::TickWorld* world)
     case packet::Collect:
         // `bm`: the collected entity is gone, and whoever collected it is told
         // separately with Add To Inventory. a1.1.2 animates the item flying to
-        // the collector; this does not, so it simply goes.
+        // the collector, so it does when it knows where the collector is and
+        // simply goes when it does not.
         if (items_ != nullptr) {
-            items_->removeById(i32(packet.integer(0)));
+            const RemotePlayer* collector = findPlayer(i32(packet.integer(1)));
+            if (collector != nullptr) {
+                items_->collectById(i32(packet.integer(0)), collector->x, collector->y + 0.9,
+                                    collector->z);
+            } else if (hasLocalFeet_) {
+                items_->collectById(i32(packet.integer(0)), localFeet_[0], localFeet_[1] + 0.9,
+                                    localFeet_[2]);
+            } else {
+                items_->removeById(i32(packet.integer(0)));
+            }
         }
         removePlayer(i32(packet.integer(0)));
         return true;
@@ -477,6 +488,7 @@ void RemoteEntities::tick(const tick::TickWorld* world)
         player.prevY = player.y;
         player.prevZ = player.z;
         player.prevYaw = player.yaw;
+        player.prevRenderYaw = player.renderYaw;
         player.prevPitch = player.pitch;
         player.prevLimbAmount = player.limbAmount;
         ++player.ticksExisted;
@@ -514,6 +526,7 @@ void RemoteEntities::tick(const tick::TickWorld* world)
         }
         player.limbAmount += (speed - player.limbAmount) * 0.4f;
         player.limbSwing += player.limbAmount;
+        player.turnBody(dx, dz);
 
         // `EntityPlayer`'s field's swing counter, exactly as the local hand runs it.
         player.prevSwing = player.swing;
@@ -588,6 +601,33 @@ void RemoteEntities::clear()
     skins_.clear();
     playerCount_ = 0;
     unhandledSpawns_ = 0;
+}
+
+void RemotePlayer::turnBody(double movedX, double movedZ)
+{
+    // `EntityLiving`'s field's heading block, as `MobSystem::headingAndLight` runs it for an
+    // animal, plus the line only a player reaches: a swinging arm squares the
+    // body up to the look (taking the rotation yaw as the body angle while a
+    // swing is in progress).
+    const auto wrap = [](float degrees) {
+        while (degrees < -180.0f) degrees += 360.0f;
+        while (degrees >= 180.0f) degrees -= 360.0f;
+        return degrees;
+    };
+    float heading = renderYaw;
+    if (std::sqrt(movedX * movedX + movedZ * movedZ) > 0.05) {
+        heading = float(std::atan2(movedZ, movedX) * 180.0 / 3.14159265358979323846) - 90.0f;
+    }
+    if (swing > 0.0f) {
+        heading = yaw;
+    }
+    renderYaw += wrap(heading - renderYaw) * 0.3f;
+    float headTurn = wrap(yaw - renderYaw);
+    headTurn = headTurn < -75.0f ? -75.0f : (headTurn > 75.0f ? 75.0f : headTurn);
+    renderYaw = yaw - headTurn;
+    if (headTurn * headTurn > 2500.0f) {
+        renderYaw += headTurn * 0.2f;
+    }
 }
 
 }  // namespace mc::net

@@ -824,5 +824,5 @@ TEST(every_icon_at_every_size_is_pixel_stable)
             }
         }
     }
-    CHECK(hash == 0x84349d2753b1db79ull);
+    CHECK(hash == 0x4c72fb73a68a3084ull);
 }

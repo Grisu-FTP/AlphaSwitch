@@ -87,6 +87,11 @@ public:
     void setColumn(i32 chunkX, i32 chunkZ, const mesh::SectionVisibility* perSection);
     void clearColumn(i32 chunkX, i32 chunkZ);
 
+    // Replaces one section's mask in a column that is already published, leaving
+    // its meshes alone. A block edit can open or seal a path through a section,
+    // and the mask published with the column is otherwise never revisited.
+    void setSectionVisibility(i32 chunkX, int sectionY, i32 chunkZ, mesh::SectionVisibility mask);
+
     mesh::SectionVisibility visibility(i32 chunkX, int sectionY, i32 chunkZ) const;
 
     // **One column resolved once**, for a caller that is about to ask several

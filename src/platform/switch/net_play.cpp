@@ -92,6 +92,7 @@ void NetPlay::apply(const net::Packet& p, render::WorldStreamer& world,
 
     // **The entities first**, because everything below is about the world or
     // this player and nothing below is about them. See core/net/entities.hpp.
+    entities_.setLocalFeet(game.body().x, game.body().box.minY, game.body().z);
     if (entities_.apply(p, world.worldTick())) {
         return;
     }
@@ -425,7 +426,7 @@ void NetPlay::forwardDrops(entity::ItemEntitySystem& drops)
     // -- handing those back would ask the server to make a second copy of
     // everything it had just sent, every tick, for ever.
     for (int i = 0; i < drops.count(); ++i) {
-        if (drops[i].entityId == 0) {
+        if (drops[i].entityId == 0 && !drops[i].collecting()) {
             session_.send(net::pickupSpawnFor(drops[i]));
         }
     }

@@ -65,11 +65,16 @@ constexpr int kMaxPaintingVertices = 8 * render::kPaintingMaxVertices;
 // and no draw call of their own -- a biped is a box model off the same entity
 // sheet. Eight is `net::WorldServer::kMaxPlayers` with room over.
 constexpr int kMaxRemotePlayers = 8;
+// ...and room for this console's own body in the third-person views.
+constexpr int kMaxBodies = kMaxRemotePlayers + 1;
+// Armour is at most ten boxes a body; a held item is at most one sprite.
+constexpr int kMaxArmourVertices = kMaxBodies * render::kArmourPreviewVertices;
+constexpr int kMaxCarriedVertices = kMaxBodies * render::kMaxHeldItemVertices;
 // The animals, the cage miniatures and the other players share one buffer and
 // one draw. Each is given room of its own rather than the remainder, so a field
 // of sheep cannot make a spawner's zombie or a visitor invisible.
 constexpr int kMaxMobVertices = render::kMobMaxVertices + render::kSpawnerMaxVertices
-                                + kMaxRemotePlayers * render::kRemotePlayerVerticesEach;
+                                + kMaxBodies * render::kRemotePlayerVerticesEach;
 
 // **The eye's block, folded into the matrix.** Every entity builder is handed
 // this as its origin rather than the origin chunk the terrain uses: a
@@ -303,6 +308,9 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         && fireBuf_.create(render::kEntityFireMaxVertices, kDetail)
         && signBuf_.create(render::kSignMaxVertices, kDetail)
         && heldBuf_.create(render::kMaxHeldItemVertices, kDetail)
+        && bodyArmourBuf_.create(kMaxArmourVertices, kDetail)
+        && bodyHeldBuf_[0].create(kMaxCarriedVertices, kDetail)
+        && bodyHeldBuf_[1].create(kMaxCarriedVertices, kDetail)
         && waterOverlayBuf_.create(render::kWaterOverlayVertices, kDetail)
         && fireOverlayBuf_.create(render::kFireOverlayVertices, kDetail);
     if (!buffers) {
@@ -595,7 +603,8 @@ void Renderer::shutdown()
     for (Scratch* b : {&outlineBuf_, &breakBuf_, &itemBuf_, &particleBuf_, &fallingBuf_,
                        &tntBuf_, &tntFlashBuf_, &paintingBuf_, &arrowBuf_, &boatBuf_,
                        &cartBuf_, &cartBlockBuf_, &mobBuf_, &mobShellBuf_, &mobEyeBuf_,
-                       &fireBuf_, &signBuf_, &heldBuf_, &waterOverlayBuf_}) {
+                       &fireBuf_, &signBuf_, &heldBuf_, &waterOverlayBuf_, &bodyArmourBuf_,
+                       &bodyHeldBuf_[0], &bodyHeldBuf_[1]}) {
         b->destroy();
     }
     scene_ = EntityScene{};
@@ -688,7 +697,8 @@ void Renderer::prepareEntities()
 {
     for (Scratch* b : {&itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &tntFlashBuf_,
                        &paintingBuf_, &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_,
-                       &mobBuf_, &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_}) {
+                       &mobBuf_, &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_,
+                       &bodyHeldBuf_[0], &bodyHeldBuf_[1]}) {
         b->clear();
     }
     itemTerrainCount_ = 0;
@@ -890,12 +900,31 @@ void Renderer::prepareEntities()
             written += render::buildSpawnerMobs(*scene_.spawners, ox, oy, oz, partial_,
                                                 verts + written, render::kSpawnerMaxVertices);
         }
+        render::PlayerPasses bodies;
+        bodies.body = verts + written;
+        bodies.bodyMax = kMaxMobVertices - written;
+        if (bodyArmourBuf_.valid() && hasArmourSheet_) {
+            bodies.armour = static_cast<mesh::DetailVertex*>(bodyArmourBuf_.write(frameParity_));
+            bodies.armourMax = bodyArmourBuf_.max();
+        }
+        for (int sheet = 0; sheet < 2; ++sheet) {
+            if (bodyHeldBuf_[sheet].valid() && (sheet == 0 || hasItemSheet_)) {
+                bodies.held[sheet] =
+                    static_cast<mesh::DetailVertex*>(bodyHeldBuf_[sheet].write(frameParity_));
+                bodies.heldMax[sheet] = bodyHeldBuf_[sheet].max();
+            }
+        }
         if (scene_.players != nullptr) {
             syncPlayerSkins(scene_.players->skins());
-            written += render::buildRemotePlayers(
-                *scene_.players, ox, oy, oz, partial_, verts + written,
-                kMaxRemotePlayers * render::kRemotePlayerVerticesEach);
+            render::buildRemotePlayers(*scene_.players, ox, oy, oz, partial_, &bodies);
         }
+        if (scene_.self != nullptr) {
+            render::buildSelfPlayer(*scene_.self, ox, oy, oz, partial_, &bodies);
+        }
+        written += bodies.bodyCount;
+        bodyArmourBuf_.wrote(frameParity_, bodies.armourCount);
+        bodyHeldBuf_[0].wrote(frameParity_, bodies.heldCount[0]);
+        bodyHeldBuf_[1].wrote(frameParity_, bodies.heldCount[1]);
         mobBuf_.wrote(frameParity_, written);
 
         // **`gq`'s render pass 0**: the slime's outer jelly, the one thing in
@@ -976,7 +1005,8 @@ void Renderer::prepareEntities()
     entityVertices_ = 0;
     for (const Scratch* b : {&itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &paintingBuf_,
                              &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_, &mobBuf_,
-                             &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_}) {
+                             &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_,
+                             &bodyHeldBuf_[0], &bodyHeldBuf_[1]}) {
         entityVertices_ += b->count();
     }
 }
@@ -1050,6 +1080,9 @@ void Renderer::drawEntities()
     drawSpan(cartBuf_, entity_, 0, cartBuf_.count());
     drawSpan(cartBlockBuf_, terrain_, 0, cartBlockBuf_.count());
     drawSpan(mobBuf_, entity_, 0, mobBuf_.count());
+    drawSpan(bodyArmourBuf_, armour_, 0, bodyArmourBuf_.count());
+    drawSpan(bodyHeldBuf_[0], terrain_, 0, bodyHeldBuf_[0].count());
+    drawSpan(bodyHeldBuf_[1], items_, 0, bodyHeldBuf_[1].count());
 
     // **The two blended mob passes.** Depth writes go off and the test relaxes
     // to `LEQUAL`: both redraw geometry that the pass above has already written
@@ -1350,7 +1383,8 @@ void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
         const float lines = worldHeight_ > 0 ? float(worldHeight_) : float(config_.viewportHeight);
         const float focalPixels =
             lines * 0.5f / std::tan(config_.fovDegrees * (3.14159265358979f / 360.0f));
-        const float seam[4] = {kSeamPixels / focalPixels, kSeamFloorBlocks, 0.0f, 0.0f};
+        const float seam[4] = {kSeamPixels / focalPixels, kSeamFloorBlocks,
+                               0.0f, 0.0f};
         if (pipeline.uSeam >= 0) {
             gfx::uniform4(pipeline.uSeam, seam, 1);
         }

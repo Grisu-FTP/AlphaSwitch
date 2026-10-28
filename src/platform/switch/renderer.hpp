@@ -449,6 +449,8 @@ private:
     Scratch itemBuf_, particleBuf_, fallingBuf_, tntBuf_, tntFlashBuf_, paintingBuf_;
     Scratch arrowBuf_, boatBuf_, cartBuf_, cartBlockBuf_, mobBuf_, mobShellBuf_, mobEyeBuf_;
     Scratch fireBuf_, signBuf_, heldBuf_, waterOverlayBuf_, fireOverlayBuf_;
+    // What bodies wear (armour sheet) and carry (terrain and items sheets).
+    Scratch bodyArmourBuf_, bodyHeldBuf_[2];
 
     // The spans inside the buffers that hold more than one sheet's geometry.
     // 3DAlpha builds both before either is drawn for a reason that holds here

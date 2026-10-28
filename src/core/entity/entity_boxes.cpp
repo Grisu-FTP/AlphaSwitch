@@ -75,7 +75,7 @@ void solidBoxes(void* ctx, const AABB& swept, const void* self,
     emitPool(entities->mobs, swept, self, sink, sinkCtx,
              [](const Mob& m) { return m.alive ? &m.body.box : nullptr; });
     emitPool(entities->items, swept, self, sink, sinkCtx,
-             [](const ItemEntity& i) { return i.alive() ? &i.box : nullptr; });
+             [](const ItemEntity& i) { return i.alive() && !i.collecting() ? &i.box : nullptr; });
     emitPool(entities->arrows, swept, self, sink, sinkCtx,
              [](const Arrow& a) { return a.alive ? &a.box : nullptr; });
     emitPool(entities->paintings, swept, self, sink, sinkCtx,

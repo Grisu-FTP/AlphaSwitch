@@ -121,7 +121,7 @@ void takeApart(const WorldVertex* v, std::vector<UnitFace>& out, Run* run = null
     }
 
     // The UVs cover exactly w by h copies of one tile from its slot's start,
-    // in by the inset at both ends -- a run that sampled one tile stretched,
+    // in by the inset at the start -- a run that sampled one tile stretched,
     // or strayed into the next slot, fails here.
     int minU = v[0].u, maxU = v[0].u, minV = v[0].v, maxV = v[0].v;
     for (int c = 1; c < 4; ++c) {
@@ -132,8 +132,8 @@ void takeApart(const WorldVertex* v, std::vector<UnitFace>& out, Run* run = null
     }
     CHECK_EQ(minU % mesh::kCubeUvPerSlot, mesh::kCubeUvGutter + mesh::kCubeUvInset);
     CHECK_EQ(minV % mesh::kCubeUvPerSlot, mesh::kCubeUvGutter + mesh::kCubeUvInset);
-    CHECK_EQ(maxU - minU, w * mesh::kCubeUvPerTile - 2 * mesh::kCubeUvInset);
-    CHECK_EQ(maxV - minV, h * mesh::kCubeUvPerTile - 2 * mesh::kCubeUvInset);
+    CHECK_EQ(maxU - minU, w * mesh::kCubeUvPerTile);
+    CHECK_EQ(maxV - minV, h * mesh::kCubeUvPerTile);
     const int slot = (minV / mesh::kCubeUvPerSlot) * mesh::kCubeSlotsPerEdge
                      + minU / mesh::kCubeUvPerSlot;
     CHECK(slot < mesh::kCubeAtlas.slotCount);
@@ -583,7 +583,12 @@ TEST(the_cube_atlas_holds_each_tile_three_times_over_inside_a_gutter)
         const int slotStart = slotAxis * mesh::kCubeUvPerSlot;
         CHECK_EQ(mesh::cubeUvStart(slotAxis) - slotStart, mesh::kCubeUvGutter + mesh::kCubeUvInset);
         CHECK_EQ(slotStart + mesh::kCubeUvPerSlot - mesh::cubeUvEnd(slotAxis, mesh::kCubeRepeat),
-                 mesh::kCubeUvGutter + mesh::kCubeUvInset);
+                 mesh::kCubeUvGutter - mesh::kCubeUvInset);
+        // One tile of UV per block, whatever the run's length.
+        for (int tiles = 1; tiles <= mesh::kCubeRepeat; ++tiles) {
+            CHECK_EQ(mesh::cubeUvEnd(slotAxis, tiles) - mesh::cubeUvStart(slotAxis),
+                     tiles * mesh::kCubeUvPerTile);
+        }
     }
 
     // The slots nobody claimed are left out of the upload altogether.

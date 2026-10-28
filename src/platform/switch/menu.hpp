@@ -440,6 +440,8 @@ private:
     Screen extrasBack_ = Screen::WorldSettings;
     int cursor_ = 0;
     int scroll_ = 0;
+    // The list size `build` last drew into, which is what the cursor must scroll against.
+    mutable int listWidth_ = 427, listHeight_ = 240;
     int infoScroll_ = 0;
     int score_ = 0;
     bool creating_ = false;

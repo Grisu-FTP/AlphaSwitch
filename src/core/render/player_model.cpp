@@ -54,7 +54,7 @@ void bipedModel(ModelPart* out)
 }
 
 void posePlayer(ModelPart* parts, float limbSwing, float limbAmount, float ageTicks,
-                float headYaw, float headPitch, float swingProgress, bool sneaking)
+                float headYaw, float headPitch, float swingProgress, bool sneaking, bool holding)
 {
     parts[kBipedHead].angleY = headYaw / kDegreesPerRadian;
     parts[kBipedHead].angleX = headPitch / kDegreesPerRadian;
@@ -66,6 +66,11 @@ void posePlayer(ModelPart* parts, float limbSwing, float limbAmount, float ageTi
     parts[kBipedArmLeft].angleX = MathHelper::cos(phase) * 2.0f * limbAmount * 0.5f;
     parts[kBipedArmRight].angleZ = 0.0f;
     parts[kBipedArmLeft].angleZ = 0.0f;
+    // **`ModelBiped`'s field, an item in the right hand**: the arm is half as wide a swing and
+    // held a tenth of a turn forward, which is what raises it to carry the item.
+    if (holding) {
+        parts[kBipedArmRight].angleX = parts[kBipedArmRight].angleX * 0.5f - kPi * 0.1f;
+    }
     parts[kBipedLegRight].angleX = MathHelper::cos(phase) * kLegAmplitude * limbAmount;
     parts[kBipedLegLeft].angleX = MathHelper::cos(phase + kPi) * kLegAmplitude * limbAmount;
     parts[kBipedLegRight].angleY = 0.0f;
@@ -168,7 +173,7 @@ int armourMaterialOf(int itemId)
 }
 
 int buildPlayerArmour(const ModelPart* parts, const int* materials, const Placement& place,
-                      mesh::DetailVertex* out, int max)
+                      mesh::DetailVertex* out, int max, u8 light)
 {
     constexpr int kUnitsPerTexel = mesh::kUvUnitsPerAtlas / 256;
     // Which parts each slot shows: `RenderPlayer`'s method's seven `showModel` stores.
@@ -199,7 +204,7 @@ int buildPlayerArmour(const ModelPart* parts, const int* materials, const Placem
             }
             ModelPart grown = parts[part];
             grown.grow += slot == 2 ? 0.5f : 1.0f;
-            const int count = buildBox(grown, place, texture::EntitySkin::Player, 0xFF,
+            const int count = buildBox(grown, place, texture::EntitySkin::Player, light,
                                        out + written, max - written);
             for (int v = written; v < written + count; ++v) {
                 out[v].u = i16(out[v].u + du);

@@ -1379,7 +1379,8 @@ void WorldServer::collectFor(Player& player, entity::ItemEntitySystem& items)
 
     for (int i = items.count() - 1; i >= 0; --i) {
         const entity::ItemEntity& item = items[i];
-        if (item.entityId == 0 || item.pickupDelay > 0 || item.count <= 0) {
+        // A stack already flying to somebody (the host's own pickup) is taken.
+        if (item.entityId == 0 || item.pickupDelay > 0 || item.count <= 0 || item.collecting()) {
             continue;
         }
         if (item.box.maxX < reach.minX || item.box.minX > reach.maxX
@@ -1446,7 +1447,9 @@ void WorldServer::syncItems(i64 nowMillis)
 
     for (int i = 0; i < items->count(); ++i) {
         entity::ItemEntity& item = *items->at(i);
-        if (item.count <= 0) {
+        // **A collected stack is not on the ground.** It is in an inventory and
+        // only still drawn; announcing it would hand the guests a second copy.
+        if (item.count <= 0 || item.collecting()) {
             continue;
         }
 

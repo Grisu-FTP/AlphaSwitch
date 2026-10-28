@@ -3,6 +3,7 @@
 #include "core/util/memory.hpp"
 
 #include <malloc.h>
+#include <switch.h>
 
 #include <cstddef>
 
@@ -28,6 +29,12 @@ usize heapFreeBytes()
     // `fordblks` is an int in newlib; a heap under 4 GB fits an unsigned.
     const struct mallinfo info = ::mallinfo();
     return unbroken + usize(unsigned(info.fordblks));
+}
+
+bool isAppletMode()
+{
+    const AppletType type = appletGetAppletType();
+    return type != AppletType_Application && type != AppletType_SystemApplication;
 }
 
 void installHeapQuery()

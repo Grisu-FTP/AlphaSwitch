@@ -56,6 +56,14 @@ const char* const kRoot = "sdmc:/alpha";
 // a1.1.2's "NORMAL", and what an unset render distance plays as.
 constexpr int kDefaultMeshDistance = 8;
 
+// Under the Homebrew Menu's album launch the process is a library applet: its
+// heap is a fraction of an application's, and the GL driver, the audio and the
+// swapchain take their share from outside it. The plan therefore spends only
+// part of what the heap reports, and the view starts, and tops out, nearer.
+constexpr int kAppletDefaultDistance = 4;
+constexpr int kAppletMaxDistance = 6;
+constexpr usize kAppletHeapPercent = 60;
+
 constexpr double kTickSeconds = 0.05;  // 20 ticks a second
 constexpr int kMaxTicksPerFrame = 5;   // a hitch is slowness, not a jump
 
@@ -100,8 +108,11 @@ void selfCheck()
 
 MemoryPlan App::memoryPlan(usize reclaimable) const
 {
-    const usize total = heapTotalBytes();
-    const usize free = heapFreeBytes() + reclaimable;
+    usize total = heapTotalBytes();
+    usize free = heapFreeBytes() + reclaimable;
+    if (isAppletMode()) {
+        total = total / 100 * kAppletHeapPercent;
+    }
     const MemoryPlan plan = planMemory(free > total ? total : free, total, meshDistance());
     logPrintf("memory: heap %u MB, %u MB free, distance %d -> meshes %u MB (x2), columns %u MB, "
               "cache %u+%u MB",
@@ -123,6 +134,11 @@ world::ChunkCache::Config App::cacheConfigFor(const MemoryPlan& plan)
 
 int App::meshDistance() const
 {
+    if (isAppletMode()) {
+        const int wanted =
+            settings_.renderDistance > 0 ? settings_.renderDistance : kAppletDefaultDistance;
+        return wanted < kAppletMaxDistance ? wanted : kAppletMaxDistance;
+    }
     return settings_.renderDistance > 0 ? settings_.renderDistance : kDefaultMeshDistance;
 }
 
@@ -1105,6 +1121,14 @@ GameInput App::gameInput(const PadStatus& pad) const
     input.moveY = stickDeadzone(move.y);
     input.lookX = stickDeadzone(look.x);
     input.lookY = stickDeadzone(look.y);
+    // **A container window takes both sticks**: the left is its pointer (see
+    // `containerInput`) and the right would turn the player behind a screen
+    // that is not looking at the world.
+    if ((container_ != nullptr && container_->isOpen())
+        || (creative_ != nullptr && creative_->isOpen())) {
+        input.moveX = input.moveY = 0.0f;
+        input.lookX = input.lookY = 0.0f;
+    }
     // **B jumps and A throws**, which is Minecraft: Wii U Edition's own
     // arrangement and the one asked for here. A was jump through step 3
     // because nothing else wanted it; the drop is what wants it now, and a
@@ -1130,9 +1154,13 @@ GameInput App::gameInput(const PadStatus& pad) const
     // it took the player to notice and press it again.
     const bool creativeFlight = game_ != nullptr && game_->flying();
     input.ascend = (pad.hold & PAD_BUTTON_B) != 0;
-    input.descend = creativeFlight ? (pad.hold & PAD_BUTTON_STICK_R) != 0
-                                   : (pad.hold & PAD_BUTTON_Y) != 0;
-    input.sneakPressed = !creativeFlight && (trigger & PAD_BUTTON_STICK_R) != 0;
+    // **Spectator dives on the sneak button too**, so every flight in the game
+    // goes down on the same stick click, and Y is left free to be its speed-up.
+    const bool spectating = game_ != nullptr && game_->spectating();
+    input.descend = (creativeFlight || spectating) && (pad.hold & PAD_BUTTON_STICK_R) != 0;
+    input.fast = spectating && (pad.hold & PAD_BUTTON_Y) != 0;
+    input.sneakPressed = !creativeFlight && !spectating && (trigger & PAD_BUTTON_STICK_R) != 0;
+    input.viewPressed = (trigger & PAD_BUTTON_STICK_L) != 0;
     input.attackHeld = (pad.hold & PAD_BUTTON_ZR) != 0;
     input.attackPressed = (trigger & PAD_BUTTON_ZR) != 0;
     input.useHeld = (pad.hold & PAD_BUTTON_ZL) != 0;
@@ -1142,8 +1170,8 @@ GameInput App::gameInput(const PadStatus& pad) const
     // **A screen with the buttons takes the hands, not the legs.** a1.1.2 keeps
     // its world running behind a container screen and so does this; what the
     // screen takes is the buttons that would otherwise dig, place, throw or
-    // change the held slot, because those are the ones it is using. Walking and
-    // looking stay with the player, who is still standing in the world.
+    // change the held slot, because those are the ones it is using. The right
+    // stick still walks or looks (the left is the container's pointer, above).
     //
     // **Jump is the exception, and B is why.** B backs out of every screen in
     // this game, including this one, and it is also the jump; the two cannot
@@ -1162,6 +1190,10 @@ GameInput App::gameInput(const PadStatus& pad) const
         input.jumpPressed = false;
         input.ascend = false;
         input.descend = false;
+        input.fast = false;
+        // The sneak toggle too: the stick click is not the screen's, and a
+        // crouch latched behind a window is not one the player chose.
+        input.sneakPressed = false;
     }
     // ...and for as long as the B that closed one is still down. See
     // `jumpLocked_`.
@@ -1176,9 +1208,29 @@ GameInput App::gameInput(const PadStatus& pad) const
     return input;
 }
 
+// **A tap on the HUD's hotbar picks that slot**, on the handheld's touch screen.
+// The bar is `Hud::build`'s: 182 x 22 GUI pixels centred on the bottom edge, a
+// slot every 20. Only with no window up -- inside one, the touch is the window's.
+int App::hotbarTouch()
+{
+    if (!touchNew_ || touchTaken_ || uiTakesButtons() || game_ == nullptr
+        || worldSettings_.gamemode == settings::Gamemode::Spectator || game_->dead()) {
+        return -1;
+    }
+    const int x = (touchX_ - list_.originX) / list_.scale;
+    const int y = (touchY_ - list_.originY) / list_.scale;
+    const int left = list_.width / 2 - 91;
+    if (y < list_.height - 22 || y >= list_.height || x < left || x >= left + 182) {
+        return -1;
+    }
+    touchTaken_ = true;
+    const int slot = (x - left - 1) / 20;
+    return slot < 0 ? 0 : (slot >= item::kHotbarSlots ? item::kHotbarSlots - 1 : slot);
+}
+
 // The pad as the container screen means it. A touch is taken once, on the frame
 // the finger lands -- the same edge `menuInput` takes.
-ContainerInput App::containerInput(const PadStatus& pad)
+ContainerInput App::containerInput(const PadStatus& pad, float dt)
 {
     ContainerInput in;
     // **B backs out of this screen as it backs out of every other one.** B is
@@ -1205,6 +1257,11 @@ ContainerInput App::containerInput(const PadStatus& pad)
                - ((trigger & PAD_BUTTON_LEFT) != 0 ? 1 : 0);
     in.stepY = ((trigger & PAD_BUTTON_DOWN) != 0 ? 1 : 0)
                - ((trigger & PAD_BUTTON_UP) != 0 ? 1 : 0);
+    // **The left stick is the pointer**, whichever stick the Controls row has
+    // walking: the window takes it from the player (see `gameInput`).
+    in.pointerX = stickDeadzone(pad.leftStick.x);
+    in.pointerY = -stickDeadzone(pad.leftStick.y);
+    in.dt = dt;
     if (touchNew_ && !touchTaken_) {
         touchTaken_ = true;
         // **Into the window's own pixels**, through the scaled GUI and then the
@@ -1221,7 +1278,7 @@ ContainerInput App::containerInput(const PadStatus& pad)
 // The pad as the palette means it. The shape is `containerInput`'s and the
 // once-a-frame touch edge is the same one; what differs is which button does
 // what, because the two screens do different things -- see creative.hpp.
-CreativeInput App::creativeInput(const PadStatus& pad)
+CreativeInput App::creativeInput(const PadStatus& pad, float dt)
 {
     CreativeInput in;
     const bool buttons = uiTakesButtons();
@@ -1236,6 +1293,12 @@ CreativeInput App::creativeInput(const PadStatus& pad)
     // ZL and ZR page.
     in.pageStep = ((trigger & PAD_BUTTON_ZR) != 0 ? 1 : 0)
                   - ((trigger & PAD_BUTTON_ZL) != 0 ? 1 : 0);
+    // L and R pick the hand slot, as they walk the hotbar in the world.
+    in.handStep = ((trigger & PAD_BUTTON_R) != 0 ? 1 : 0)
+                  - ((trigger & PAD_BUTTON_L) != 0 ? 1 : 0);
+    in.pointerX = stickDeadzone(pad.leftStick.x);
+    in.pointerY = -stickDeadzone(pad.leftStick.y);
+    in.dt = dt;
     in.stepX = ((trigger & PAD_BUTTON_RIGHT) != 0 ? 1 : 0)
                - ((trigger & PAD_BUTTON_LEFT) != 0 ? 1 : 0);
     in.stepY = ((trigger & PAD_BUTTON_DOWN) != 0 ? 1 : 0)
@@ -1888,7 +1951,7 @@ void App::frame(float dt)
                 // the two cannot both be open -- every opener here shuts the
                 // other first. The order is only so that one `else if` chain
                 // ends at X, which is still the inventory's.
-                if (creative_->update(creativeInput(pad), game_->editableInventory())) {
+                if (creative_->update(creativeInput(pad, dt), game_->editableInventory())) {
                     const bool closedWithB = (pad.hold & PAD_BUTTON_B) != 0;
                     closeCreative();
                     if (closedWithB) {
@@ -1904,8 +1967,13 @@ void App::frame(float dt)
                     game_->noteInventoryEdited();
                 }
             } else if (container_->isOpen()) {
-                if (container_->update(containerInput(pad), game_->screenWorld(),
-                                       game_->editableInventory())) {
+                const bool wantsClose = container_->update(
+                    containerInput(pad, dt), game_->screenWorld(), game_->editableInventory());
+                item::ItemStack thrown;
+                if (container_->takeThrown(&thrown)) {
+                    game_->spill(&thrown, 1);
+                }
+                if (wantsClose) {
                     closeInventory();
                     // The B that closed it is still held, and B is the jump.
                     jumpLocked_ = true;
@@ -1929,7 +1997,9 @@ void App::frame(float dt)
                 openInventory();
                 containerSerial_ = container_->serial();
             }
-            game_->frame(gameInput(pad), dt, tickCount_, partial_);
+            GameInput frameInput = gameInput(pad);
+            frameInput.hotbarSelect = hotbarTouch();
+            game_->frame(frameInput, dt, tickCount_, partial_);
             // ...and the screen a block clicked inside it asked for. After the
             // frame rather than inside it, so the press that opened the window
             // is not also the first press *in* it.
@@ -2127,7 +2197,7 @@ void App::frame(float dt)
     const tick::TickWorld* tick = streamer_->worldTick();
     renderer_->setWorldTime(tick != nullptr ? tick->time() : streamer_->level().time, partial_,
                             game_->fogMedium(), game_->fogBrightness(partial_));
-    const Camera camera = game_->camera(partial_);
+    const Camera camera = game_->viewCamera(partial_);
     // Where the ears are: a1.1.2 sets this from the render view entity every
     // frame, and `playSoundAt` is attenuated against it.
     sound_->setListener(camera.x, camera.y, camera.z);
@@ -2185,11 +2255,12 @@ void App::frame(float dt)
     // this frame: the animals, the pictures, the boats, the flames and the
     // dropped items, plus the other people when a session is up. See
     // `EntityScene` and Renderer::prepareEntities.
+    game_->syncSelfBody(partial_);
     renderer_->setScene(game_->scene(), camera.x, camera.y, camera.z, camera.yaw, partial_);
     // **What is in the hand**, lit at the cell the player is standing in --
     // `glColor4f(brightness, brightness, brightness, 1)`, which this pass
     // expresses as a lightmap coordinate like everything else in the world.
-    if (game_->spectating()) {
+    if (game_->spectating() || game_->thirdPerson()) {
         // **Not an empty hand -- no hand.** An empty one draws the player's own
         // arm, which is exactly what a camera with no body should not have.
         renderer_->clearHeldItem();

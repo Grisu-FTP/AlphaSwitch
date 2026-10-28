@@ -54,8 +54,15 @@ struct ContainerInput {
     // screen is asked for more than any other.
     bool quickMove = false;    // X or ZR pressed
     bool quickMoveHeld = false;  // ...held: makes a touch the shift-click
-    int stepX = 0;             // d-pad / left stick, -1, 0 or +1
+    int stepX = 0;             // d-pad, -1, 0 or +1: snaps to the next slot
     int stepY = 0;
+    // **The left stick, which drives the pointer.** Dead zone already applied,
+    // +1 is right and *down* (the screen's own axes, unlike `PadVec2`). `dt` is
+    // the frame's seconds: the pointer moves in pixels per second. A small
+    // tilt does not move it freely but steps the cursor slot to slot -- see
+    // `ContainerScreen::driveStick`.
+    float pointerX = 0.0f, pointerY = 0.0f;
+    float dt = 0.0f;
     bool touched = false;      // a new touch this frame
     // Where it landed, in the window's own pixels -- so the caller, which is
     // the only thing that knows where it drew the window, does the subtraction
@@ -120,6 +127,10 @@ public:
     bool update(const ContainerInput& input, tick::TickWorld* world,
                 item::Inventory& inventory);
 
+    // **What a press on free space threw off the cursor** -- A all of it, Y one.
+    // True once per throw, with the stack in `out`; the caller has the pool.
+    bool takeThrown(item::ItemStack* out);
+
     // Bumped whenever a click moved anything, so the caller can redraw its own
     // views of the inventory.
     u32 serial() const { return serial_; }
@@ -130,6 +141,10 @@ public:
     // The middle of the slot the cursor is on, in window pixels, for the
     // inventory's player to look at. False when it is on no drawn slot.
     bool cursorCentre(int* x, int* y) const;
+    // **The pointer** the left stick moves, in window pixels -- the LCE
+    // inventory's crosshair. It is only drawn once the stick has moved it, and
+    // is put away again by a touch or the d-pad; `cursor_` is the slot it was
+    // last over and what a press acts on while the pointer is away.
 
     // Appends the window to `list` with its top-left corner at (originX,
     // originY). `dim` draws a1.1.2's darkened backdrop behind it first, which
@@ -141,10 +156,24 @@ public:
 private:
     void rebuildArt();
     void redrawIcons(const item::Inventory& inventory);
+    int armourTypeOfSlot(int index) const;
     // The window with no pack art behind it: a1.1.2's panel and its sockets,
     // drawn as fills over the rectangles `art_` already names.
     void drawPanel(GuiDraw& gui, GuiDraw::List* list, int originX, int originY);
     void drawIcon(GuiDraw& gui, GuiDraw::List* list, int cell, int x, int y, int count);
+    // The LCE crosshair, its hot spot at (x, y).
+    void drawPointer(GuiDraw& gui, GuiDraw::List* list, int x, int y);
+    // Puts the pointer on the middle of the slot the cursor is on.
+    void snapPointer();
+    // The cursor one slot over (the d-pad's step, and a flick of the stick's),
+    // scrolling a chest at its edge.
+    void stepCursor(int dx, int dy);
+    // **The stick, LCE's way**: a small tilt snaps slot to slot like the d-pad
+    // -- a flick and release steps once, a held light tilt repeats -- and a
+    // firm one moves the pointer freely.
+    void driveStick(const ContainerInput& input);
+    // Re-derives `hovering_` and, over a slot, `cursor_` from the pointer.
+    void updateHover();
     void drawChestScrollBar(GuiDraw& gui, GuiDraw::List* list, int originX, int originY);
     // **A chest cluster taller than the jar's own window scrolls under it.**
     // `container.png` is drawn for six rows at most -- a double chest -- and
@@ -163,6 +192,19 @@ private:
     Texture icons_[2];  // alternated, so a redraw never lands under the GPU
     int current_ = 0;
     int cursor_ = 0;
+    // The pointer, in window pixels, and whether it is over a slot. A click
+    // acts on `cursor_` only while it is.
+    float pointerX_ = 0.0f, pointerY_ = 0.0f;
+    bool hovering_ = false;
+    item::ItemStack thrown_;
+    // Whether the crosshair is out: from the first stick movement until a
+    // touch or the d-pad.
+    bool pointerShown_ = false;
+    // The stick's gesture so far: how hard and which way it went at its
+    // hardest, how long it has been off centre, and the light-tilt repeat.
+    bool stickActive_ = false;
+    float stickPeak_ = 0.0f, stickPeakX_ = 0.0f, stickPeakY_ = 0.0f;
+    float stickHeld_ = 0.0f, stickRepeat_ = 0.0f;
     // The top chest row the window shows. Zero on every screen that fits, which
     // is every screen but a cluster of three chests or more.
     int chestScroll_ = 0;

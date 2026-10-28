@@ -481,9 +481,18 @@ void ChunkGenerator::populate(i32 px, i32 pz)
     // on the generation worker.
     sideEffects_.spawners.clear();
     sideEffects_.chests.clear();
+    added_.clear();
+    view_.setAddedSink(&added_);
     populateChunk(provider_, view_, px, pz, &sideEffects_);
+    view_.setAddedSink(nullptr);
     ++stats_.populated;
     recordDungeons();
+    for (const world::PendingAdd& add : added_) {
+        Entry* e = find(add.x >> 4, add.z >> 4);
+        if (e != nullptr) {
+            e->pendingAdds.push_back(add);
+        }
+    }
 
     stats_.refusedOutOfWindow += view_.refusedOutOfWindow();
 
@@ -605,6 +614,7 @@ bool ChunkGenerator::finish(i32 chunkX, i32 chunkZ, world::ChunkColumn* out)
 
     Entry* centre = find(chunkX, chunkZ);
     out->tileEntities = centre->tileEntities;
+    out->pendingAdds = centre->pendingAdds;
     centre->delivered = true;
     return true;
 }

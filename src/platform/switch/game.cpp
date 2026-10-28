@@ -8,6 +8,7 @@
 #include "core/item/registry.hpp"
 #include "core/item/tool_rules.hpp"
 #include "core/item/use.hpp"
+#include "core/render/player_model.hpp"
 #include "core/tick/behaviour.hpp"
 #include "core/tick/tick_world.hpp"
 #include "core/util/math_helper.hpp"
@@ -617,6 +618,79 @@ Camera Game::camera(float partial) const
     return camera;
 }
 
+// Called once a frame **after** the ticks, because the camera is read after
+// them: a stand-in filled before the ticks interpolates last tick's positions
+// with this frame's `partial`, and the body then jumps against the camera.
+void Game::syncSelfBody(float partial)
+{
+    const tick::TickWorld* tick = world();
+    if (!selfBodyReady_) {
+        selfBody_.renderYaw = selfBody_.prevRenderYaw = yaw_;
+        selfBodyReady_ = true;
+    }
+    if (thirdPerson() && tick != nullptr) {
+        net::RemotePlayer& me = selfBody_;
+        me.x = body_.x;
+        me.y = body_.y;
+        me.z = body_.z;
+        me.prevX = body_.prevX;
+        me.prevZ = body_.prevZ;
+        me.prevY = body_.prevEyeY - (body_.posY - body_.y);
+        // The look is read every frame, so the head is smooth between ticks;
+        // the body's own heading is `turnBody`'s, run on the tick.
+        me.yaw = me.prevYaw = yaw_;
+        me.pitch = me.prevPitch = pitch_;
+        me.heldItem = i16(inventory_.selectedItem());
+        for (int slot = 0; slot < 4; ++slot) {
+            const item::ItemStack& piece = inventory_.armour[3 - slot];
+            me.armour[slot] = piece.empty() ? -1 : render::armourMaterialOf(piece.id);
+        }
+        me.swing = me.prevSwing = hand_.swingProgress(partial);
+        me.sneaking = sneaking_;
+        me.hurtTime = vitals_.hurtTime;
+        me.deathTime = vitals_.deathTime;
+        me.dead = !vitals_.alive();
+        const i32 bx = MathHelper::floorDouble(body_.x);
+        const int by = int(MathHelper::floorDouble(body_.posY));
+        const i32 bz = MathHelper::floorDouble(body_.z);
+        me.light = u8((tick->skyLightAt(bx, by, bz) << 4) | tick->blockLightAt(bx, by, bz));
+    }
+}
+
+Camera Game::viewCamera(float partial) const
+{
+    Camera cam = camera(partial);
+    if (!thirdPerson()) {
+        return cam;
+    }
+    // `EntityRenderer.orientCamera`'s 4-block boom, shortened to stop short of
+    // whatever it meets so the lens is not buried in a wall.
+    constexpr double kBoom = 4.0;
+    constexpr double kClearance = 0.25;
+    double lx = 0.0, ly = 0.0, lz = 0.0;
+    look(&lx, &ly, &lz);
+    const double sign = view_ == ViewMode::ThirdBack ? -1.0 : 1.0;
+    const double dx = lx * sign, dy = ly * sign, dz = lz * sign;
+    double reach = kBoom;
+    const tick::TickWorld* tick = world();
+    if (tick != nullptr) {
+        const entity::RayHit hit = entity::rayTrace(*tick, cam.x, cam.y, cam.z, dx, dy, dz, kBoom);
+        if (hit.hit) {
+            const double hx = hit.hitX - cam.x, hy = hit.hitY - cam.y, hz = hit.hitZ - cam.z;
+            reach = std::sqrt(hx * hx + hy * hy + hz * hz) - kClearance;
+            reach = reach < 0.0 ? 0.0 : reach;
+        }
+    }
+    cam.x += dx * reach;
+    cam.y += dy * reach;
+    cam.z += dz * reach;
+    if (view_ == ViewMode::ThirdFront) {
+        cam.yaw += 180.0f;
+        cam.pitch = -cam.pitch;
+    }
+    return cam;
+}
+
 bool Game::eyeInWater() const
 {
     const tick::TickWorld* tick = world();
@@ -667,6 +741,11 @@ void Game::frame(const GameInput& input, float dt, i64 nowTick, float partial)
         return;
     }
 
+    if (input.viewPressed) {
+        view_ = view_ == ViewMode::FirstPerson ? ViewMode::ThirdBack
+                : view_ == ViewMode::ThirdBack ? ViewMode::ThirdFront
+                                               : ViewMode::FirstPerson;
+    }
     // **Creative's flight toggle: double-tap jump.** It is the gesture the game
     // this is modelled on uses, and on this pad it is the only one going spare
     // -- every face button and both shoulders are spoken for. Timed in seconds
@@ -700,6 +779,12 @@ void Game::frame(const GameInput& input, float dt, i64 nowTick, float partial)
     }
     if (input.hotbarStep != 0) {
         inventory_.cycle(input.hotbarStep);
+        breaker_.reset();
+        inventoryEdited();
+    }
+    if (input.hotbarSelect >= 0 && input.hotbarSelect < item::kHotbarSlots
+        && input.hotbarSelect != inventory_.selected) {
+        inventory_.selected = input.hotbarSelect;
         breaker_.reset();
         inventoryEdited();
     }
@@ -762,6 +847,25 @@ void Game::editBlocks(const GameInput& input, i64 nowTick)
     const bool repeating =
         (input.useHeld || digRepeats) && nowTick - lastEditTick_ >= kRepeatTicks;
     if (!pressed && !repeating) {
+        // **A held Survival dig swings on the click timer, not on the arm's
+        // own.** `Minecraft.runTick` re-fires `clickMouse(0)` every quarter
+        // second (5 ticks) while the button is down, sharing one timer with
+        // the right button, and `clickMouse(0)` calls `swingItem` first --
+        // restarting the arm mid-swing, whether or not anything is under the
+        // crosshair. So a held dig is a swing cut off at 5 ticks of its 8,
+        // quicker than the air swing of a single click; letting each swing
+        // run to its end made it slower than the game's. The dig itself
+        // accumulates in the tick loop and is none of this.
+        if (!creative_ && input.attackHeld && vitals_.alive()
+            && nowTick - lastEditTick_ >= kRepeatTicks) {
+            lastEditTick_ = nowTick;
+            hand_.swing();
+            if (net_ != nullptr) {
+                net_->swing();
+            } else if (host_ != nullptr) {
+                host_->swing();
+            }
+        }
         return;
     }
     lastEditTick_ = nowTick;
@@ -785,18 +889,13 @@ void Game::editBlocks(const GameInput& input, i64 nowTick)
         // **The arm swings whether or not it hit anything**, which is `nj`'s
         // own order: a method of another original class animates on the click and the block comes after.
         //
-        // **A held Creative dig is not a row of clicks**: its repeat comes
-        // every `kRepeatTicks`, shorter than a swing, and restarting the arm
-        // each time cut every swing short -- a quicker, choppier motion than
-        // Survival's held dig and than a click, which both run the whole eight
-        // ticks. It swings when a click does and otherwise only as one ends.
-        if (input.attackPressed || hand_.swingDue()) {
-            hand_.swing();
-            if (net_ != nullptr) {
-                net_->swing();
-            } else if (host_ != nullptr) {
-                host_->swing();
-            }
+        // A held dig's repeat is the game's own `clickMouse(0)` every
+        // `kRepeatTicks`, and it restarts the arm each time -- see above.
+        hand_.swing();
+        if (net_ != nullptr) {
+            net_->swing();
+        } else if (host_ != nullptr) {
+            host_->swing();
         }
         // **An entity in the way is hit instead of the block behind it**, the
         // same precedence a right click already gives one. This is the only way
@@ -1153,10 +1252,10 @@ void Game::hurtPlayer(void* ctx, int amount, entity::DamageSource source, double
 }
 
 // Spectator: step 2's flying camera, no body and nothing to collide with.
-// Left stick flies along the view's heading, the triggers go up and down.
+// Left stick flies along the view's heading, B climbs, the right stick click dives, Y held flies faster.
 void Game::flySpectator(const GameInput& input, float dt)
 {
-    constexpr float kSpeed = 10.0f;
+    const float kSpeed = input.fast ? 30.0f : 10.0f;
     const float sy = std::sin(yaw_ * kDeg), cy = std::cos(yaw_ * kDeg);
     // Forward is (-sin yaw, cos yaw); right is (-cos yaw, -sin yaw).
     flyX_ += double((-sy * input.moveY - cy * input.moveX) * kSpeed * dt);
@@ -1255,22 +1354,6 @@ void Game::tick(const GameInput& input, int ticks)
                 look(&lx, &ly, &lz);
                 const entity::RayHit aim = entity::rayTrace(*tick, ex, ey, ez, lx, ly, lz);
                 if (aim.hit) {
-                    // **The arm keeps swinging for as long as the block is
-                    // being worked**, which is what holding the button looks
-                    // like in the game: `editBlocks` swings on the press and
-                    // nothing swung after it, so the arm moved once and then
-                    // stood still while the block cracked. Restarted only
-                    // once the last swing has finished -- a restart every tick
-                    // would pin the arm at the start of one -- and told to the
-                    // guests the same way a click's is.
-                    if (hand_.swingDue()) {
-                        hand_.swing();
-                        if (net_ != nullptr) {
-                            net_->swing();
-                        } else if (host_ != nullptr) {
-                            host_->swing();
-                        }
-                    }
                     // **The full set, particles included.** A block that gives
                     // under a held trigger sprays its own flecks and drops its
                     // own stack; a `BreakContext` with only a sound engine in it
@@ -1325,6 +1408,22 @@ void Game::tick(const GameInput& input, int ticks)
                                  entity::kFlightSpeed);
             } else {
                 body_.tick(*tick, bodyInput);
+            }
+            {
+                // The walk, from the distance covered -- the same arithmetic
+                // `RemoteEntities::tick` does for a visitor.
+                net::RemotePlayer& me = selfBody_;
+                const double mx = body_.x - body_.prevX;
+                const double mz = body_.z - body_.prevZ;
+                float speed = float(std::sqrt(mx * mx + mz * mz)) * 4.0f;
+                speed = speed > 1.0f ? 1.0f : speed;
+                me.prevLimbAmount = me.limbAmount;
+                me.prevRenderYaw = me.renderYaw;
+                me.yaw = yaw_;
+                me.limbAmount += (speed - me.limbAmount) * 0.4f;
+                me.limbSwing += me.limbAmount;
+                me.turnBody(mx, mz);
+                ++me.ticksExisted;
             }
             // **The footstep, once per tick and not once per frame.** `move`
             // decides whether this tick earned one and which block it belongs

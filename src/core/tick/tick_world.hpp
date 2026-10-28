@@ -835,6 +835,11 @@ private:
 
     void runScheduled();
     void randomTickChunk(world::ChunkColumn& column);
+
+    // Runs the `onBlockAdded` population owed (ChunkColumn::pendingAdds) for
+    // cells whose 17-cube surroundings are now resident; the rest wait, since
+    // `scheduleBlockUpdate` would refuse them.
+    void runPendingAdds(world::ChunkColumn& column);
     void snowAndIce(world::ChunkColumn& column);
 
     // a method of another original class for every tile entity in the column that ticks -- the furnace;

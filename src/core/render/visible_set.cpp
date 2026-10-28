@@ -181,6 +181,17 @@ void SectionField::clearColumn(i32 chunkX, i32 chunkZ)
     }
 }
 
+void SectionField::setSectionVisibility(i32 chunkX, int sectionY, i32 chunkZ,
+                                        SectionVisibility mask)
+{
+    if (sectionY < 0 || sectionY >= kSectionsY) {
+        return;
+    }
+    if (Cell* cell = find(chunkX, chunkZ)) {
+        cell->visibility[sectionY] = mask.mask();
+    }
+}
+
 SectionVisibility SectionField::visibility(i32 chunkX, int sectionY, i32 chunkZ) const
 {
     const Cell* cell = find(chunkX, chunkZ);

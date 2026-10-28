@@ -7,6 +7,7 @@
 #include <switch.h>
 
 #include <cstdlib>
+#include <initializer_list>
 
 namespace mc::nx {
 namespace {
@@ -25,18 +26,35 @@ struct Worker {
     Thread thread;
     void (*entry)(void*) = nullptr;
     void* arg = nullptr;
+    int core = -2;
 };
+
+struct Placement {
+    int priority;
+    int core;
+    const char* name;
+};
+
+Placement placementFor(WorkerRole role);
 
 void trampoline(void* record)
 {
     Worker* worker = static_cast<Worker*>(record);
+    // Logged from the thread itself so the line shows where the scheduler put
+    // it, not where it was asked to go.
+    logPrintf("worker: running on core %u (asked for %d)", svcGetCurrentProcessorNumber(),
+              worker->core);
     worker->entry(worker->arg);
 }
 
-struct Placement {
-    int priority;
-    const char* name;
-};
+// An application owns cores 0-2. The main thread stays on 0, where it starts.
+// cpuid -2 would be "the process's default core", i.e. 0 again, and the
+// scheduler seldom migrates, so every worker used to queue up behind the main
+// thread while cores 1 and 2 idled. Each role therefore names its core.
+constexpr int kCoreMain = 0;
+constexpr int kCoreGeneration = 1;  // pure CPU: its own core
+constexpr int kCoreService = 2;     // audio, chunk I/O, net: mostly blocked, audio outranks the rest
+static_assert(kCoreMain != kCoreGeneration, "generation must not share the main thread's core");
 
 Placement placementFor(WorkerRole role)
 {
@@ -46,15 +64,23 @@ Placement placementFor(WorkerRole role)
         // milliseconds of pure CPU at a time and the frame is the thing that must
         // not wait. At equal priority the scheduler time-slices them, and a
         // generating world stuttered exactly while it was generating.
-        return {kMainPriority + 3, "AlphaSwitch generation"};
+        return {kMainPriority + 3, kCoreGeneration, "AlphaSwitch generation"};
+    case WorkerRole::Mesh:
+        // Core 2, under audio and I/O but with generation's priority. It used to
+        // sit on core 1 one step under generation, and the kernel is strictly
+        // priority-ordered: generation takes its next job the moment it finishes
+        // one, so on a new world with a long column queue the mesher never ran
+        // and nothing was visible until generation drained. Audio, I/O and net
+        // spend their lives blocked, so this core has the slack.
+        return {kMainPriority + 3, kCoreService, "AlphaSwitch mesh"};
     case WorkerRole::Audio:
-        return {kMainPriority - 1, "AlphaSwitch audio"};
+        return {kMainPriority - 1, kCoreService, "AlphaSwitch audio"};
     case WorkerRole::Io:
-        return {kMainPriority + 2, "AlphaSwitch chunk I/O"};
+        return {kMainPriority + 2, kCoreService, "AlphaSwitch chunk I/O"};
     case WorkerRole::Net:
-        return {kMainPriority + 2, "AlphaSwitch net"};
+        return {kMainPriority + 2, kCoreService, "AlphaSwitch net"};
     }
-    return {kMainPriority, "AlphaSwitch worker"};
+    return {kMainPriority, kCoreService, "AlphaSwitch worker"};
 }
 
 void* spawn(void (*entry)(void*), void* arg, WorkerRole role)
@@ -70,20 +96,26 @@ void* spawn(void (*entry)(void*), void* arg, WorkerRole role)
     worker->arg = arg;
 
     const Placement placement = placementFor(role);
-    // cpuid -2: any of the cores the application owns.
-    if (R_FAILED(threadCreate(&worker->thread, &trampoline, worker, nullptr, kStackBytes,
-                              placement.priority, -2))) {
-        logPrintf("worker: %s thread would not start", placement.name);
-        std::free(worker);
-        return nullptr;
+    // **The named core first, the process's default core if the kernel refuses
+    // it.** An application owns cores 0-2, but a process the Homebrew Menu
+    // started as a library applet may be granted fewer; a thread that cannot be
+    // placed would then mean no mesher at all, and terrain that never appears.
+    for (const int core : {placement.core, -2}) {
+        worker->core = core;
+        if (R_FAILED(threadCreate(&worker->thread, &trampoline, worker, nullptr, kStackBytes,
+                                  placement.priority, core))) {
+            logPrintf("worker: %s thread would not start on core %d", placement.name, core);
+            continue;
+        }
+        if (R_FAILED(threadStart(&worker->thread))) {
+            logPrintf("worker: %s thread would not run on core %d", placement.name, core);
+            threadClose(&worker->thread);
+            continue;
+        }
+        return worker;
     }
-    if (R_FAILED(threadStart(&worker->thread))) {
-        logPrintf("worker: %s thread would not run", placement.name);
-        threadClose(&worker->thread);
-        std::free(worker);
-        return nullptr;
-    }
-    return worker;
+    std::free(worker);
+    return nullptr;
 }
 
 void join(void* handle)

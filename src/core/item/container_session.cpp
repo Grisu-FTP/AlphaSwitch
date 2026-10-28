@@ -443,6 +443,7 @@ SlotClick ContainerSession::quickMove(tick::TickWorld* world, Inventory& invento
     const int end = own + kScreenPlayerSlots;
     ItemStack& from = *where.stack;
     bool moved = false;
+    bool intoGrid = false;
 
     if (where.result) {
         // a method of another original class once per craft, and only for a result the player has room
@@ -480,6 +481,13 @@ SlotClick ContainerSession::quickMove(tick::TickWorld* world, Inventory& invento
                                       tick::kFurnaceFuelSlot + 1, false);
                 }
             }
+            if (!moved && (kind_ == ScreenKind::Workbench || kind_ == ScreenKind::Inventory)) {
+                // **Ours: straight into the crafting grid**, topping up the
+                // cells already holding the item before an empty one is taken.
+                // A full grid falls through to the backpack/hand crossing.
+                moved = mergeInto(inventory, from, 1, 1 + grid_.size(), false);
+                intoGrid = moved;
+            }
             if (!moved) {
                 moved = where.playerSlot < kHotbarSlots
                             ? mergeInto(inventory, from, own, handStart, false)
@@ -492,7 +500,7 @@ SlotClick ContainerSession::quickMove(tick::TickWorld* world, Inventory& invento
         return out;
     }
     out.changed = true;
-    if (where.grid) {
+    if (where.grid || intoGrid) {
         refreshResult(grid_);
     }
     if (kind_ == ScreenKind::Furnace || kind_ == ScreenKind::Chest) {

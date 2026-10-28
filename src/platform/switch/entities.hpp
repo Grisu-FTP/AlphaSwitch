@@ -85,6 +85,11 @@ struct EntityScene {
     // single player. See core/render/remote_player_mesh.hpp.
     const net::RemoteEntities* players = nullptr;
 
+    // **This console's own body**, set only in the third-person views -- in the
+    // first person the player has no body to see but the hand. Drawn with the
+    // player's own skin; see `render::buildSelfPlayer`.
+    const net::RemotePlayer* self = nullptr;
+
     // **A minecart's tilt is a property of the rail under it**, so its mesh is
     // the one that needs the world -- see core/render/minecart_mesh.hpp. Null
     // is a scene with no world open, and then nothing is drawn at all.

@@ -5,6 +5,7 @@
 #include "core/texture/atlas_image.hpp"
 #include "core/gui/paint.hpp"
 
+#include <cmath>
 #include <cstdio>
 
 namespace mc::nx {
@@ -21,7 +22,7 @@ constexpr u32 kPanelDark = 0xFF555555u;
 constexpr u32 kSocket = 0xFF8B8B8Bu;
 constexpr u32 kSocketDark = 0xFF373737u;
 // `ee` highlights the slot under the pointer with `-2130706433`. There is no
-// pointer here, so it marks the slot the d-pad cursor is on.
+// pointer here, so it marks the slot the stick's crosshair is over.
 constexpr u32 kHighlight = gui::kArtHighlight;
 // a1.1.2's `drawGradientRect(0, 0, width, height, -1072689136, -804253680)`,
 // the darkening every container screen puts over the world behind it.
@@ -51,7 +52,35 @@ constexpr gui::Pixel kKey = gui::rgb565(255, 0, 255);
 // the same number `container_art.cpp` lays them out in.
 constexpr int kChestColumns = 9;
 
+// `SlotArmor.backgroundIconIndex`: an empty armour slot shows the outline of
+// what goes in it, items.png tiles 15, 31, 47 and 63 -- helmet first.
+constexpr int kEmptyArmourTile = 15;
+
+// The pointer's speed in window pixels a second: `kPointerBase` at a touch of
+// the stick, `kPointerBase + kPointerRamp` at full tilt, so a small push is
+// precise and a full one crosses the window in about a second.
+constexpr float kPointerBase = 50.0f;
+constexpr float kPointerRamp = 130.0f;
+// **The snap**: a tilt under `kSnapTilt` steps slot to slot instead of moving
+// the pointer. A flick that is let go within `kSnapHold` seconds steps once; a
+// light tilt held longer repeats every `kSnapRepeat`.
+constexpr float kSnapTilt = 0.3f;
+constexpr float kSnapHold = 0.30f;
+constexpr float kSnapRepeat = 0.16f;
+// How far past the window's edge the pointer may roam, in window pixels.
+constexpr float kPointerMargin = 24.0f;
+
 }  // namespace
+
+// The armour type of screen slot `index` on the player's own screen (result,
+// 2 x 2 grid, then the four armour slots), or -1.
+int ContainerScreen::armourTypeOfSlot(int index) const
+{
+    if (session_.kind() != item::ScreenKind::Inventory || index < 5 || index > 8) {
+        return -1;
+    }
+    return index - 5;
+}
 
 bool ContainerScreen::init(const std::vector<u8>& terrainRgba, const std::vector<u8>& itemsRgba)
 {
@@ -99,6 +128,9 @@ void ContainerScreen::openInventory()
     // The first slot of the hand: where the player was already looking, and
     // the only part of this screen that was on the last one.
     cursor_ = session_.slotCount() - item::kHotbarSlots;
+    snapPointer();
+    pointerShown_ = false;
+    stickActive_ = false;
     ++serial_;
     drawnSerial_ = 0;
 }
@@ -133,6 +165,9 @@ bool ContainerScreen::openBlock(tick::TickWorld& world, tick::TickWorld::Contain
     // first cell and not slot 0, which is the take-only result; on a furnace and
     // a chest slot 0 is where something goes in.
     cursor_ = kind == tick::TickWorld::ContainerKind::Workbench ? 1 : 0;
+    snapPointer();
+    pointerShown_ = false;
+    stickActive_ = false;
     ++serial_;
     drawnSerial_ = 0;
     return true;
@@ -152,8 +187,21 @@ bool ContainerScreen::openMinecartChest(entity::MinecartSystem& carts, u32 cartI
     chestScroll_ = 0;
     rebuildArt();
     cursor_ = 0;
+    snapPointer();
+    pointerShown_ = false;
+    stickActive_ = false;
     ++serial_;
     drawnSerial_ = 0;
+    return true;
+}
+
+bool ContainerScreen::takeThrown(item::ItemStack* out)
+{
+    if (thrown_.empty()) {
+        return false;
+    }
+    *out = thrown_;
+    thrown_ = item::ItemStack{};
     return true;
 }
 
@@ -200,6 +248,98 @@ bool ContainerScreen::scrollChest(int rows)
         cursor_ = row * kChestColumns + cursor_ % kChestColumns;
     }
     return true;
+}
+
+void ContainerScreen::snapPointer()
+{
+    int x = 0, y = 0;
+    if (cursorCentre(&x, &y)) {
+        pointerX_ = float(x);
+        pointerY_ = float(y);
+    }
+    hovering_ = true;
+}
+
+void ContainerScreen::stepCursor(int dx, int dy)
+{
+    // **Stepping off the top or the bottom of a scrolled chest scrolls
+    // it**, and the cursor rides with the content rather than running off
+    // the window. Only inside the chest's own slots, so the backpack is
+    // still one press below the last row once there is nothing left to
+    // scroll to. See `scrollAtChestEdge`.
+    if (scrollAtChestEdge(dy)) {
+        const int moved = cursor_ + dy * kChestColumns;
+        if (moved >= 0 && moved < session_.containerSlots()) {
+            cursor_ = moved;
+        }
+    } else {
+        cursor_ = gui::containerArtStep(art_, cursor_, dx, dy);
+    }
+    snapPointer();
+}
+
+void ContainerScreen::driveStick(const ContainerInput& input)
+{
+    const float length = std::sqrt(input.pointerX * input.pointerX
+                                   + input.pointerY * input.pointerY);
+    if (length <= 0.0f) {
+        // Let go. A flick that never got firm and was quick is one step.
+        if (stickActive_ && stickPeak_ < kSnapTilt && stickHeld_ < kSnapHold) {
+            const bool horizontal = std::fabs(stickPeakX_) > std::fabs(stickPeakY_);
+            pointerShown_ = true;
+            stepCursor(horizontal ? (stickPeakX_ > 0.0f ? 1 : -1) : 0,
+                       horizontal ? 0 : (stickPeakY_ > 0.0f ? 1 : -1));
+        }
+        stickActive_ = false;
+        return;
+    }
+    if (!stickActive_) {
+        stickActive_ = true;
+        stickPeak_ = 0.0f;
+        stickHeld_ = 0.0f;
+        stickRepeat_ = 0.0f;
+    }
+    stickHeld_ += input.dt;
+    if (length > stickPeak_) {
+        stickPeak_ = length;
+        stickPeakX_ = input.pointerX;
+        stickPeakY_ = input.pointerY;
+    }
+    if (length < kSnapTilt) {
+        // A light tilt held on: steps repeat, and the pointer stays where the
+        // last step put it.
+        if (stickHeld_ >= kSnapHold) {
+            stickRepeat_ -= input.dt;
+            if (stickRepeat_ <= 0.0f) {
+                stickRepeat_ = kSnapRepeat;
+                const bool horizontal = std::fabs(input.pointerX) > std::fabs(input.pointerY);
+                pointerShown_ = true;
+                stepCursor(horizontal ? (input.pointerX > 0.0f ? 1 : -1) : 0,
+                           horizontal ? 0 : (input.pointerY > 0.0f ? 1 : -1));
+            }
+        }
+        return;
+    }
+    // Firm: the pointer moves freely, from wherever it is.
+    pointerShown_ = true;
+    const float mag = length < 1.0f ? length : 1.0f;
+    const float step = (kPointerBase + kPointerRamp * mag) * input.dt / length;
+    pointerX_ += input.pointerX * step;
+    pointerY_ += input.pointerY * step;
+    const float lo = -kPointerMargin;
+    const float hiX = float(art_.width) + kPointerMargin;
+    const float hiY = float(art_.height) + kPointerMargin;
+    pointerX_ = pointerX_ < lo ? lo : (pointerX_ > hiX ? hiX : pointerX_);
+    pointerY_ = pointerY_ < lo ? lo : (pointerY_ > hiY ? hiY : pointerY_);
+}
+
+void ContainerScreen::updateHover()
+{
+    const int slot = gui::containerArtSlotAt(art_, int(pointerX_), int(pointerY_));
+    hovering_ = slot >= 0;
+    if (hovering_) {
+        cursor_ = slot;
+    }
 }
 
 bool ContainerScreen::cursorCentre(int* x, int* y) const
@@ -258,46 +398,77 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     // The furnace's flame and arrow move without anything being clicked.
     rebuildArt();
 
-    // **A touch names the slot; the d-pad walks to it.** Both end in the same
-    // place, so a finger and a cursor cannot disagree about what a press does.
-    // The two modifiers, Y and X, are a *hold* for a finger and a *press* for
-    // the cursor: taking the hold for the cursor too would fire every frame
-    // the button was down, which empties a stack one item per frame.
+    // **The pointer follows the stick, or the finger.** A touch or the d-pad
+    // puts it away and works on the slot they name; the stick brings it back.
+    // Whatever it is over is the cursor.
+    int stepDx = input.stepX, stepDy = input.stepY;
+    if (input.touched) {
+        pointerShown_ = false;
+        stickActive_ = false;
+        pointerX_ = float(input.touchX);
+        pointerY_ = float(input.touchY);
+        updateHover();
+    } else if (stepDx != 0 || stepDy != 0) {
+        pointerShown_ = false;
+        stickActive_ = false;
+    } else {
+        driveStick(input);
+    }
+    if (pointerShown_) {
+        updateHover();
+    }
+
+    // **A press acts on the slot under the pointer** while it is out, on nothing
+    // when it is over none, and on the d-pad's cursor while it is away. The two
+    // modifiers, Y and X, are a *hold* for a finger and a *press* for the pad:
+    // taking the hold for the pad too would fire every frame the button was
+    // down, which empties a stack one item per frame.
+    const bool aimed = input.touched ? hovering_ : (!pointerShown_ || hovering_);
     int clicked = -1;
     int button = 0;
     bool quick = false;
     if (input.touched) {
-        const int slot = gui::containerArtSlotAt(art_, input.touchX, input.touchY);
-        if (slot >= 0) {
-            cursor_ = slot;
-            clicked = slot;
+        if (aimed) {
+            clicked = cursor_;
             quick = input.quickMoveHeld;
             button = input.rightHeld ? 1 : 0;
         }
-    } else if (input.stepX != 0 || input.stepY != 0) {
-        // **Stepping off the top or the bottom of a scrolled chest scrolls
-        // it**, and the cursor rides with the content rather than running off
-        // the window. Only inside the chest's own slots, so the backpack is
-        // still one press below the last row once there is nothing left to
-        // scroll to. See `scrollAtChestEdge`.
-        if (scrollAtChestEdge(input.stepY)) {
-            const int moved = cursor_ + input.stepY * kChestColumns;
-            if (moved >= 0 && moved < session_.containerSlots()) {
-                cursor_ = moved;
-            }
-        } else {
-            cursor_ = gui::containerArtStep(art_, cursor_, input.stepX, input.stepY);
-        }
+    } else if (stepDx != 0 || stepDy != 0) {
+        stepCursor(stepDx, stepDy);
     } else if (input.quickMove) {
-        clicked = cursor_;
-        quick = true;
+        if (aimed) {
+            clicked = cursor_;
+            quick = true;
+        }
     } else if (input.click) {
-        clicked = cursor_;
+        if (aimed) {
+            clicked = cursor_;
+        }
     } else if (input.rightClick) {
-        clicked = cursor_;
-        button = 1;
+        if (aimed) {
+            clicked = cursor_;
+            button = 1;
+        }
     }
 
+    // **A press on free space throws the stack on the cursor** -- A the whole
+    // of it, Y one -- `clickOutside`'s two buttons. The caller spills it.
+    if (!aimed && !(stepDx != 0 || stepDy != 0) && thrown_.empty()) {
+        int throwButton = -1;
+        if (input.touched) {
+            throwButton = input.rightHeld ? 1 : 0;
+        } else if (input.click) {
+            throwButton = 0;
+        } else if (input.rightClick) {
+            throwButton = 1;
+        }
+        item::ItemStack thrown;
+        if (throwButton >= 0 && session_.throwCursor(throwButton, &thrown)) {
+            thrown_ = thrown;
+            ++serial_;
+            drawnSerial_ = 0;
+        }
+    }
     if (clicked < 0) {
         return false;
     }
@@ -336,6 +507,12 @@ void ContainerScreen::redrawIcons(const item::Inventory& inventory)
     for (int i = 0; i < slots; ++i) {
         const item::ItemStack& stack = session_.slotAt(inventory, i);
         if (stack.empty()) {
+            const int type = armourTypeOfSlot(i);
+            if (type >= 0) {
+                gui::drawSheetTile(surface, (i % kSheetColumns) * kCell,
+                                   (i / kSheetColumns) * kCell, kCell, items_.data(),
+                                   kEmptyArmourTile + type * 16);
+            }
             continue;
         }
         gui::drawItemIcon(surface, (i % kSheetColumns) * kCell, (i / kSheetColumns) * kCell,
@@ -517,32 +694,66 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
     for (int i = 0; i < slots; ++i) {
         const gui::SlotRect& r = art_.rect[i];
         const item::ItemStack& stack = session_.slotAt(inventory, i);
-        if (r.w <= 0 || stack.empty()) {
+        if (r.w <= 0 || (stack.empty() && armourTypeOfSlot(i) < 0)) {
             continue;
         }
         drawIcon(gui, list, i, originX + r.x, originY + r.y, int(stack.count));
     }
 
-    // **The slot the cursor is on, over its icon and not under it.** `ee`
+    // **The slot under the pointer, over its icon and not under it.** `ee`
     // draws its hovered-slot wash inside the same loop that draws the items,
     // after `a(mm)` and before the next slot -- so the highlight is on top of
-    // the stack it is highlighting. There is no pointer here, so what it marks
-    // is where the d-pad is.
-    if (cursor_ >= 0 && cursor_ < art_.slots && art_.rect[cursor_].w > 0) {
+    // the stack it is highlighting. With the pointer away it marks the d-pad's
+    // slot instead.
+    const bool marked = !pointerShown_ || hovering_;
+    if (marked && cursor_ >= 0 && cursor_ < art_.slots && art_.rect[cursor_].w > 0) {
         const gui::SlotRect& r = art_.rect[cursor_];
         gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
     }
 
-    // **The stack on the cursor, over the slot the cursor is on**, because
-    // there is no mouse pointer here to hang it from. It is drawn last so that
-    // it is over everything, which is what a held stack is, and offset by half
-    // a slot so the stack underneath it is still readable.
-    if (!session_.cursor().empty() && cursor_ >= 0 && cursor_ < art_.slots
-        && art_.rect[cursor_].w > 0) {
-        const gui::SlotRect& r = art_.rect[cursor_];
-        drawIcon(gui, list, kCursorCell, originX + r.x + gui::kArtSlot / 2,
-                 originY + r.y + gui::kArtSlot / 2, int(session_.cursor().count));
+    // **The stack on the cursor hangs from the pointer**, centred on it as the
+    // mouse's is in a1.1.2, and the crosshair is drawn last so that it is over
+    // everything. With the pointer away it sits half a slot off the cursor's
+    // slot, so the stack underneath is still readable.
+    if (!session_.cursor().empty()) {
+        if (pointerShown_) {
+            drawIcon(gui, list, kCursorCell,
+                     originX + int(std::lround(pointerX_)) - gui::kArtSlot / 2,
+                     originY + int(std::lround(pointerY_)) - gui::kArtSlot / 2,
+                     int(session_.cursor().count));
+        } else if (cursor_ >= 0 && cursor_ < art_.slots && art_.rect[cursor_].w > 0) {
+            const gui::SlotRect& r = art_.rect[cursor_];
+            drawIcon(gui, list, kCursorCell, originX + r.x + gui::kArtSlot / 2,
+                     originY + r.y + gui::kArtSlot / 2, int(session_.cursor().count));
+        }
     }
+    if (pointerShown_) {
+        drawPointer(gui, list, originX + int(std::lround(pointerX_)),
+                    originY + int(std::lround(pointerY_)));
+    }
+}
+
+// **The LCE inventory's cursor**: a white crosshair with a small hollow box at
+// its middle, outlined in black so it reads over the pack's light panel and the
+// dark world alike. Drawn from fills a GUI pixel wide, eleven across; the hot
+// spot is the box's centre, (x, y).
+void ContainerScreen::drawPointer(GuiDraw& gui, GuiDraw::List* list, int x, int y)
+{
+    constexpr u32 kBlack = 0xFF000000u;
+    constexpr u32 kWhite = 0xFFFFFFFFu;
+    // The outline first: the box and one three-pixel bar a side.
+    gui.fill(list, x - 2, y - 2, 5, 5, kBlack);
+    gui.fill(list, x + 2, y - 1, 4, 3, kBlack);
+    gui.fill(list, x - 5, y - 1, 4, 3, kBlack);
+    gui.fill(list, x - 1, y + 2, 3, 4, kBlack);
+    gui.fill(list, x - 1, y - 5, 3, 4, kBlack);
+    // Then the white: the box's ring and the four one-pixel arms.
+    gui.fill(list, x - 1, y - 1, 3, 3, kWhite);
+    gui.fill(list, x, y, 1, 1, kBlack);
+    gui.fill(list, x + 2, y, 3, 1, kWhite);
+    gui.fill(list, x - 4, y, 3, 1, kWhite);
+    gui.fill(list, x, y + 2, 1, 3, kWhite);
+    gui.fill(list, x, y - 4, 1, 3, kWhite);
 }
 
 }  // namespace mc::nx

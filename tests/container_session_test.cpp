@@ -199,7 +199,7 @@ TEST(a_quick_move_tops_up_what_is_there_before_it_takes_an_empty_slot)
     CHECK(inventory.at(9).empty());
 }
 
-TEST(a_quick_move_crosses_between_backpack_and_hand_and_puts_armour_on)
+TEST(a_quick_move_fills_the_grid_then_crosses_and_puts_armour_on)
 {
     Inventory inventory;
     inventory.set(9, item::ItemId(Block::Cobblestone), 10);
@@ -217,16 +217,16 @@ TEST(a_quick_move_crosses_between_backpack_and_hand_and_puts_armour_on)
     ContainerSession s;
     s.openInventory();
 
-    // Backpack to the hand's first empty slot...
+    // Backpack into the crafting grid's first cell (slot 0 is the result)...
     CHECK(s.quickMove(nullptr, inventory, backpack(s, 0)).changed);
     CHECK(inventory.at(9).empty());
-    CHECK_EQ(int(inventory.at(0).count), 10);
-    // ...and back again, to the backpack's.
-    CHECK(s.quickMove(nullptr, inventory, backpack(s, item::kBackpackSlots)).changed);
-    CHECK(inventory.at(0).empty());
+    CHECK_EQ(int(s.slotAt(inventory, 1).count), 10);
+    // ...and back out of it, to the backpack's first slot.
+    CHECK(s.quickMove(nullptr, inventory, 1).changed);
+    CHECK(s.slotAt(inventory, 1).empty());
     CHECK_EQ(int(inventory.at(9).count), 10);
 
-    // A helmet goes on the head rather than across.
+    // A helmet goes on the head rather than into the grid.
     CHECK(s.quickMove(nullptr, inventory, backpack(s, 1)).changed);
     CHECK(inventory.at(10).empty());
     CHECK_EQ(int(inventory.armour[item::kArmourSlots - 1].id), int(helmet));

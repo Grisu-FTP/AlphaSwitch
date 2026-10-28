@@ -54,14 +54,18 @@ struct GameInput {
     // hold; see `Game::frame`.
     bool jumpPressed = false;
     bool sneakPressed = false;   // toggles sneaking
+    // F5: first person, then the view from behind, then from the front.
+    bool viewPressed = false;
     bool attackHeld = false;
     bool attackPressed = false;
     bool useHeld = false;
     bool usePressed = false;
     int hotbarStep = 0;          // -1, 0 or +1 this frame
+    int hotbarSelect = -1;       // a touch on the hotbar: the slot, or -1
     bool dropPressed = false;    // throw one of what is in the hand
     bool ascend = false;         // spectator flight: up and down
     bool descend = false;
+    bool fast = false;           // spectator flight: faster while held
 };
 
 // **A screen a block asked for**, held rather than opened. The right click
@@ -144,7 +148,27 @@ public:
     // The dropped items on the ground, for the HUD and the network path.
     const entity::ItemEntitySystem& drops() const { return entities_.drops(); }
     // **Everything the renderer draws**, this frame. See `EntityScene`.
-    EntityScene scene() const { return entities_.scene(world()); }
+    EntityScene scene() const
+    {
+        EntityScene out = entities_.scene(world());
+        if (thirdPerson()) {
+            out.self = &selfBody_;
+        }
+        return out;
+    }
+
+    // **F5's three views.** `FirstPerson` is the eye; `ThirdBack` hangs the
+    // camera behind the head looking where the player looks; `ThirdFront` hangs
+    // it in front, looking back at the player's face. The rest of the game
+    // -- aim, sound, the network -- keeps reading `camera`, the eye.
+    enum class ViewMode : u8 { FirstPerson, ThirdBack, ThirdFront };
+    ViewMode viewMode() const { return view_; }
+    bool thirdPerson() const { return view_ != ViewMode::FirstPerson && !spectator_; }
+    // Where the picture is drawn from: `camera`, pulled out of the head along
+    // the look vector (and stopped by terrain) in the third-person views.
+    Camera viewCamera(float partial) const;
+    // Refreshes the third-person body for this frame. After `tick`, before `scene`.
+    void syncSelfBody(float partial);
     // The Info page's entity lines.
     EntityStats entityStats() { return entities_.stats(); }
 
@@ -384,6 +408,11 @@ private:
     float yaw_ = 0.0f;     // degrees, a1.1.2's convention -- see view.hpp
     float pitch_ = 0.0f;
     bool sneaking_ = false;
+    ViewMode view_ = ViewMode::FirstPerson;
+    // A stand-in for the body the third-person views draw: the biped is posed
+    // from the same fields a visitor's is. Refreshed in `frame` and `tick`.
+    net::RemotePlayer selfBody_;
+    bool selfBodyReady_ = false;
     bool respawnPending_ = false;
     int spawnWaitTicks_ = 0;
     i64 lastEditTick_ = -1000;

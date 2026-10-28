@@ -89,6 +89,73 @@ constexpr float kPackCentreY = 118.0f;
 // they are in the world.
 constexpr float kAlphaRef = 0.1f;
 
+// **a1.1.2's `RenderHelper.enableStandardItemLighting`**, which the inventory's
+// player is drawn under: 0.4 ambient plus two 0.6 diffuse lights, in eye space
+// (x right, y up, z towards the viewer). Without it every face is full white and
+// the figure reads far brighter than the original's.
+void shadeModelFaces(mesh::DetailVertex* vertices, int count, float yaw)
+{
+    constexpr float kAmbient = 0.4f;
+    constexpr float kDiffuse = 0.6f;
+    // (0.2, 1, -0.7) and (-0.2, 1, 0.5), normalised.
+    constexpr float kLight0[3] = {0.2f / 1.2288f, 1.0f / 1.2288f, -0.7f / 1.2288f};
+    constexpr float kLight1[3] = {-0.2f / 1.1224f, 1.0f / 1.1224f, 0.5f / 1.1224f};
+    const float cy = std::cos(yaw);
+    const float sy = std::sin(yaw);
+
+    // Parts are 24 vertices of six quads. A quad's outward side is the one that
+    // faces away from its part's centre, which spares knowing the winding.
+    for (int part = 0; part + render::kBoxVertices <= count; part += render::kBoxVertices) {
+        mesh::DetailVertex* p = vertices + part;
+        float centre[3] = {0.0f, 0.0f, 0.0f};
+        for (int i = 0; i < render::kBoxVertices; ++i) {
+            centre[0] += float(p[i].x);
+            centre[1] += float(p[i].y);
+            centre[2] += float(p[i].z);
+        }
+        for (float& c : centre) {
+            c /= float(render::kBoxVertices);
+        }
+        for (int q = 0; q < render::kBoxVertices; q += 4) {
+            const mesh::DetailVertex* a = p + q;
+            const float e1[3] = {float(a[1].x - a[0].x), float(a[1].y - a[0].y),
+                                 float(a[1].z - a[0].z)};
+            const float e2[3] = {float(a[3].x - a[0].x), float(a[3].y - a[0].y),
+                                 float(a[3].z - a[0].z)};
+            float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                          e1[0] * e2[1] - e1[1] * e2[0]};
+            const float length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            if (length <= 0.0f) {
+                continue;
+            }
+            float outward = 0.0f;
+            for (int i = 0; i < 3; ++i) {
+                n[i] /= length;
+            }
+            outward += n[0] * (float(a[0].x) - centre[0]) + n[1] * (float(a[0].y) - centre[1])
+                       + n[2] * (float(a[0].z) - centre[2]);
+            if (outward < 0.0f) {
+                for (float& c : n) {
+                    c = -c;
+                }
+            }
+            // Model space (y up) into eye space: the view turns by `yaw`.
+            const float eye[3] = {n[0] * cy + n[2] * sy, n[1], -n[0] * sy + n[2] * cy};
+            const auto lit = [&](const float* l) {
+                return std::max(0.0f, eye[0] * l[0] + eye[1] * l[1] + eye[2] * l[2]);
+            };
+            const float shade =
+                std::min(1.0f, kAmbient + kDiffuse * lit(kLight0) + kDiffuse * lit(kLight1));
+            const u8 value = u8(shade * 255.0f + 0.5f);
+            for (int i = 0; i < 4; ++i) {
+                vertices[part + q + i].r = value;
+                vertices[part + q + i].g = value;
+                vertices[part + q + i].b = value;
+            }
+        }
+    }
+}
+
 // The memory every preview vertex buffer lives in: ordinary memory with a GL
 // buffer made on first flush, the pool's own allocator.
 GlBlockAllocator gBuffers;
@@ -1210,6 +1277,7 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
         armourCount = render::buildPlayerArmour(parts, pose.armour, place, out + count,
                                                 perParity - count);
     }
+    shadeModelFaces(out, count + armourCount, pose.bodyYaw);
     flushPooled(playerVertices_,
                 usize(playerParity_ * perParity) * sizeof(mesh::DetailVertex),
                 usize(count + armourCount) * sizeof(mesh::DetailVertex));

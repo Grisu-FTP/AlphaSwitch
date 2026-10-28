@@ -9,6 +9,7 @@
 #include "core/item/creative_palette.hpp"
 #include "core/item/registry.hpp"
 
+#include <cmath>
 #include <cstdio>
 
 namespace mc::nx {
@@ -28,11 +29,14 @@ constexpr u32 kSocketDark = 0xFF373737u;
 // `ee` highlights the slot under the pointer with `-2130706433`. There is no
 // pointer here, so it marks the slot the d-pad cursor is on.
 constexpr u32 kHighlight = gui::kArtHighlight;
-// The slot the hand is actually holding, which is not always the one the cursor
-// is on: the cursor can be up in the catalogue while A still fills slot 3. A
-// second, dimmer mark rather than a second bright one -- two equally loud
-// outlines would be the screen refusing to say which slot the press acts on.
-constexpr u32 kSelected = 0x60FFFFFFu;
+// The pointer's feel, the same numbers as container.cpp's so the two windows
+// move alike. See `ContainerScreen::driveStick`.
+constexpr float kPointerBase = 50.0f;
+constexpr float kPointerRamp = 130.0f;
+constexpr float kSnapTilt = 0.3f;
+constexpr float kSnapHold = 0.30f;
+constexpr float kSnapRepeat = 0.16f;
+constexpr float kPointerMargin = 24.0f;
 // a1.1.2's `drawGradientRect(0, 0, width, height, -1072689136, -804253680)`,
 // the darkening every container screen puts over the world behind it.
 constexpr u32 kDimTop = 0xC0101010u;
@@ -187,6 +191,8 @@ void CreativeScreen::open()
     // clamps both, which is the one place that rule is written down.
     cursor_ = gui::creativeStep(cursor_, 0, 0);
     drawn_ = false;
+    pointerShown_ = false;
+    stickActive_ = false;
 }
 
 bool CreativeScreen::goToPage(int page)
@@ -198,23 +204,86 @@ bool CreativeScreen::goToPage(int page)
     return true;
 }
 
-void CreativeScreen::followCursorToHand(item::Inventory& inventory)
-{
-    if (cursor_.cell < gui::kCreativePerPage) {
-        return;
-    }
-    const int slot = cursor_.cell - gui::kCreativePerPage;
-    if (inventory.selected == slot) {
-        return;
-    }
-    inventory.selected = slot;
-    ++serial_;
-}
-
 void CreativeScreen::centredOrigin(int screenWidth, int screenHeight, int* x, int* y) const
 {
     *x = (screenWidth - gui::kCreativeWidth) / 2;
     *y = (screenHeight - gui::kCreativeHeight) / 2;
+}
+
+void CreativeScreen::snapPointer()
+{
+    const gui::SlotRect r = gui::creativeCellRect(cursor_.cell);
+    pointerX_ = float(r.x + r.w / 2);
+    pointerY_ = float(r.y + r.h / 2);
+    hovering_ = true;
+}
+
+void CreativeScreen::updateHover()
+{
+    const int cell = gui::creativeCellAt(int(pointerX_), int(pointerY_));
+    hovering_ = cell >= 0;
+    if (hovering_) {
+        cursor_.cell = cell;
+    }
+}
+
+void CreativeScreen::driveStick(const CreativeInput& input)
+{
+    const auto step = [this](int dx, int dy) {
+        pointerShown_ = true;
+        cursor_ = gui::creativeStep(cursor_, dx, dy);
+        snapPointer();
+    };
+    const float length = std::sqrt(input.pointerX * input.pointerX
+                                   + input.pointerY * input.pointerY);
+    if (length <= 0.0f) {
+        // Let go. A flick that never got firm and was quick is one step.
+        if (stickActive_ && stickPeak_ < kSnapTilt && stickHeld_ < kSnapHold) {
+            const bool horizontal = std::fabs(stickPeakX_) > std::fabs(stickPeakY_);
+            step(horizontal ? (stickPeakX_ > 0.0f ? 1 : -1) : 0,
+                 horizontal ? 0 : (stickPeakY_ > 0.0f ? 1 : -1));
+        }
+        stickActive_ = false;
+        return;
+    }
+    if (!stickActive_) {
+        stickActive_ = true;
+        stickPeak_ = 0.0f;
+        stickHeld_ = 0.0f;
+        stickRepeat_ = 0.0f;
+    }
+    stickHeld_ += input.dt;
+    if (length > stickPeak_) {
+        stickPeak_ = length;
+        stickPeakX_ = input.pointerX;
+        stickPeakY_ = input.pointerY;
+    }
+    if (length < kSnapTilt) {
+        if (stickHeld_ >= kSnapHold) {
+            stickRepeat_ -= input.dt;
+            if (stickRepeat_ <= 0.0f) {
+                stickRepeat_ = kSnapRepeat;
+                const bool horizontal = std::fabs(input.pointerX) > std::fabs(input.pointerY);
+                step(horizontal ? (input.pointerX > 0.0f ? 1 : -1) : 0,
+                     horizontal ? 0 : (input.pointerY > 0.0f ? 1 : -1));
+            }
+        }
+        return;
+    }
+    // Firm: the pointer moves freely, from wherever it is.
+    if (!pointerShown_) {
+        snapPointer();
+    }
+    pointerShown_ = true;
+    const float mag = length < 1.0f ? length : 1.0f;
+    const float speed = (kPointerBase + kPointerRamp * mag) * input.dt / length;
+    pointerX_ += input.pointerX * speed;
+    pointerY_ += input.pointerY * speed;
+    const float lo = -kPointerMargin;
+    const float hiX = float(gui::kCreativeWidth) + kPointerMargin;
+    const float hiY = float(gui::kCreativeHeight) + kPointerMargin;
+    pointerX_ = pointerX_ < lo ? lo : (pointerX_ > hiX ? hiX : pointerX_);
+    pointerY_ = pointerY_ < lo ? lo : (pointerY_ > hiY ? hiY : pointerY_);
 }
 
 bool CreativeScreen::update(const CreativeInput& input, item::Inventory& inventory)
@@ -244,6 +313,29 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
     if (input.pageStep != 0) {
         goToPage(cursor_.page + input.pageStep);
     }
+    if (input.handStep != 0) {
+        const int n = gui::kCreativeColumns;
+        inventory.selected = ((inventory.selected + input.handStep) % n + n) % n;
+        ++serial_;
+    }
+
+    // **The pointer follows the stick, or the finger.** A touch or the d-pad
+    // puts it away and works on the cell they name; the stick brings it back.
+    if (input.touched) {
+        pointerShown_ = false;
+        stickActive_ = false;
+    } else if (input.stepX != 0 || input.stepY != 0) {
+        pointerShown_ = false;
+        stickActive_ = false;
+    } else {
+        driveStick(input);
+    }
+    if (pointerShown_) {
+        updateHover();
+    }
+    // A press acts on what is under the pointer while it is out, and on
+    // nothing when it is over none.
+    const bool aimed = !pointerShown_ || hovering_;
 
     // A finger, which works this screen whether or not it has the buttons.
     if (input.touched) {
@@ -254,12 +346,9 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
             const int cell = gui::creativeCellAt(input.touchX, input.touchY);
             if (cell >= 0) {
                 cursor_.cell = cell;
-                if (cell >= gui::kCreativePerPage) {
-                    // The hand: the touch selects the slot and does not also
-                    // empty it. Emptying is A, which a finger cannot press by
-                    // accident on the way to choosing a slot.
-                    followCursorToHand(inventory);
-                } else {
+                // The hand: the touch only moves the cursor. Emptying is A, which
+                // a finger cannot press by accident.
+                if (cell < gui::kCreativePerPage) {
                     takeHere();
                 }
             }
@@ -270,10 +359,15 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
     // of the catalogue turns the page. See `gui::creativeStep`.
     if (input.stepX != 0 || input.stepY != 0) {
         cursor_ = gui::creativeStep(cursor_, input.stepX, input.stepY);
-        followCursorToHand(inventory);
     }
 
-    if (input.take) {
+    if (input.take && pointerShown_) {
+        const int arrow = gui::creativeArrowAt(int(pointerX_), int(pointerY_));
+        if (arrow != 0) {
+            goToPage(cursor_.page + arrow);
+        }
+    }
+    if (input.take && aimed) {
         if (cursor_.cell >= gui::kCreativePerPage) {
             // **Ours: the hand slot is emptied.** A Creative player needs a way
             // to put something back that does not involve walking out of the
@@ -286,7 +380,7 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
             takeHere();
         }
     }
-    if (input.give && cursor_.cell < gui::kCreativePerPage) {
+    if (input.give && aimed && cursor_.cell < gui::kCreativePerPage) {
         // **The shift-click on the palette**, which is core's and documented
         // there: a full stack into the hand and then the backpack, topping up
         // what is already there first. What does not fit is not anywhere.
@@ -416,7 +510,6 @@ void CreativeScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& s
                            const item::Inventory& inventory, u32 inventorySerial, bool dim,
                            int originX, int originY)
 {
-    (void)sheets;  // no pack art: a1.1.2 has no picture of a Creative window
     if (!open_) {
         return;
     }
@@ -477,20 +570,47 @@ void CreativeScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& s
         drawIcon(gui, list, i, originX + r.x, originY + r.y, int(stack.count));
     }
 
-    // **The slot the hand is holding**, which the cursor is only sometimes on.
+    // **The slot the hand is holding**, which is not the cursor's and moves
+    // only with L / R: the hotbar's own selection box, so it reads as the same
+    // thing it is in the world. The cursor keeps its bright wash, below. `GuiIngame`'s field draws it 4 px out of the
+    // icon on each side, 24 x 24: the whole
+    // sprite, where the HUD's copy of it stops two rows short.
     {
         const gui::SlotRect r = gui::creativeCellRect(gui::kCreativePerPage + inventory.selected);
-        gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kSelected);
+        gui.quad(list, &sheets.gui, GuiDraw::Blend::Alpha, originX + r.x - 4, originY + r.y - 4,
+                 24, 24, 0, 22, 24, 24, kGuiSheetEdge, kGuiSheetEdge);
     }
     // **The slot the cursor is on, over its icon and not under it.** `ee` draws
     // its hovered-slot wash inside the same loop that draws the items, after
     // `a(mm)` and before the next slot -- so the highlight is on top of the
     // stack it is highlighting. There is no pointer here, so what it marks is
     // where the d-pad is.
-    {
+    if (!pointerShown_ || hovering_) {
         const gui::SlotRect r = gui::creativeCellRect(cursor_.cell);
         gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
     }
+    if (pointerShown_) {
+        drawPointer(gui, list, originX + int(std::lround(pointerX_)),
+                    originY + int(std::lround(pointerY_)));
+    }
+}
+
+// The same crosshair as ContainerScreen's.
+void CreativeScreen::drawPointer(GuiDraw& gui, GuiDraw::List* list, int x, int y) const
+{
+    constexpr u32 kBlack = 0xFF000000u;
+    constexpr u32 kWhite = 0xFFFFFFFFu;
+    gui.fill(list, x - 2, y - 2, 5, 5, kBlack);
+    gui.fill(list, x + 2, y - 1, 4, 3, kBlack);
+    gui.fill(list, x - 5, y - 1, 4, 3, kBlack);
+    gui.fill(list, x - 1, y + 2, 3, 4, kBlack);
+    gui.fill(list, x - 1, y - 5, 3, 4, kBlack);
+    gui.fill(list, x - 1, y - 1, 3, 3, kWhite);
+    gui.fill(list, x, y, 1, 1, kBlack);
+    gui.fill(list, x + 2, y, 3, 1, kWhite);
+    gui.fill(list, x - 4, y, 3, 1, kWhite);
+    gui.fill(list, x, y + 2, 1, 3, kWhite);
+    gui.fill(list, x, y - 4, 1, 3, kWhite);
 }
 
 }  // namespace mc::nx

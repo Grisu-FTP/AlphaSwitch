@@ -28,8 +28,9 @@
 // **The buttons.** A on a palette cell fills the selected hand slot with a full
 // stack -- a copy, not a move, which is 3DAlpha's `takeFromPalette`. X on one is
 // core's `Inventory::giveStack`: the same stack by the top-up-first rule, into
-// the hand and then the backpack. Moving the cursor onto the hand row selects
-// the slot it lands on, and A there **empties** it -- which is ours, and is the
+// the hand and then the backpack. **Two selections**: the cursor (bright wash)
+// is where A and X act, and the hand slot (the hotbar's selection box) is where
+// a take lands; only L / R move the latter. A on a hand cell **empties** it -- which is ours, and is the
 // only way a Creative player has to throw something away without walking it out
 // of the window. ZL and ZR page, and so does the cursor running off either end
 // of the grid. B closes.
@@ -54,8 +55,15 @@ struct CreativeInput {
     bool take = false;    // A: a stack into the hand, or the hand slot emptied
     bool give = false;    // X: `giveStack`, into the hand and then the backpack
     int pageStep = 0;     // ZL / ZR, -1, 0 or +1 this frame
-    int stepX = 0;        // d-pad / left stick, -1, 0 or +1
+    int stepX = 0;        // d-pad, -1, 0 or +1
     int stepY = 0;
+    // **L / R pick the hand slot a take lands in**, -1, 0 or +1 this frame --
+    // the same buttons that walk the hotbar in the world. Wraps like it does.
+    int handStep = 0;
+    // **The left stick, which drives the pointer** -- ContainerInput's, and for
+    // the same reason: dead zone applied, +1 is right and *down*, `dt` seconds.
+    float pointerX = 0.0f, pointerY = 0.0f;
+    float dt = 0.0f;
     bool touched = false;  // a new touch this frame
     // Where it landed, in the window's own pixels -- so the caller, which is
     // the only thing that knows where it drew the window, does the subtraction
@@ -124,10 +132,14 @@ public:
 private:
     // Moves to `page`, if there is one, and says whether it did.
     bool goToPage(int page);
-    // **The cursor landed on the hand, so the hand follows it.** Otherwise the
-    // amber cursor and the slot A fills would be in two places at once, which
-    // is the one thing this screen must never be ambiguous about.
-    void followCursorToHand(item::Inventory& inventory);
+    // The left stick: a light tilt steps the cursor cell to cell, a firm one
+    // moves the pointer freely. Same feel as `ContainerScreen::driveStick`.
+    void driveStick(const CreativeInput& input);
+    // Re-derives `hovering_` and, over a cell, the cursor from the pointer.
+    void updateHover();
+    // Puts the pointer on the middle of the cell the cursor is on.
+    void snapPointer();
+    void drawPointer(GuiDraw& gui, GuiDraw::List* list, int x, int y) const;
 
     void redrawIcons(const item::Inventory& inventory);
     // Rasterises `id` into cache slot `slot` (see cells_).
@@ -162,6 +174,16 @@ private:
     item::ItemId handItems_[gui::kCreativeColumns] = {};
     int paletteCells_ = 0;
     bool warmDone_ = false;
+
+    // **The pointer**, in window pixels, and whether it is shown and over a
+    // cell. Hidden until the stick moves it; a touch or the d-pad puts it away.
+    float pointerX_ = 0.0f, pointerY_ = 0.0f;
+    bool pointerShown_ = false;
+    bool hovering_ = false;
+    // The stick's gesture so far, as ContainerScreen keeps it.
+    bool stickActive_ = false;
+    float stickPeak_ = 0.0f, stickHeld_ = 0.0f, stickRepeat_ = 0.0f;
+    float stickPeakX_ = 0.0f, stickPeakY_ = 0.0f;
 };
 
 }  // namespace mc::nx

@@ -100,6 +100,19 @@ struct RemotePlayer {
     float prevLimbAmount = 0.0f;
 
     i16 heldItem = 0;
+
+    // **The body's own heading**, `EntityLiving`'s field -- `renderYawOffset`. It is not where
+    // the player looks: the head turns freely up to 75 degrees either side and
+    // drags the body round past that, or when the player walks. Interpolated
+    // for drawing; `turnBody` is its tick.
+    float renderYaw = 0.0f, prevRenderYaw = 0.0f;
+    void turnBody(double movedX, double movedZ);
+
+    // `ItemArmor.renderIndex` worn at each slot, helmet first, -1 for none.
+    // The wire says nothing about what a visitor wears, so only this console's
+    // own stand-in ever sets them.
+    int armour[4] = {-1, -1, -1, -1};
+
     int ticksExisted = 0;
     u8 light = 0;
     bool used = false;
@@ -222,6 +235,16 @@ public:
     // with their Destroy Entity. See core/net/player_skin.hpp.
     const PlayerSkins& skins() const { return skins_; }
 
+    // Where this console's own player stands (feet), so a Collect that names
+    // them can fly the stack to them. Without it the stack just vanishes.
+    void setLocalFeet(double x, double y, double z)
+    {
+        localFeet_[0] = x;
+        localFeet_[1] = y;
+        localFeet_[2] = z;
+        hasLocalFeet_ = true;
+    }
+
     // Spawns this client has been sent and cannot draw yet: mob spawns and
     // vehicle spawns. Counted rather than dropped silently, so the debug page
     // can say "the server is sending you things you cannot see".
@@ -242,6 +265,8 @@ private:
     RemotePlayer players_[kMaxPlayers];
     PlayerSkins skins_;
     int playerCount_ = 0;
+    double localFeet_[3] = {};
+    bool hasLocalFeet_ = false;
     // The death noise's pitch and the puff's scatter. Nothing else draws on
     // it, and two consoles never agree on either.
     JavaRandom rand_;

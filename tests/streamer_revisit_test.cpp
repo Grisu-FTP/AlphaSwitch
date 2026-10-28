@@ -913,6 +913,86 @@ TEST(a_player_edit_marks_its_section_for_remesh_and_a_raw_tick_write_does_not)
     streamer.close(kNow);
 }
 
+// **A shaft dug after a column loaded has to open the visibility walk**, not
+// just remesh. The mask a section is published with was computed once, when
+// the column was adopted, so a tunnel from bedrock to a mountaintop still read
+// as solid rock to the walk and to the horizon test, and the sections below
+// the player were culled. Pinned through the player's own door.
+TEST(digging_a_shaft_through_a_sealed_section_opens_its_published_mask)
+{
+    TestAllocator allocator;
+    ChunkRendererConfig config;
+    config.meshDistance = 2;
+    config.budget = {0, 8 * 1024 * 1024};
+    config.meshBudgetPerFrame = 8;
+
+    ChunkRenderer renderer;
+    renderer.reset(&allocator, config);
+
+    TempDir temp;
+    CHECK(temp.path[0] != '\0');
+    const std::string dir = temp.world("World");
+    {
+        io::PosixFileSystem fs;
+        mcver::Storage storage(fs);
+        CHECK(storage.create(dir.c_str(), 4242LL, kNow) == world::OpenResult::Ok);
+        CHECK(storage.close(kNow));
+    }
+
+    WorldStreamer streamer;
+    streamer.setGenerateMissing(true);
+    streamer.setAutosaveSeconds(0);
+    CHECK(streamer.open(dir.c_str(), 2, kNow));
+
+    WorldStreamer::Budget budget;
+    budget.columnsPerFrame = 2;
+    budget.generatedPerFrame = 2;
+    budget.meshesPerFrame = 8;
+    u32 counter = 1;
+
+    // Negative on both axes, per CONTRIBUTING.
+    constexpr i32 kChunkX = -2;
+    constexpr i32 kChunkZ = -3;
+    constexpr int kSectionY = 1;  // y 16..31, solid in every generated world
+    settle(streamer, renderer, kChunkX, kChunkZ, budget, &counter, 900);
+
+    CHECK(streamer.worldTick() != nullptr);
+    if (streamer.worldTick() == nullptr) {
+        return;
+    }
+
+    const block::BlockId stone = block::BlockId(mcver::Block::Stone);
+    const block::BlockId air = block::BlockId(mcver::Block::Air);
+    const i32 x0 = kChunkX * 16;
+    const i32 z0 = kChunkZ * 16;
+    const int y0 = kSectionY * 16;
+
+    // Seal the section completely, so the starting point is not whatever caves
+    // the generator left in it.
+    for (int y = 0; y < 16; ++y) {
+        for (int z = 0; z < 16; ++z) {
+            for (int x = 0; x < 16; ++x) {
+                CHECK(streamer.setBlock(renderer, x0 + x, y0 + y, z0 + z, stone, 0)
+                      || streamer.worldTick()->blockAt(x0 + x, y0 + y, z0 + z) == stone);
+            }
+        }
+    }
+    settle(streamer, renderer, kChunkX, kChunkZ, budget, &counter, 900);
+    CHECK(!renderer.field()
+               .visibility(kChunkX, kSectionY, kChunkZ)
+               .connects(mesh::kFaceNegY, mesh::kFacePosY));
+
+    for (int y = 0; y < 16; ++y) {
+        CHECK(streamer.setBlock(renderer, x0 + 8, y0 + y, z0 + 8, air, 0));
+    }
+    settle(streamer, renderer, kChunkX, kChunkZ, budget, &counter, 900);
+    CHECK(renderer.field()
+              .visibility(kChunkX, kSectionY, kChunkZ)
+              .connects(mesh::kFaceNegY, mesh::kFacePosY));
+
+    streamer.close(kNow);
+}
+
 // **What an entity writes has to redraw too**, and the entity pools are not
 // player edits: `moveEntity`'s tail tramples farmland, presses a plate and
 // lands a falling block, and it runs straight out of the frame loop with

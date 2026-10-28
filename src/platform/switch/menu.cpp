@@ -2240,7 +2240,7 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
             cursor_ = list[usize(index)].id;
             // Keep the cursor in the window.
             int top = 0, pitch = 0, gap = 0, first = 0, visible = 0;
-            layoutRows(list, 427, 240, &top, &pitch, &gap, &first, &visible);
+            layoutRows(list, listWidth_, listHeight_, &top, &pitch, &gap, &first, &visible);
             if (index < first) {
                 scroll_ = index;
             } else if (index >= first + visible) {
@@ -2670,6 +2670,8 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
 
     std::vector<Row> rowList;
     rows(w, h, &rowList);
+    listWidth_ = w;
+    listHeight_ = h;
     int top = 0, pitch = 0, gap = 0, first = 0, visible = 0;
     layoutRows(rowList, w, h, &top, &pitch, &gap, &first, &visible);
 

@@ -76,9 +76,14 @@ struct Screen {
     float x, y;
 };
 
+// The horizontal edge of a unit cube runs (cos 30, sin 30) * 0.5 on screen, as
+// in the original's matrix: the vertical edge is 0.5 and the cube is
+// 0.866 wide, not square. Half of 0.866 * 0.5 per unit of x + z.
+constexpr float kHalfWidth = 0.4330127f;
+
 Screen project(float bx, float by, float bz)
 {
-    return Screen{0.5f + (bx + bz - 1.0f) * 0.5f,
+    return Screen{0.5f + (bx + bz - 1.0f) * kHalfWidth,
                   0.25f + (bz - bx) * 0.25f + (1.0f - by) * 0.5f};
 }
 
@@ -443,6 +448,11 @@ void drawItemIcon(const Surface& surface, int x, int y, int size, const IconShee
     if (block != 0) {
         drawFlat(surface, x, y, size, sheets.terrain, int(block::def(block::BlockId(block)).texture));
     }
+}
+
+void drawSheetTile(const Surface& surface, int x, int y, int size, const u8* sheet, int tile)
+{
+    drawFlat(surface, x, y, size, sheet, tile);
 }
 
 // See the header for the jar's arithmetic and what each of the three rows is.

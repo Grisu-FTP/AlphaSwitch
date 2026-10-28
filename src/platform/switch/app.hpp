@@ -124,11 +124,13 @@ private:
 
     MenuInput menuInput(const PadStatus& pad, float dt);
     GameInput gameInput(const PadStatus& pad) const;
-    ContainerInput containerInput(const PadStatus& pad);
+    // A new touch on the HUD's hotbar: the slot it is on, or -1. Takes the touch.
+    int hotbarTouch();
+    ContainerInput containerInput(const PadStatus& pad, float dt);
     // The pad as the Creative palette means it. Same shape and the same
     // once-a-frame touch edge as `containerInput`; the buttons differ because
     // the screens do -- see creative.hpp.
-    CreativeInput creativeInput(const PadStatus& pad);
+    CreativeInput creativeInput(const PadStatus& pad, float dt);
     // X while a world is up and no screen is open. **It no longer toggles**:
     // B closes, which is what freed X to be the shift-click inside the screen
     // -- see `containerInput`.

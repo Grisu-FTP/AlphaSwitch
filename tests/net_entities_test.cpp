@@ -650,3 +650,52 @@ TEST(every_console_works_out_the_same_colour_for_the_same_player)
     CHECK_EQ(int(g), 255);
     CHECK_EQ(int(b), 255);
 }
+
+TEST(a_players_body_lets_the_head_turn_freely_and_follows_past_seventy_five_degrees)
+{
+    // `EntityLiving`'s field: standing still, the body stays put while the head turns up to 75
+    // degrees; beyond that the body is dragged round so the head is at 75.
+    RemotePlayer player;
+    player.yaw = 0.0f;
+    player.renderYaw = 0.0f;
+    player.yaw = 40.0f;
+    player.turnBody(0.0, 0.0);
+    CHECK(std::fabs(player.renderYaw) < 0.001f);
+    player.yaw = 120.0f;
+    player.turnBody(0.0, 0.0);
+    // Clamped to 75 behind the head (45), then the over-50 drag of a fifth of it.
+    CHECK(std::fabs(player.renderYaw - 60.0f) < 0.01f);
+}
+
+TEST(a_walking_players_body_faces_the_way_they_walk)
+{
+    RemotePlayer player;
+    player.yaw = 0.0f;
+    // +Z is yaw 0 in a1.1.2; atan2(1, 0) - 90 = 0.
+    for (int i = 0; i < 20; ++i) {
+        player.turnBody(0.0, 0.2);
+    }
+    CHECK(std::fabs(player.renderYaw) < 1.0f);
+    // Walking to -X (yaw 90) with the head looking +Z: the body turns toward the
+    // walk, but the head limit stops it short of 75 degrees round.
+    for (int i = 0; i < 40; ++i) {
+        player.turnBody(-0.2, 0.0);
+    }
+    CHECK(player.renderYaw > 40.0f && player.renderYaw < 80.0f);
+}
+
+TEST(a_player_holding_a_sword_draws_it_in_the_hand)
+{
+    RemoteEntities entities;
+    CHECK(entities.apply(namedSpawn(7, "Grisu", 0.5, 64.0, 0.5, 0, 0, 267), nullptr));
+    static std::vector<mesh::DetailVertex> body(render::kRemotePlayerVerticesEach * 2);
+    static std::vector<mesh::DetailVertex> held(render::kMaxHeldItemVertices * 2);
+    render::PlayerPasses passes;
+    passes.body = body.data();
+    passes.bodyMax = int(body.size());
+    passes.held[1] = held.data();
+    passes.heldMax[1] = int(held.size());
+    CHECK(render::buildRemotePlayers(entities, 0.0, 64.0, 0.0, 1.0f, &passes) > 0);
+    CHECK(passes.heldCount[1] > 0);
+    CHECK_EQ(passes.heldCount[0], 0);
+}

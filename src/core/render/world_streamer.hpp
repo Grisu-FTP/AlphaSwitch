@@ -26,6 +26,7 @@
 #include "core/gui/progress.hpp"
 #include "core/item/use.hpp"
 #include "core/io/posix_file_system.hpp"
+#include "core/mesh/mesh_pool.hpp"
 #include "core/mesh/mesher.hpp"
 #include "core/mesh/scratch.hpp"
 #include "core/mesh/visibility.hpp"
@@ -88,6 +89,13 @@ public:
         int columnsMissing = 0;   // in range, and there is no such chunk on disk
         int meshedThisFrame = 0;
         int emptyThisFrame = 0;
+        // Sections whose mesh came back from the mesh thread this frame and was
+        // uploaded, and ones that came back already out of date and were thrown
+        // away. The second over the first is the waste the thread costs.
+        int meshedAsyncThisFrame = 0;
+        int meshStaleThisFrame = 0;
+        u32 meshStaleTotal = 0;
+        u32 meshAsyncTotal = 0;
         usize blockBytes = 0;     // what the columns cost in the newlib heap
         int pendingColumns = 0;   // still to load inside the radius
 
@@ -287,6 +295,11 @@ public:
     // streamer says so through `Stats::workerRunning` and falls back to
     // generating inline, which is slow but not broken.
     void setGenerationThreaded(bool threaded) { generationThreaded_ = threaded; }
+
+    // Meshes sections on a thread of their own. On by default; call before
+    // open(). Off, or when the thread cannot start, every section is meshed on
+    // the calling thread as before.
+    void setMeshThreaded(bool threaded) { meshThreaded_ = threaded; }
 
     // The chunk cache's budget and whether it gets a thread. Call before
     // open(); resizing a table the I/O thread is walking is not something this
@@ -1123,6 +1136,14 @@ private:
         // grid with this set has edits the card has never seen.
         bool tickDirty = false;
 
+        // **Sections whose blocks changed since their visibility mask was
+        // computed**, one bit each. The mask is made when the column is adopted
+        // and nothing else remade it, so a shaft dug afterwards left the walk
+        // seeing solid rock where there was air, and the sections beyond it
+        // were culled. Settled once a frame by `refreshMasks`; the cell goes on
+        // `maskPending_` when the first bit is set.
+        u8 maskDirty = 0;
+
         // **When this column last became something a map would draw
         // differently**: adoption, or a block written into it. See
         // `blockChangeSerial` for why it is a serial off one session-wide
@@ -1713,6 +1734,12 @@ private:
 
     static world::ChunkColumn* tickColumn(void* ctx, i32 chunkX, i32 chunkZ);
     static void tickBlockChanged(void* ctx, i32 x, int y, i32 z);
+
+    // Recomputes the masks of the sections `tickBlockChanged` marked and hands
+    // them to the renderer. Once per frame, so an explosion that changes
+    // hundreds of blocks in a section pays for one flood fill.
+    void refreshMasks(ChunkRenderer& renderer);
+    std::vector<std::pair<i32, i32>> maskPending_;
     static void lightSectionLit(void* ctx, i32 chunkX, int sectionY, i32 chunkZ);
     // What `close` is telling the caller, carried through the phases so each
     // one can report without every one of them taking four arguments.
@@ -1771,6 +1798,14 @@ private:
     mesh::MeshScratch scratch_;
     mesh::VisibilityScratch visScratch_;
     mesh::MeshBuilder builder_;
+
+    // Meshing off the main thread. `builder_` stays: it is the inline path for
+    // sections the player is standing beside and the fallback when no thread
+    // could be started, and it is what answers cubeFormat() and greedy().
+    mesh::MeshPool meshPool_;
+    bool meshThreaded_ = true;
+    void startMeshPool();
+    void drainMeshes(ChunkRenderer& renderer);
 
     // The two vertex streams laid end to end for the upload. Kept here so it
     // grows to the largest mesh once and never reallocates again.

@@ -13,6 +13,8 @@ void NetPlay::pump(render::WorldStreamer& world, render::ChunkRenderer& chunks, 
         switch (event_.kind) {
         case net::PacketChannel::Event::Kind::LoggedIn:
             entityId_ = event_.entityId;
+            // So "they are in it" can tell this player from everybody else.
+            entities_.setSelf(entityId_);
             // **Who this console is, said once**: the host attributes the page
             // to this connection whatever id is on it.
             if (extensions_ && ownSkin_.size() == net::kSkinPageBytes) {
@@ -66,7 +68,7 @@ void NetPlay::apply(const net::Packet& p, render::WorldStreamer& world,
         // matches what it sent.
         const entity::PlayerBody& body = game.body();
         if (teleport.hasPosition) {
-            game.teleportTo(teleport.x, teleport.eyeY - double(entity::kEyeHeight), teleport.z);
+            game.teleportTo(teleport.x, teleport.feetY, teleport.z);
         }
         float yaw = game.yaw();
         float pitch = game.pitch();
@@ -112,16 +114,11 @@ void NetPlay::apply(const net::Packet& p, render::WorldStreamer& world,
         if (i32(p.integer(1)) != entityId_ || p.integer(2) == 0) {
             break;
         }
-        for (int i = 0; i < entities_.playerCount(); ++i) {
-            const net::RemotePlayer& from = entities_.player(i);
-            if (from.id != i32(p.integer(0))) {
-                continue;
-            }
-            hit_.present = true;
-            hit_.item = int(from.heldItem);
-            hit_.fromX = from.x;
-            hit_.fromZ = from.z;
-            break;
+        // Another player, one of the host's arrows or one of its mobs -- see
+        // `RemoteEntities::hitFrom`.
+        net::IncomingHit hit;
+        if (entities_.hitFrom(i32(p.integer(0)), &hit)) {
+            hit_ = hit;
         }
         break;
     }
@@ -172,8 +169,14 @@ void NetPlay::apply(const net::Packet& p, render::WorldStreamer& world,
         // that reads as a change.
         net::TileSnapshot snapshot;
         tick::TickWorld* tick = world.worldTick();
-        if (tick == nullptr || !net::readTileSync(p, &snapshot)
-            || !net::writeTile(*tick, snapshot, true)) {
+        if (!net::readTileSync(p, &snapshot)) {
+            break;
+        }
+        // **A chest cart's**, into this console's copy of the cart.
+        const bool cart = snapshot.y == net::kCartTileY;
+        entity::MinecartSystem* carts = entities_.minecarts();
+        if (cart ? carts == nullptr || !net::writeCart(*carts, snapshot)
+                 : tick == nullptr || !net::writeTile(*tick, snapshot, true)) {
             break;
         }
         net::TileSnapshot now;
@@ -190,7 +193,10 @@ void NetPlay::apply(const net::Packet& p, render::WorldStreamer& world,
                 slot = &mirror;
             }
         }
-        if (slot != nullptr && net::readTile(*tick, snapshot.x, snapshot.y, snapshot.z, &now)) {
+        const bool readBack = cart ? net::readCart(*carts, snapshot.x, &now)
+                                   : net::readTile(*tick, snapshot.x, snapshot.y, snapshot.z,
+                                                   &now);
+        if (slot != nullptr && readBack) {
             slot->used = true;
             slot->x = snapshot.x;
             slot->y = snapshot.y;
@@ -278,6 +284,30 @@ void NetPlay::closeTile()
     }
 }
 
+void NetPlay::sendCartEdits(entity::MinecartSystem& carts, u32 cartId)
+{
+    const int index = carts.indexOfId(cartId);
+    if (!extensions_ || !tileAsked_ || index < 0) {
+        return;
+    }
+    net::TileSnapshot snapshot;
+    if (!net::readCart(carts, carts[index].entityId, &snapshot)) {
+        return;
+    }
+    std::vector<u8> encoded;
+    net::encodeTile(snapshot, &encoded);
+    for (TileMirror& mirror : tiles_) {
+        if (!mirror.used || mirror.x != snapshot.x || mirror.y != snapshot.y) {
+            continue;
+        }
+        if (mirror.last != encoded) {
+            mirror.last = encoded;
+            session_.send(net::makeTileSync(snapshot));
+        }
+        return;
+    }
+}
+
 void NetPlay::sendTileEdits(const tick::TickWorld& world, i32 x, int y, i32 z)
 {
     if (!extensions_ || !tileAsked_) {
@@ -323,6 +353,18 @@ void NetPlay::tick(const entity::PlayerBody& body, const Camera& camera,
         session_.send(scratch_[i]);
     }
 
+    // **What is in the hand, the tick it changes.** a1.1.2's a method of another original class reports
+    // it only ahead of a dig or a place, so everybody else saw a player's hand
+    // empty until they next used it; later versions' `updateController` checks
+    // it every tick, and so does this. Changing slots reaches a Java server as
+    // the packet it always parsed.
+    {
+        net::Packet held;
+        if (held_.changed(int(inventory.selectedItem()), &held)) {
+            session_.send(held);
+        }
+    }
+
     net::PlayerPose pose;
     pose.x = body.x;
     pose.feetY = body.box.minY;
@@ -340,6 +382,11 @@ void NetPlay::tick(const entity::PlayerBody& body, const Camera& camera,
         const int n = stance_.tick(entityId_, sneaking, alive, scratch_);
         for (int i = 0; i < n; ++i) {
             session_.send(scratch_[i]);
+        }
+        // **The boat or cart this player is steering**, after it moved this
+        // tick: where it went, that they got out, or that it broke.
+        if (entities_.driveReport(&scratch_[0]) > 0) {
+            session_.send(scratch_[0]);
         }
     }
 }
@@ -399,6 +446,54 @@ void NetPlay::attackEntity(i32 targetEntityId, int heldItem)
         session_.send(held);
     }
     session_.send(net::makeUseEntity(entityId_, targetEntityId, true));
+}
+
+void NetPlay::ride(i32 vehicleEntityId, int heldItem)
+{
+    if (!extensions_ || vehicleEntityId == 0 || entityId_ == 0) {
+        return;
+    }
+    net::Packet held;
+    if (held_.changed(heldItem, &held)) {
+        session_.send(held);
+    }
+    session_.send(net::makeUseEntity(entityId_, vehicleEntityId, false));
+}
+
+void NetPlay::placeBoat(int heldItem, i32 x, int y, i32 z)
+{
+    if (!extensions_) {
+        return;
+    }
+    net::Packet held;
+    if (held_.changed(heldItem, &held)) {
+        session_.send(held);
+    }
+    session_.send(net::makePlace(heldItem, x, y, z, net::kPlaceOnCell));
+}
+
+bool NetPlay::useItem(int heldItem, const entity::PlayerBody& body, const Camera& camera)
+{
+    if (!vehiclesShared()) {
+        return false;
+    }
+    net::Packet held;
+    if (held_.changed(heldItem, &held)) {
+        session_.send(held);
+    }
+    // **Where the shot leaves from, said first**: the host fires from the last
+    // place this player reported, which may be a tick behind.
+    net::PlayerPose pose;
+    pose.x = body.x;
+    pose.feetY = body.box.minY;
+    pose.eyeY = body.posY;
+    pose.z = body.z;
+    pose.yaw = camera.yaw;
+    pose.pitch = camera.pitch;
+    pose.onGround = body.onGround;
+    session_.send(movement_.tick(pose));
+    session_.send(net::makeUseItem(heldItem));
+    return true;
 }
 
 bool NetPlay::takeHit(net::IncomingHit* out)

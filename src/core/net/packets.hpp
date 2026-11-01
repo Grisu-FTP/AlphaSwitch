@@ -236,6 +236,29 @@ Packet makePositionLook(double x, double feetY, double eyeY, double z, float yaw
                         bool onGround);
 Packet makeDig(int status, i32 x, int y, i32 z, int face);
 Packet makePlace(int itemId, i32 x, int y, i32 z, int face);
+// **A right click with nothing under the crosshair, from a guest of this
+// family** -- 3DAlpha's, and the same bytes. a1.1.2's `Minecraft.clickMouse`
+// hands such a click straight to `ItemStack.useItemRightClick` and never to the
+// controller, so a bow shot never reaches the server: the arrow lives in the
+// shooter's world alone and nobody else ever sees it. A guest says it with the
+// shape later protocols chose -- a Place at (-1, 255, -1) facing 255 -- and the
+// host fires the arrow. **Never sent to a Java server**.
+inline constexpr int kUseItemFace = 255;
+Packet makeUseItem(int itemId);
+bool isUseItem(const Packet& place);
+
+// **Ours: "my boat went down on this cell"**, a Place facing 255 at the cell's
+// real coordinates -- which a use-item never has, its y being 255 in a world
+// 128 high. A boat is not a block placement: a method of another original class casts its own ray
+// with liquids on, so the cell is the one the guest's ray found, and the host
+// puts its boat there. Sent only to a host that shares its vehicles. See
+// `HostPlay::placeBlock`.
+inline constexpr int kPlaceOnCell = kUseItemFace;
+
+// **The object type an arrow is announced under**, in a Vehicle Spawn from a
+// host of this family -- 3DAlpha's number, the one later versions gave
+// `EntityArrow`, so an arrow crosses between a Wii U, a Switch and a 3DS.
+inline constexpr int kObjectArrow = 60;
 Packet makeHoldingChange(int itemId);
 Packet makeArmSwing(i32 entityId);
 // See `packet::UseEntity`. `leftClick` false is a right click, which nothing

@@ -154,9 +154,13 @@ public:
     // **The streamer, the renderer and the effects are borrowed for the length
     // of the call**, which is the whole of the window in which a guest's dig
     // or place is applied. Nothing here holds them afterwards.
+    //
+    // `falling` and `tnt` are announced to the guests as they are made; they
+    // are not click targets, so `effects` does not carry them.
     void pump(render::WorldStreamer& world, render::ChunkRenderer& chunks,
-              const item::Effects& effects, entity::ItemEntitySystem& drops, gui::ChatLog& chat,
-              const u8* fontWidths);
+              const item::Effects& effects, entity::ItemEntitySystem& drops,
+              entity::FallingBlockSystem& falling, entity::PrimedTntSystem& tnt,
+              gui::ChatLog& chat, const u8* fontWidths);
 
     // Terrain columns guests have made for this world, and the ones that
     // arrived after the generator had already made them. For the debug page.
@@ -204,12 +208,32 @@ public:
     // said they were, and the light they are standing in.
     void tickEntities(const tick::TickWorld* world) { entities_.tick(world); }
 
+    // **The guests, as bodies in this world** -- for its arrows, mobs,
+    // plates, carts and spawners -- and where a strike on one goes:
+    // `arrowStruck` is an `ArrowTargets::hurtRemote` and `mobStruck` a
+    // `MobSurroundings::guestStruck`, both with this HostPlay as context. See
+    // `net::WorldServer::arrowTargets`.
+    int guestBodies(entity::RemoteTarget* out, int max) const
+    {
+        return server_.arrowTargets(out, max);
+    }
+    static void arrowStruck(void* context, i32 victimEntityId, entity::Arrow& arrow)
+    {
+        static_cast<HostPlay*>(context)->server_.arrowStruck(victimEntityId, arrow);
+    }
+    static void mobStruck(void* context, i32 victimEntityId, i32 mobEntityId)
+    {
+        static_cast<HostPlay*>(context)->server_.mobStruck(victimEntityId, mobEntityId);
+    }
+
     // The end of the player's own tick, where a method of another original class reports a position.
     void reportPose(const entity::PlayerBody& body, const Camera& camera);
 
     // **How this console's player stands** -- crouched, dead, or back -- for
     // every guest to draw. Once a tick; see `WorldServer::setHostStance`.
     void reportStance(bool sneaking, bool alive) { server_.setHostStance(sneaking, alive); }
+    // ...and what is in its hand. See `net::WorldServer::setHostHeld`.
+    void reportHeld(int heldItem) { server_.setHostHeld(heldItem); }
 
     // The host's arm swinging, for the guests to draw. See
     // `net::WorldServer::hostSwing`.
@@ -257,12 +281,29 @@ private:
     {
         return effects_ != nullptr ? effects_->entities.paintings : nullptr;
     }
+    entity::BoatSystem* boats() override
+    {
+        return effects_ != nullptr ? effects_->entities.boats : nullptr;
+    }
+    entity::MinecartSystem* minecarts() override
+    {
+        return effects_ != nullptr ? effects_->entities.minecarts : nullptr;
+    }
+    entity::FallingBlockSystem* fallingBlocks() override { return falling_; }
+    entity::PrimedTntSystem* primedTnt() override { return tnt_; }
+    entity::ArrowSystem* arrows() override
+    {
+        return effects_ != nullptr ? effects_->entities.arrows : nullptr;
+    }
+    void useItem(const UseRequest& request) override;
     tick::TickWorld* tickWorld() override
     {
         return streamer_ != nullptr ? streamer_->worldTick() : nullptr;
     }
     void spawnItem(double x, double y, double z, item::ItemId id, int count, double mx,
                    double my, double mz) override;
+    // A guest's boat; see `net::kPlaceOnCell`.
+    void placeBoat(const PlaceRequest& request);
 
     // The server's way back onto the link. One player at a time; false is the
     // window being full, which is back-pressure rather than a failure.
@@ -287,6 +328,8 @@ private:
     render::ChunkRenderer* chunks_ = nullptr;
     const item::Effects* effects_ = nullptr;
     entity::ItemEntitySystem* drops_ = nullptr;
+    entity::FallingBlockSystem* falling_ = nullptr;
+    entity::PrimedTntSystem* tnt_ = nullptr;
 
     net::RemoteEntities entities_;
     net::IncomingHit hit_;

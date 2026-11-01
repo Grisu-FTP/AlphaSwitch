@@ -22,7 +22,7 @@
 // with no second screen beside them (no explanation panel, no preview), and an
 // open container screen or the Creative palette is a1.1.2's own centred window
 // over the darkened world. The map, the bottom screen's tabs and its focus,
-// and the swap button are not here.
+// are not here.
 //
 // **Docked or handheld is the window's size, not another mode.** 1920 x 1080
 // docked and 1280 x 720 in the hand, re-read every frame
@@ -158,6 +158,8 @@ private:
     // Both are parked by `Game` and acted on here, for the reason
     // `openBlockContainer` gives.
     void openMinecartChest();
+    // The window itself, once the cart's slots are here (a guest) or at once.
+    void openCartScreen(u32 cart);
     void editPlacedSign();
     void applySignText(const std::string& text);
     // **Whether the pad's buttons are a screen's rather than the game's**: an
@@ -278,6 +280,8 @@ private:
     bool touchedBefore_ = false;
     bool touchNew_ = false;      // a finger landed this frame
     bool touchTaken_ = false;    // ...and something has already claimed it
+    bool touchHeld_ = false;     // a finger is down this frame
+    bool touchUp_ = false;       // ...or just lifted; touchX_/Y_ is where it was
     int touchX_ = 0, touchY_ = 0;  // where, in window pixels
     u32 containerSerial_ = 0;
     // **A guest's chest or furnace that has been asked for and not yet sent.**
@@ -288,6 +292,11 @@ private:
         bool waiting = false;
         ContainerRequest request;
         int frames = 0;
+        // **Or a chest cart**: the screen opens on `cartId` (local) once the
+        // host has sent `cartEntity`'s slots. See `net::kCartTileY`.
+        bool cart = false;
+        u32 cartId = 0;
+        i32 cartEntity = 0;
     };
     PendingTile pendingTile_;
     // How many refused chunk writes the player has been told about, so the

@@ -214,9 +214,20 @@ struct ItemEntity {
     // `Entity.setPosition` for a box whose `yOffset` is half its height.
     void setPosition(double px, double py, double pz)
     {
-        x = prevX = px;
-        y = prevY = py;
-        z = prevZ = pz;
+        prevX = px;
+        prevY = py;
+        prevZ = pz;
+        moveTo(px, py, pz);
+    }
+
+    // The position and the box and nothing else -- `Entity`'s method as the jar has
+    // it, which writes `ak`/`al`/`am` and leaves last tick's position alone.
+    // What a server's teleport uses; a spawn wants `setPosition`'s `prev` too.
+    void moveTo(double px, double py, double pz)
+    {
+        x = px;
+        y = py;
+        z = pz;
         box = AABB{px - kItemHalf, py - kItemHalf, pz - kItemHalf,
                    px + kItemHalf, py + kItemHalf, pz + kItemHalf};
     }

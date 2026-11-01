@@ -92,6 +92,11 @@ void solidBoxes(void* ctx, const AABB& swept, const void* self,
         && player->box.intersects(swept)) {
         sink(sinkCtx, player->box);
     }
+    for (int g = 0; g < entities->guestCount; ++g) {
+        if (entities->guests[g].box.intersects(swept)) {
+            sink(sinkCtx, entities->guests[g].box);
+        }
+    }
 }
 
 }  // namespace

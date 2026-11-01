@@ -1642,6 +1642,15 @@ void Menu::playMoveClick()
     }
 }
 
+// The lever coming off: `random.click` at 0.3, pitched 0.5, as redstone.cpp
+// plays it. Leaving a screen with B is the press undone.
+void Menu::playLeverOff()
+{
+    if (sound_ != nullptr) {
+        sound_->playSoundFX("random.click", 0.3f, 0.5f);
+    }
+}
+
 MenuResult Menu::activate(int id, int step)
 {
     playClick();
@@ -2258,20 +2267,14 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
     std::vector<Row> list;
     rows(w, h, &list);
 
-    // **The Swap screen button, before anything else looks at the touch.** It
-    // is on every screen including Info and Loading, so it is tested before
-    // the screens that answer their own input do.
-    if (input.touched && screen_ != Screen::Loading
-        && inSwapButton(w, h, input.touchX / scale, input.touchY / scale)) {
-        playClick();
-        return MenuResult::SwapScreens;
-    }
-
     if (screen_ == Screen::Info) {
         // The notices scroll rather than move a cursor.
         infoScroll_ += (input.down ? 1 : 0) - (input.up ? 1 : 0);
         infoScroll_ = infoScroll_ < 0 ? 0 : infoScroll_;
         if (input.back || input.accept) {
+            if (input.back) {
+                playLeverOff();
+            }
             open(Screen::Options);
         }
         return MenuResult::None;
@@ -2307,16 +2310,30 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
         }
     }
 
-    // **A touch on the screen carrying the preview reaches nothing but the swap
-    // icon above**, because there are no rows drawn under it -- they are on the
-    // other display. See `MenuInput::touchOnPreview`.
-    if (input.touched && !input.touchOnPreview) {
+    // **A row is entered when the finger lifts on it**, not when it lands: the
+    // highlight follows the finger, and sliding off a row before the lift
+    // enters nothing.
+    if ((input.touchHeld || input.touchUp)) {
         const int id = rowAt(input.touchX / scale, input.touchY / scale, list, w, h);
+        int hit = -1;
         for (const Row& row : list) {
             if (row.id == id && row.enabled) {
-                cursor_ = id;
-                return activate(id, 0);
+                hit = id;
+                break;
             }
+        }
+        if (input.touchHeld) {
+            if (hit >= 0 && hit != pressedRow_) {
+                cursor_ = hit;
+            }
+            pressedRow_ = hit;
+            return MenuResult::None;
+        }
+        const int entered = pressedRow_;
+        pressedRow_ = -1;
+        if (entered >= 0 && entered == hit) {
+            cursor_ = entered;
+            return activate(entered, 0);
         }
         return MenuResult::None;
     }
@@ -2357,6 +2374,7 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
         }
     }
     if (input.back) {
+        playLeverOff();
         switch (screen_) {
         case Screen::Worlds:
             if (pickingHost_) {
@@ -2426,9 +2444,6 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
     return MenuResult::None;
 }
 
-// The swap-screen icon is not drawn on this console. See menu.hpp.
-void Menu::drawSwapIcon(GuiDraw&, GuiDraw::List*) const {}
-
 // **The dirt behind a menu, covering the border as well as the list.** See
 // `List::bleedX`: a menu in a black picture frame would be the border showing
 // itself off.
@@ -2474,11 +2489,6 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             gui.fill(list, w / 2 - 50, h / 2 + 16, 100, 2, 0xFF808080u);
             gui.fill(list, w / 2 - 50, h / 2 + 16, loadingPercent_, 2, 0xFF80FF80u);
         }
-        // **No swap button here**, and that is not an oversight: the loading
-        // and saving screens are the two that do not read input at all -- a
-        // save draws its frames from inside `WorldStreamer::close` -- and a
-        // button that does nothing when it is pressed is worse than no button.
-        // `-` is still live everywhere the frame loop is.
         return;
     }
 
@@ -2649,13 +2659,8 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         if (gui.textWidth(note) <= w - 40) {
             gui.centredText(list, w / 2, 26, note, kInkWarn);
         } else {
-            // **Narrow enough to clear the swap icon**, which sits in the
-            // bottom right corner of every screen. The text is centred, so the
-            // width has to come off *both* sides for the right end to miss it.
-            const int clear = kSwapIcon + kSwapHintWidth + kSwapMargin;
-            const int wrapWidth = w - 2 * clear;
             std::vector<std::string> lines;
-            gui.wrap(note, wrapWidth, &lines);
+            gui.wrap(note, w, &lines);
             // Four lines is what the foot holds; a refusal longer than that
             // has said its piece by then, and the whole of it is in the log.
             constexpr int kMaxNoteLines = 4;
@@ -2766,12 +2771,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         const std::string text = explainRow(cursor_);
         if (!text.empty()) {
             std::vector<std::string> lines;
-            // **Wrapped clear of the icon**, which sits in this band's own
-            // corner. Every line is shortened rather than the last one or two,
-            // because which line ends up beside it depends on how many there
-            // are, and a panel whose lines are two different widths reads as
-            // broken text rather than as a margin.
-            gui.wrap(text, w - 24 - kSwapIcon - kSwapHintWidth - kSwapMargin, &lines);
+            gui.wrap(text, w - 24, &lines);
             const int panelTop = h - 12 - int(lines.size()) * 10;
             gui.fill(list, 0, panelTop - 6, w, h - panelTop + 6, 0x90101010u);
             for (usize i = 0; i < lines.size(); ++i) {
@@ -2780,8 +2780,6 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         }
     }
 
-    // ...and the icon over it, last, so nothing is drawn on top of it.
-    drawSwapIcon(gui, list);
 }
 
 
@@ -3079,12 +3077,6 @@ void Menu::buildPreviewLabels(GuiDraw& gui, GuiDraw::List* list) const
         gui.centredText(list, w / 2, h - 30, message_, kInkWarn);
     }
     gui.centredText(list, w / 2, h - 14, hint, kInkDim);
-
-    // **The swap icon is still here**, which 3DAlpha's bottom screen has no
-    // equivalent of: it is on every screen in this port because it is how the
-    // player says which display they are looking at, and the one screen a
-    // finger can reach is this one. Nothing else on it takes a touch.
-    drawSwapIcon(gui, list);
 }
 
 }  // namespace mc::nx

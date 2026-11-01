@@ -54,7 +54,8 @@ void bipedModel(ModelPart* out)
 }
 
 void posePlayer(ModelPart* parts, float limbSwing, float limbAmount, float ageTicks,
-                float headYaw, float headPitch, float swingProgress, bool sneaking, bool holding)
+                float headYaw, float headPitch, float swingProgress, bool sneaking, bool holding,
+                bool sitting)
 {
     parts[kBipedHead].angleY = headYaw / kDegreesPerRadian;
     parts[kBipedHead].angleX = headPitch / kDegreesPerRadian;
@@ -133,6 +134,19 @@ void posePlayer(ModelPart* parts, float limbSwing, float limbAmount, float ageTi
     parts[kBipedArmLeft].angleZ -= sway;
     parts[kBipedArmRight].angleX += roll;
     parts[kBipedArmLeft].angleX -= roll;
+
+    // **Seated, in a boat, a cart or on a pig**: a field of another original class, which `RenderLiving` sets from
+    // the entity having a vehicle and `ModelBiped`'s method reads at offsets 170 to
+    // 229. Both arms forward by -0.2 pi, both legs at -0.4 pi, and the legs
+    // splayed 0.1 pi outwards -- the constants are the class file's.
+    if (sitting) {
+        parts[kBipedArmRight].angleX += -kPi / 5.0f;
+        parts[kBipedArmLeft].angleX += -kPi / 5.0f;
+        parts[kBipedLegRight].angleX = -kPi * 2.0f / 5.0f;
+        parts[kBipedLegLeft].angleX = -kPi * 2.0f / 5.0f;
+        parts[kBipedLegRight].angleY = kPi / 10.0f;
+        parts[kBipedLegLeft].angleY = -kPi / 10.0f;
+    }
 }
 
 int buildPlayerPreview(const ModelPart* parts, const Placement& place, int pageX, int pageY,

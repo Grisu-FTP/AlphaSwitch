@@ -1,5 +1,6 @@
 #include "platform/switch/entities.hpp"
 
+#include "core/entity/player_body.hpp"
 #include "core/tick/behaviour.hpp"
 #include "core/tick/display.hpp"
 #include "core/util/math.hpp"
@@ -88,20 +89,28 @@ void Entities::end(render::WorldStreamer& streamer)
 bool Entities::spawnFallingBlock(void* ctx, i32 x, int y, i32 z, u16 block)
 {
     Entities* self = static_cast<Entities*>(ctx);
-    return self->sinkWorld_ != nullptr &&
-           self->falling_.spawn(*self->sinkWorld_, x, y, z, block::BlockId(block));
+    return self->sinkWorld_ != nullptr && !self->serverOwnsBlocks_
+           && self->falling_.spawn(*self->sinkWorld_, x, y, z, block::BlockId(block));
 }
 
 bool Entities::spawnPrimedTnt(void* ctx, i32 x, int y, i32 z, int fuse)
 {
     Entities* self = static_cast<Entities*>(ctx);
-    return self->sinkWorld_ != nullptr && self->tnt_.spawn(*self->sinkWorld_, x, y, z, fuse);
+    return self->sinkWorld_ != nullptr && !self->serverOwnsBlocks_
+           && self->tnt_.spawn(*self->sinkWorld_, x, y, z, fuse);
 }
 
-void Entities::setSession(net::RemoteEntities* players)
+void Entities::setSession(net::RemoteEntities* players, bool guest)
 {
     players_ = players;
     if (players_ != nullptr) {
+        // **The host's dropped items, into the pool this console's own are
+        // in** -- 3DAlpha's `net->entities().bind(droppedItems)`, which this
+        // port had lost: every Pickup Spawn found no pool and was dropped, so
+        // a guest saw no item on the ground at all while the host still
+        // handed over whatever they walked across. A guest only; see the
+        // header.
+        players_->bind(guest ? &drops_ : nullptr);
         // **One pool for both.** The server's animals are spawned into the same
         // `MobSystem` this console's spawner would have filled, so the wire's
         // mobs and the local ones are one list, one mesh and one draw call --
@@ -110,6 +119,10 @@ void Entities::setSession(net::RemoteEntities* players)
         // **The paintings the other end hangs**, in the pool this console's own
         // are in, so a wall is one list and one draw whoever hung it.
         players_->bindPaintings(&paintings_);
+        // **And its boats, carts, falling blocks and lit TNT**, the same way.
+        players_->bindVehicles(&boats_, &minecarts_);
+        players_->bindFallers(&falling_, &tnt_);
+        players_->bindArrows(&arrows_);
     }
 }
 
@@ -313,6 +326,26 @@ void Entities::tick(tick::TickWorld& world, const Player& player, const Rules& r
         around.player.motionZ = player.motionZ;
         around.hurtPlayer = player.hurt;
     }
+    // **And everybody else in the world**: a host's guests, each a player
+    // to every mob as the host is -- hunted, watched, despawned by. See
+    // `MobSystem::nearestFor`.
+    constexpr int kMaxGuests = 8;
+    entity::MobPlayer guests[kMaxGuests];
+    int guestCount = 0;
+    for (int g = 0; g < guests_.count && guestCount < kMaxGuests; ++g) {
+        const AABB& box = guests_.bodies[g].box;
+        entity::MobPlayer& guest = guests[guestCount++];
+        guest.present = true;
+        guest.entityId = guests_.bodies[g].entityId;
+        guest.x = (box.minX + box.maxX) * 0.5;
+        guest.y = box.minY + double(entity::kEyeHeight);
+        guest.z = (box.minZ + box.maxZ) * 0.5;
+        guest.box = box;
+    }
+    around.guests = guests;
+    around.guestCount = guestCount;
+    around.guestStruck = guests_.mobStruck;
+    around.guestStruckCtx = guests_.ctx;
     around.shootArrow = &Entities::shootArrow;
     around.shootArrowCtx = this;
     // A creeper's blast and TNT's both destroy what is lying near them.
@@ -338,6 +371,8 @@ void Entities::tick(tick::TickWorld& world, const Player& player, const Rules& r
     spawnAt.spawnZ = rules.spawnZ;
     spawnAt.difficulty = rules.difficulty;
     spawnAt.worldSeed = rules.worldSeed;
+    spawnAt.guests = guests;
+    spawnAt.guestCount = guestCount;
     // `PlayerControllerSP`'s method runs both spawners every tick, monsters first, out of the same
     // random. The order is observable -- the two share `world.rand` -- so it is
     // the jar's. **A client on a server spawns nothing**: the server does, and
@@ -378,6 +413,14 @@ void Entities::tick(tick::TickWorld& world, const Player& player, const Rules& r
         hits.playerBox = player.box;
         hits.hurtPlayer = player.hurt.sink;
         hits.hurtPlayerCtx = player.hurt.ctx;
+    }
+    // **And a host's guests**: an arrow that reaches one is named to them and
+    // they spend their own health on it.
+    if (guests_.count > 0 && guests_.arrowStruck != nullptr) {
+        hits.remotePlayers = guests_.bodies;
+        hits.remotePlayerCount = guests_.count;
+        hits.hurtRemote = guests_.arrowStruck;
+        hits.hurtRemoteCtx = guests_.ctx;
     }
     arrows_.tick(world, hits);
 

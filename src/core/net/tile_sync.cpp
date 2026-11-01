@@ -3,6 +3,7 @@
 #include "core/net/tile_sync.hpp"
 
 #include "core/block/registry.hpp"
+#include "core/entity/minecart.hpp"
 #include "core/tick/furnace.hpp"
 #include "core/tick/tick_world.hpp"
 
@@ -200,6 +201,47 @@ bool decodeTile(const u8* data, usize size, TileSnapshot* out)
         stack.slot = i8(slot);
     }
     *out = snapshot;
+    return true;
+}
+
+bool readCart(entity::MinecartSystem& carts, i32 entityId, TileSnapshot* out)
+{
+    const int index = carts.indexOfEntity(entityId);
+    if (index < 0 || carts[index].type != entity::MinecartType::Chest) {
+        return false;
+    }
+    const item::ItemStack* slots = carts.chestSlots(carts[index].id);
+    if (slots == nullptr) {
+        return false;
+    }
+    *out = TileSnapshot{};
+    out->kind = TileKind::Chest;
+    out->x = entityId;
+    out->y = kCartTileY;
+    out->z = 0;
+    out->slotCount = entity::kMinecartChestSlots;
+    for (int i = 0; i < entity::kMinecartChestSlots; ++i) {
+        out->slots[i] = slots[i];
+    }
+    return true;
+}
+
+bool writeCart(entity::MinecartSystem& carts, const TileSnapshot& snapshot)
+{
+    if (snapshot.y != kCartTileY || snapshot.kind != TileKind::Chest) {
+        return false;
+    }
+    const int index = carts.indexOfEntity(snapshot.x);
+    if (index < 0 || carts[index].type != entity::MinecartType::Chest) {
+        return false;
+    }
+    item::ItemStack* slots = carts.chestSlots(carts[index].id);
+    if (slots == nullptr) {
+        return false;
+    }
+    for (int i = 0; i < entity::kMinecartChestSlots; ++i) {
+        slots[i] = snapshot.slots[i];
+    }
     return true;
 }
 

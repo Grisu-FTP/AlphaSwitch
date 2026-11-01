@@ -230,15 +230,16 @@ bool ItemEntitySystem::placeById(i32 entityId, double px, double py, double pz)
     if (item == nullptr || item->collecting()) {
         return false;
     }
-    // The server's word for where it is, and the motion it had is spent: what
-    // the next tick does from here is the fall, not the throw.
-    item->setPosition(px, py, pz);
-    item->prevX = px;
-    item->prevY = py;
-    item->prevZ = pz;
-    item->motionX = 0.0;
-    item->motionY = 0.0;
-    item->motionZ = 0.0;
+    // **`Entity`'s method -- `setPositionAndRotation2` -- which `EntityItem`
+    // (`EntityItem`) does not override**: `setPosition` and `setRotation`, and nothing
+    // else. The last tick's position and the motion are left as they were, so
+    // the frame interpolation runs from where the stack was to where the
+    // server says it is, and the next tick carries on with the motion the
+    // stack already had. This used to copy the target into `prev` and zero the
+    // motion as well, which is what made a guest's dropped items step twenty
+    // times a second and drop from rest between two teleports -- the same
+    // thing `MobSystem::placeById` once did to animals.
+    item->moveTo(px, py, pz);
     return true;
 }
 

@@ -123,6 +123,14 @@ bool Game::anyEntityIn(void* ctx, const AABB& box, tick::EntityFilter filter)
     if (game->body_.box.intersects(box)) {
         return true;
     }
+    // **A host's guests answer all three, as the host does**: they are
+    // players in this world, and a plate one of them stands on is pressed
+    // here and the wire carries the change to everybody. See `refreshGuests`.
+    for (int g = 0; g < game->guestCount_; ++g) {
+        if (game->guests_[g].box.intersects(box)) {
+            return true;
+        }
+    }
     // **An animal answers two of the three.** a field of another original class selects `EntityLiving`,
     // which a cow is, and a field of another original class selects `EntityPlayer`, which it is not -- so
     // a cow presses a stone plate and not a wooden one's player-only cousin.
@@ -243,6 +251,11 @@ void Game::begin()
         // unset by default (the honest answer for a headless world with
         // nobody in it), and `pressurePlateSense` has nothing else to ask.
         tick->setEntityQuery(&Game::anyEntityIn, this);
+        // **And the entity half of `getCollidingBoundingBoxes`**, which this
+        // port had left unbound: a player walked through a parked cart and a
+        // cart rolled through the cow on the track. 3DAlpha's `runGame` binds
+        // the same. See core/entity/entity_boxes.hpp.
+        entities_.bindBoxes(*tick, &body_);
     }
     containerRequest_ = ContainerRequest{};
     minecartChestRequest_ = 0;
@@ -261,8 +274,10 @@ void Game::begin()
     // `WorldServer`'s local sink, and nothing had ever asked for them.
     entities_.setSession(net_ != nullptr    ? &net_->entities()
                          : host_ != nullptr ? &host_->entities()
-                                            : nullptr);
+                                            : nullptr,
+                         net_ != nullptr);
     entities_.setPredictPaintings(net_ != nullptr);
+    entities_.setGuest(false);
     int carried = 0;
     for (const item::ItemStack& stack : inventory_.main) {
         carried += stack.empty() ? 0 : int(stack.count);
@@ -647,6 +662,7 @@ void Game::syncSelfBody(float partial)
         }
         me.swing = me.prevSwing = hand_.swingProgress(partial);
         me.sneaking = sneaking_;
+        me.riding = entities_.riding();
         me.hurtTime = vitals_.hurtTime;
         me.deathTime = vitals_.deathTime;
         me.dead = !vitals_.alive();
@@ -1009,6 +1025,14 @@ void Game::editBlocks(const GameInput& input, i64 nowTick)
         // core/item/use.hpp.
         useHeldItem(held, ex, ey, ez, lx, ly, lz, fx);
     }
+    // **A guest's boat or cart is the host's**, like every other entity: the
+    // click above decided whether it took and what it cost, and the one it put
+    // down here goes back off the water or the rail as the host's arrives. See
+    // `Entities::handOverPlacedVehicles`.
+    if (net_ != nullptr && net_->vehiclesShared()) {
+        entities_.handOverPlacedVehicles(
+            [&](i32 x, int y, i32 z) { net_->placeBoat(int(held), x, y, z); });
+    }
     // Either entry point may have been the one refused -- a cart or a sign goes
     // through the first, a boat or an arrow through the second -- and both have
     // run by here whenever neither was taken. Held for the App to say out loud.
@@ -1048,6 +1072,23 @@ void Game::attackAimedEntity(item::ItemId held, double fromX, double fromZ)
         const i32 id = entities_.paintings()[aimEntity_.index].entityId;
         if (id != 0) {
             net_->attackEntity(id, int(held));
+            return;
+        }
+    }
+    // **A boat or a cart the server announced is the server's to break**, as an
+    // animal is: the blow goes to it and the planks drop there. Against a server
+    // that is not this port no blow can be sent, and a copy broken here alone
+    // would leave its drops on this screen only -- so nothing is hit. A boat
+    // this player is steering is still the host's to break.
+    if (net_ != nullptr && (aimEntity_.kind == item::EntityTarget::Kind::Boat
+                            || aimEntity_.kind == item::EntityTarget::Kind::Minecart)) {
+        const i32 id = aimEntity_.kind == item::EntityTarget::Kind::Boat
+                           ? entities_.boats()[aimEntity_.index].entityId
+                           : entities_.minecarts()[aimEntity_.index].entityId;
+        if (id != 0) {
+            if (extensions) {
+                net_->attackEntity(id, int(held));
+            }
             return;
         }
     }
@@ -1105,6 +1146,41 @@ void Game::attackAimedEntity(item::ItemId held, double fromX, double fromZ)
 // which ends it: the block behind it is never reached.
 bool Game::interactWithAimedEntity(item::ItemId held)
 {
+    // **The server's boat or cart is climbed into by asking.** Whoever sits in a
+    // vehicle steers it, so the host has to agree first -- somebody may already
+    // be in it -- and its answer puts this player aboard. A chest or furnace
+    // cart opens nothing here: its contents and its fuel are the host's, and
+    // nothing on the wire carries them. Against a server that is not this port
+    // the click is simply taken: riding a copy the server keeps moving would be
+    // a seat that jumps every packet.
+    if (net_ != nullptr && (aimEntity_.kind == item::EntityTarget::Kind::Boat
+                            || aimEntity_.kind == item::EntityTarget::Kind::Minecart)) {
+        const bool boat = aimEntity_.kind == item::EntityTarget::Kind::Boat;
+        const i32 id = boat ? entities_.boats()[aimEntity_.index].entityId
+                            : entities_.minecarts()[aimEntity_.index].entityId;
+        if (id != 0) {
+            const entity::MinecartType type =
+                boat ? entity::MinecartType::Rideable
+                     : entities_.minecarts()[aimEntity_.index].type;
+            if (type == entity::MinecartType::Furnace) {
+                // **The host's furnace cart takes this player's coal** and is
+                // pointed away from them there; the coal is this console's to
+                // spend, as `EntityMinecart`'s method spends it from the clicker's hand.
+                net_->ride(id, int(held));
+                if (net_->vehiclesShared() && !creative_
+                    && held == item::ItemId(mcver::Item::Coal)) {
+                    spendHeld(1);
+                }
+            } else if (type == entity::MinecartType::Chest) {
+                // **Its 27 slots are the host's**, asked for and mirrored as a
+                // chest's are -- see `App::openMinecartChest`.
+                minecartChestRequest_ = entities_.minecarts()[aimEntity_.index].id;
+            } else if (!entities_.riding()) {
+                net_->ride(id, int(held));
+            }
+            return true;
+        }
+    }
     item::Effects fx = effects();
     render::WorldStreamer::RenderBracket draws(streamer_, chunks_);
     const item::EntityInteraction answer =
@@ -1146,6 +1222,20 @@ bool Game::interactWithAimedEntity(item::ItemId held)
 void Game::useHeldItem(item::ItemId held, double eyeX, double eyeY, double eyeZ, double dirX,
                        double dirY, double dirZ, const item::Effects& fx)
 {
+    // **Armour in the hand goes on**, the way every later version has it: the
+    // piece swaps with whatever is already worn, so the old one lands in the
+    // slot the new one came from. a1.1.2 has no such click -- armour is only
+    // ever worn from the inventory screen -- so this one is ours. Creative's
+    // hand is a catalogue, not a stock, and has nothing to swap with.
+    if (!creative_) {
+        const int slot = item::Inventory::armourSlotFor(held);
+        if (slot >= 0) {
+            inventory_.swap(inventory_.selected, slot);
+            hand_.reequip();
+            inventoryEdited();
+            return;
+        }
+    }
     if (!creative_) {
         // a method of another original class -- **ItemFood**: one off the stack and the
         // health back, on every right click and whatever the health already is.
@@ -1166,6 +1256,16 @@ void Game::useHeldItem(item::ItemId held, double eyeX, double eyeY, double eyeZ,
             }
             inventoryEdited();
         }
+    }
+    // **A guest's bow is the host's to fire**, when the host shares its
+    // entities: a1.1.2 keeps the shot on the shooter's own screen, and between
+    // two consoles that meant nobody else ever saw an arrow. The host fires it
+    // as this player's and says where it is every tick; this end only hears the
+    // twang. Otherwise the arrow is fired here, as the jar does.
+    if (net_ != nullptr && item::def(held).spawns == item::SpawnsEntity::Arrow
+        && net_->useItem(int(held), body_, camera(1.0f))) {
+        item::playBowSound(fx, eyeX, eyeY, eyeZ);
+        return;
     }
     const item::ItemUse used =
         streamer_.useItem(chunks_, held, eyeX, eyeY, eyeZ, dirX, dirY, dirZ, fx);
@@ -1270,6 +1370,13 @@ void Game::tick(const GameInput& input, int ticks)
     if (tick == nullptr || ticks <= 0) {
         return;
     }
+    refreshGuests();
+    // **A guest of a console host owns its own health**, as every console in
+    // the session does -- the cactus, the fall, the water, the lava -- and the
+    // host passes its death and respawn on. Only a Java server, or a host too
+    // old to say it shares the world (`vehiclesShared`), leaves it with the
+    // invulnerable body that `begin` explains.
+    vitals_.invulnerable = creative_ || (remote() && !net_->vehiclesShared());
     if (spectator_) {
         streamer_.stepTicks(chunks_, ticks);
         // **The world's entities still run.** Spectator has no body, so nothing
@@ -1388,11 +1495,26 @@ void Game::tick(const GameInput& input, int ticks)
             if (spawnHolding) {
                 continue;
             }
+            // **A guest standing where no column has arrived holds still**,
+            // which is a1.1.2's `updateEntityWithOptionalForce`: an entity
+            // whose surroundings are not loaded is not updated at all. A
+            // guest can walk past what the host can serve (`starved`), and
+            // fell through empty air there -- harmless while a guest's health
+            // was untouchable, a death now that it is theirs. The link still
+            // runs, so the host keeps hearing where they are.
+            if (remote() && !tick->chunkResident(body_.chunkX(), body_.chunkZ())) {
+                body_.motionX = 0.0;
+                body_.motionY = 0.0;
+                body_.motionZ = 0.0;
+                finishPlayerTick(tick);
+                continue;
+            }
             // **The vehicle first**, because a rider does not walk: `EntityBoat`'s method
             // takes a fifth of this same tick's motion, so the boat has to be
             // stepped inside this loop and not beside the other pools. A rider
             // placed by one neither walks nor flies.
             if (tickVehicle(bodyInput)) {
+                finishPlayerTick(tick);
                 continue;
             }
             if (flying_) {
@@ -1471,84 +1593,16 @@ void Game::tick(const GameInput& input, int ticks)
                 recordHarm(vitals_.attack(ctx, 1, from));
             }
 
-            if (vitals_.alive()) {
-                const AABB reach = body_.box.expand(1.0, 0.0, 1.0);
-                const int picked = entities_.drops().collect(reach, inventory_);
-                if (picked > 0) {
-                    inventoryEdited();
-                }
-                // **`random.pop` once per stack taken**, which is why `collect`
-                // counts rather than returning a bool: `EntityItem`'s method plays it from
-                // inside the pickup and the pool has no sound engine to do it
-                // with. Volume 0.2 and the original's own pitch expression --
-                // two draws subtracted, so most pickups land near 2.0.
-                for (int p = 0; p < picked && sound_ != nullptr; ++p) {
-                    const float pitch =
-                        ((pickupRand_.nextFloat() - pickupRand_.nextFloat()) * 0.7f + 1.0f)
-                        * 2.0f;
-                    sound_->playSoundAt("random.pop", body_.x, body_.y, body_.z, 0.2f, pitch);
-                }
-            }
-
-            // **A blow from another console, on the tick it arrived.** No
-            // health crosses this link -- protocol 2 has no packet for it --
-            // so the wire carries only who swung and with what, and the cost
-            // is worked out here by the same `damageVsEntity` lookup the
-            // attacker's own console would have used. `Other` rather than
-            // `Monster`: `EntityPlayer`'s method scales by difficulty only for a `EntityMob`
-            // or a `EntityArrow`, and a player is neither.
-            //
-            // **A host takes one the same way a guest does.** Its own health
-            // is its own at protocol 2 exactly as every player's is, so the
-            // blow arrives through the server rather than through a stream and
-            // is spent here either way. See `net::IncomingHit`.
-            net::IncomingHit hit;
-            const bool struck = net_ != nullptr    ? net_->takeHit(&hit)
-                                : host_ != nullptr ? host_->takeHit(&hit)
-                                                   : false;
-            if (struck) {
-                const int amount = int(item::def(item::ItemId(hit.item)).damageVsEntity);
-                if (amount > 0) {
-                    // The blow lands whatever `invulnerable` says: that flag is
-                    // there to stop *this* console inventing damage the server
-                    // never dealt, and this is damage the wire brought.
-                    const bool wasInvulnerable = vitals_.invulnerable;
-                    vitals_.invulnerable = false;
-                    entity::PlayerContext ctx = context();
-                    entity::Attacker from;
-                    from.source = entity::DamageSource::Other;
-                    from.x = hit.fromX;
-                    from.z = hit.fromZ;
-                    recordHarm(vitals_.attack(ctx, amount, from));
-                    vitals_.invulnerable = wasInvulnerable;
-                }
-            }
-
-            if (net_ != nullptr) {
-                // **The end of the player's tick**, which is where a method of another original class
-                // runs `J()`: the inventory check, then the move report, then
-                // the stance. After the body has moved, so what goes out is
-                // where the player actually is.
-                net_->tick(body_, camera(1.0f), inventory_, tick, vitals_.alive(), sneaking_);
-            } else if (host_ != nullptr) {
-                // **A host has the same bodies to walk and no session to do
-                // it.** Its guests are entities exactly as they are on a
-                // guest's screen -- the only difference is where the packets
-                // describing them came from -- so the walk toward wherever
-                // each one last said they were happens here, at the same point
-                // in the tick `NetPlay::tick` runs it. Without it the guests
-                // stood still between position updates and never lit.
-                host_->tickEntities(tick);
-                // ...and how this console stands, which the position cannot
-                // say: crouched, dead, or back on its feet. See
-                // `WorldServer::setHostStance`.
-                host_->reportStance(sneaking_, vitals_.alive());
-            }
+            finishPlayerTick(tick);
         }
     }
 
     streamer_.stepTicks(chunks_, ticks);
 
+    // **Only once the host has said it shares them** does this console leave
+    // TNT, sand and the host's vehicles to the host -- an older host or a 3DS
+    // one never sends them, and then this console's own stay as they were.
+    entities_.setGuest(net_ != nullptr && net_->vehiclesShared());
     tickEntities(*tick, ticks);
 
     if (net_ != nullptr) {
@@ -1560,6 +1614,203 @@ void Game::tick(const GameInput& input, int ticks)
     }
 
     saveToLevel();
+}
+
+// See game.hpp. Everything here ran at the bottom of the walking branch and was
+// skipped by the riding one, which returned early: a rider picked nothing up,
+// took no blow until they got out, saw every other entity stand still, and --
+// on a guest -- sent neither where they were nor where the boat went.
+void Game::finishPlayerTick(tick::TickWorld* tick)
+{
+    if (vitals_.alive()) {
+        const AABB reach = body_.box.expand(1.0, 0.0, 1.0);
+        // **The player's own arrows are in the same sweep** -- `EntityArrow`'s method
+        // is called from the same loop as `EntityItem`'s method, with the same pop.
+        // Only arrows this console's player loosed, stuck and still: see
+        // `ArrowSystem::collect`. A guest's are the host's to hand back.
+        const int picked = entities_.drops().collect(reach, inventory_)
+                           + entities_.arrows().collect(reach, inventory_);
+        if (picked > 0) {
+            inventoryEdited();
+        }
+        // **`random.pop` once per stack taken**, which is why `collect`
+        // counts rather than returning a bool: `EntityItem`'s method plays it from
+        // inside the pickup and the pool has no sound engine to do it
+        // with. Volume 0.2 and the original's own pitch expression --
+        // two draws subtracted, so most pickups land near 2.0.
+        for (int p = 0; p < picked && sound_ != nullptr; ++p) {
+            const float pitch =
+                ((pickupRand_.nextFloat() - pickupRand_.nextFloat()) * 0.7f + 1.0f)
+                * 2.0f;
+            sound_->playSoundAt("random.pop", body_.x, body_.y, body_.z, 0.2f, pitch);
+        }
+    }
+
+    // **A blow from another console, on the tick it arrived.** No
+    // health crosses this link -- protocol 2 has no packet for it --
+    // so the wire carries only who swung and with what, and the cost
+    // is worked out here by the same `damageVsEntity` lookup the
+    // attacker's own console would have used. `Other` rather than
+    // `Monster`: `EntityPlayer`'s method scales by difficulty only for a `EntityMob`
+    // or a `EntityArrow`, and a player is neither.
+    //
+    // **A host takes one the same way a guest does.** Its own health
+    // is its own at protocol 2 exactly as every player's is, so the
+    // blow arrives through the server rather than through a stream and
+    // is spent here either way. See `net::IncomingHit`.
+    net::IncomingHit hit;
+    const bool struck = net_ != nullptr    ? net_->takeHit(&hit)
+                        : host_ != nullptr ? host_->takeHit(&hit)
+                                           : false;
+    if (struck) {
+        // **An arrow lands as an arrow does** -- `kArrowDamage`, as
+        // `DamageSource::Arrow` -- and a blow as the hand that dealt it.
+        // And a mob's as that mob's, already priced by `hitFrom`.
+        const int amount = hit.mobDamage > 0 ? hit.mobDamage
+                           : hit.arrow
+                               ? entity::kArrowDamage
+                               : int(item::def(item::ItemId(hit.item)).damageVsEntity);
+        // **Except a mob's on a Creative player**, who is not hunted at home
+        // and is not hurt by a blast either: the host cannot know this
+        // console's mode, so this end is where the line is drawn.
+        const bool spared = hit.mobDamage > 0 && creative_;
+        if (amount > 0 && !spared) {
+            // The blow lands whatever `invulnerable` says: that flag is
+            // there to stop *this* console inventing damage the server
+            // never dealt, and this is damage the wire brought.
+            const bool wasInvulnerable = vitals_.invulnerable;
+            vitals_.invulnerable = false;
+            entity::PlayerContext ctx = context();
+            entity::Attacker from;
+            from.source = hit.mobDamage > 0
+                              ? (hit.monster ? entity::DamageSource::Monster
+                                             : entity::DamageSource::Other)
+                          : hit.arrow ? entity::DamageSource::Arrow
+                                      : entity::DamageSource::Other;
+            from.x = hit.fromX;
+            from.z = hit.fromZ;
+            recordHarm(vitals_.attack(ctx, amount, from));
+            vitals_.invulnerable = wasInvulnerable;
+        }
+    }
+
+    // **The host's TNT or creeper went off near this player**: `Explosion`'s
+    // phase two, worked out on this console over its own blocks, as the
+    // host's own player's is -- the cost and the push, which `Explosion` adds
+    // straight to the motion. Creative is not hurt by a blast, as it is
+    // not by one at home. See `net::IncomingBlast`.
+    net::IncomingBlast blast;
+    if (net_ != nullptr && net_->takeBlast(&blast) && !creative_) {
+        const bool wasInvulnerable = vitals_.invulnerable;
+        vitals_.invulnerable = false;
+        entity::PlayerContext ctx = context();
+        entity::Attacker from;
+        from.source = blast.monster ? entity::DamageSource::Monster
+                                    : entity::DamageSource::World;
+        from.x = blast.fromX;
+        from.z = blast.fromZ;
+        recordHarm(vitals_.attack(ctx, blast.damage, from));
+        vitals_.invulnerable = wasInvulnerable;
+        body_.motionX += blast.vx;
+        body_.motionY += blast.vy;
+        body_.motionZ += blast.vz;
+    }
+
+    if (net_ != nullptr) {
+        // **The end of the player's tick**, which is where a method of another original class
+        // runs `J()`: the inventory check, then the move report, then
+        // the stance. After the body has moved, so what goes out is
+        // where the player actually is.
+        net_->tick(body_, camera(1.0f), inventory_, tick, vitals_.alive(), sneaking_);
+    } else if (host_ != nullptr) {
+        // **A host has the same bodies to walk and no session to do
+        // it.** Its guests are entities exactly as they are on a
+        // guest's screen -- the only difference is where the packets
+        // describing them came from -- so the walk toward wherever
+        // each one last said they were happens here, at the same point
+        // in the tick `NetPlay::tick` runs it. Without it the guests
+        // stood still between position updates and never lit.
+        host_->tickEntities(tick);
+        // ...and how this console stands, which the position cannot
+        // say: crouched, dead, or back on its feet. See
+        // `WorldServer::setHostStance`.
+        host_->reportStance(sneaking_, vitals_.alive());
+        host_->reportHeld(int(inventory_.selectedItem()));
+    }
+    if (host_ != nullptr) {
+        touchGuestBlocks(*tick);
+    }
+}
+
+// See game.hpp. Once a frame, before any tick: where each guest last said they
+// stand, handed to every pool that asks about players.
+void Game::refreshGuests()
+{
+    static_assert(kMaxGuests >= net::WorldServer::kMaxPlayers, "room for every guest");
+    guestCount_ = host_ != nullptr ? host_->guestBodies(guests_, kMaxGuests) : 0;
+    Entities::Guests guests;
+    guests.bodies = guests_;
+    guests.count = guestCount_;
+    if (host_ != nullptr) {
+        guests.arrowStruck = &HostPlay::arrowStruck;
+        guests.mobStruck = &HostPlay::mobStruck;
+        guests.ctx = host_;
+    }
+    entities_.setGuests(guests);
+}
+
+// **`Entity`'s method's tail for each guest**, on the host's own world -- what
+// a1.1.2's server runs for every player it moves, and the two places a body
+// writes to the world by walking on it:
+//
+//   - the blocks their box overlaps, which is the pressure plate: a plate a
+//     guest steps on goes down here and the change reaches everybody, the
+//     guest included, whose own press would otherwise be reverted;
+//   - the cell underfoot once per step, which is farmland trampling and
+//     redstone ore lighting. See core/entity/remote_walk.hpp.
+//
+// The cactus is not here: what touching one costs is the guest's console's, as
+// all their health is (see `Game::tick`'s `invulnerable`).
+void Game::touchGuestBlocks(tick::TickWorld& tick)
+{
+    entity::RemoteWalk walks[kMaxGuests];
+    for (int g = 0; g < guestCount_; ++g) {
+        const entity::RemoteTarget& guest = guests_[g];
+        // How they stand, from the host's own copy of them.
+        bool crouched = false;
+        bool riding = false;
+        const net::RemoteEntities& bodies = host_->entities();
+        for (int i = 0; i < bodies.playerCount(); ++i) {
+            if (bodies.player(i).id == guest.entityId) {
+                crouched = bodies.player(i).sneaking;
+                riding = bodies.player(i).riding;
+                break;
+            }
+        }
+        // Their walk so far, kept by id across ticks and across the list
+        // reordering as guests come and go.
+        entity::RemoteWalk walk;
+        walk.entityId = guest.entityId;
+        for (const entity::RemoteWalk& kept : guestWalks_) {
+            if (kept.entityId == guest.entityId) {
+                walk = kept;
+                break;
+            }
+        }
+        const double x = (guest.box.minX + guest.box.maxX) * 0.5;
+        const double z = (guest.box.minZ + guest.box.maxZ) * 0.5;
+        i32 bx = 0;
+        int by = 0;
+        i32 bz = 0;
+        if (walk.step(tick, x, guest.box.minY, z, crouched, riding, &bx, &by, &bz)) {
+            tick::entityWalkedOnBlock(tick, bx, by, bz);
+        }
+        walks[g] = walk;
+        tick::entityCollidedWithBlocks(tick, guest.box);
+    }
+    for (int g = 0; g < kMaxGuests; ++g) {
+        guestWalks_[g] = walks[g];
+    }
 }
 
 // **The boat, the cart or the pig under the player.** True when it put the rider

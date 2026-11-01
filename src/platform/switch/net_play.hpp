@@ -16,12 +16,12 @@
 // radians, so nothing here converts. See `platform/switch/view.hpp`.
 //
 // What a protocol-2 server cannot tell a client is not guessed at: there is no
-// health to show and no container contents to edit. The other players and the
-// mobs are drawn -- `entities()` is the pool, bound into the scene and into the
-// click targets by `Game::begin` -- and the **vehicles still are not**: boats
-// and carts arrive as `0x17`, which `RemoteEntities` counts rather than spawns
-// (see `unhandledSpawns`), because a cart's tilt is read off the track under it
-// and not off the packet.
+// health to show and no container contents to edit. The other players, the
+// mobs, the boats and the carts are drawn -- `entities()` is the pool, bound
+// into the scene and into the click targets by `Game::begin` -- and from a host
+// of this family so are the falling blocks and the lit TNT. A boat or a cart is
+// ridden by asking the host (`ride`) and steered here once it says yes; see
+// `RemoteEntities::driveReport`.
 
 #include "core/entity/item_entity.hpp"
 #include "core/entity/player_body.hpp"
@@ -84,6 +84,29 @@ public:
     // one this port hosts.
     void attackEntity(i32 targetEntityId, int heldItem);
 
+    // **A right click on the host's boat or cart: "let me in".** Nothing
+    // happens here until the host answers; then this console steers it. Silent
+    // unless the host is of this family. See `net::kNoVehicle`.
+    //
+    // **A furnace cart takes the same click**, with what is in the hand: the
+    // host puts the coal in its cart and points it away from this player.
+    void ride(i32 vehicleEntityId, int heldItem);
+
+    // **The host's blast reached this player.** True once per blast. See
+    // `net::IncomingBlast`.
+    bool takeBlast(net::IncomingBlast* out) { return entities_.takeBlast(out); }
+
+    // **A boat this console's player put down, for the host to put down
+    // instead** -- the cell its ray found. See `net::kPlaceOnCell`.
+    void placeBoat(int heldItem, i32 x, int y, i32 z);
+
+    // **A bow drawn on a guest is the host's to fire**: this end sends where
+    // the player is and which way they face, then the use, and the host looses
+    // the arrow as theirs (`net::makeUseItem`, 3DAlpha's bytes). False when
+    // the host does not share its entities, and then the caller fires here as
+    // the jar does.
+    bool useItem(int heldItem, const entity::PlayerBody& body, const Camera& camera);
+
     // **Whether the other end is this port**, and so understands the packets
     // protocol 2 does not have: `packet::UseEntity`, and the stance --
     // `EntityAction`, `EntityStatus` and `Respawn`. Off by default, because the
@@ -96,6 +119,9 @@ public:
     // the wrong size is ignored. Only ever sent when extensions are allowed.
     void setOwnSkin(const u8* page, usize size);
     bool extensionsAllowed() const { return extensions_; }
+    // The host shares its boats, carts, falling blocks and TNT: see
+    // `RemoteEntities::sharesVehicles`.
+    bool vehiclesShared() const { return extensions_ && entities_.sharesVehicles(); }
 
     // **Somebody hit this player.** True once per blow, and then the blow is
     // gone -- the caller applies it to the player's own vitals, which is the
@@ -119,6 +145,11 @@ public:
     // whose contents differ from what the host last said, so it learns what was
     // moved. `world` is this console's own.
     void sendTileEdits(const tick::TickWorld& world, i32 x, int y, i32 z);
+    // **A chest cart's 27 slots**, the same way: the host's, mirrored into this
+    // console's copy of the cart while its screen is up. `openTile` with the
+    // cart's entity id and `net::kCartTileY` asks; this sends a click's worth
+    // of difference back. `cartId` is the cart's local id, as the screen has it.
+    void sendCartEdits(entity::MinecartSystem& carts, u32 cartId);
     // True once after the host said the container is gone.
     bool takeTileClosed()
     {

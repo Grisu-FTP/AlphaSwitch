@@ -199,7 +199,7 @@ TEST(a_quick_move_tops_up_what_is_there_before_it_takes_an_empty_slot)
     CHECK(inventory.at(9).empty());
 }
 
-TEST(a_quick_move_fills_the_grid_then_crosses_and_puts_armour_on)
+TEST(a_quick_move_on_a_workbench_fills_the_grid_and_the_inventory_grid_is_left_alone)
 {
     Inventory inventory;
     inventory.set(9, item::ItemId(Block::Cobblestone), 10);
@@ -214,8 +214,21 @@ TEST(a_quick_move_fills_the_grid_then_crosses_and_puts_armour_on)
     CHECK(helmet != 0);
     inventory.set(10, helmet, 1);
 
+    ContainerSession plain;
+    plain.openInventory();
+    // The inventory's own 2x2 is not a target: the stack crosses to the hotbar.
+    CHECK(plain.quickMove(nullptr, inventory, backpack(plain, 0)).changed);
+    CHECK(inventory.at(9).empty());
+    for (int i = 1; i <= 4; ++i) {
+        CHECK(plain.slotAt(inventory, i).empty());
+    }
+    inventory.set(9, item::ItemId(Block::Cobblestone), 10);
+    for (int i = 0; i < 9; ++i) {
+        inventory.main[i] = item::ItemStack{};
+    }
+
     ContainerSession s;
-    s.openInventory();
+    s.openWorkbench(kX, kY, kZ);
 
     // Backpack into the crafting grid's first cell (slot 0 is the result)...
     CHECK(s.quickMove(nullptr, inventory, backpack(s, 0)).changed);
@@ -227,6 +240,7 @@ TEST(a_quick_move_fills_the_grid_then_crosses_and_puts_armour_on)
     CHECK_EQ(int(inventory.at(9).count), 10);
 
     // A helmet goes on the head rather than into the grid.
+    s.openInventory();
     CHECK(s.quickMove(nullptr, inventory, backpack(s, 1)).changed);
     CHECK(inventory.at(10).empty());
     CHECK_EQ(int(inventory.armour[item::kArmourSlots - 1].id), int(helmet));

@@ -86,7 +86,7 @@ bool appendPlayerBody(const net::RemotePlayer& player, const net::PlayerSkins* s
     const float swing = player.limbSwing - player.limbAmount * (1.0f - partial);
     const bool holding = player.heldItem > 0;
     posePlayer(parts, swing, amount, float(player.ticksExisted) + partial, headYaw, pitch,
-               player.swingProgress(partial), player.sneaking, holding);
+               player.swingProgress(partial), player.sneaking, holding, player.riding);
 
     const Placement place = placeRemotePlayer(player, originX, originY, originZ, partial);
 

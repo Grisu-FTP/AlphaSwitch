@@ -37,6 +37,10 @@ namespace mc::tick {
 class TickWorld;
 }
 
+namespace mc::entity {
+class MinecartSystem;
+}
+
 namespace mc::net {
 
 enum class TileKind : u8 { None = 0, Furnace = 1, Chest = 2 };
@@ -73,6 +77,19 @@ bool writeTile(tick::TickWorld& world, const TileSnapshot& snapshot, bool progre
 // The payload above, and back. `decodeTile` fails on a short or malformed one.
 void encodeTile(const TileSnapshot& snapshot, std::vector<u8>* out);
 bool decodeTile(const u8* data, usize size, TileSnapshot* out);
+
+// **A chest cart's 27 slots**, which have no cell. They travel in the same three
+// packets a chest's do, as a "tile" whose y is `kCartTileY` -- below the world,
+// so never a block -- and whose x is the cart's entity id (z is 0). The rules
+// are a chest's: the host sends them on open and on change, the guest sends
+// them after each click, and whoever clicked is believed. An older host finds
+// no container at y -1 and answers with a TileClose, which is the right answer.
+inline constexpr int kCartTileY = -1;
+
+// The cart's slots as a snapshot, and back. False when the entity id is not a
+// live chest cart in `carts`.
+bool readCart(entity::MinecartSystem& carts, i32 entityId, TileSnapshot* out);
+bool writeCart(entity::MinecartSystem& carts, const TileSnapshot& snapshot);
 
 Packet makeTileSync(const TileSnapshot& snapshot);
 bool readTileSync(const Packet& packet, TileSnapshot* out);

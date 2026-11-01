@@ -75,7 +75,7 @@ void bipedModel(ModelPart* out);
 // `ModelBiped`'s method as a player is posed by it; see the header.
 void posePlayer(ModelPart* parts, float limbSwing, float limbAmount, float ageTicks,
                 float headYaw, float headPitch, float swingProgress = 0.0f,
-                bool sneaking = false, bool holding = false);
+                bool sneaking = false, bool holding = false, bool sitting = false);
 
 // b1.2's `RenderPlayer`: a sneaking body is drawn this much lower, in blocks.
 inline constexpr double kSneakModelDrop = 0.125;

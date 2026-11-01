@@ -3,6 +3,7 @@
 #include "core/diag/section_timer.hpp"
 #include "core/item/block_breaking.hpp"
 #include "core/settings/world_settings.hpp"
+#include "core/tick/behaviour.hpp"
 #include "core/util/worker.hpp"
 
 #include <algorithm>
@@ -1965,9 +1966,15 @@ bool WorldStreamer::applyServerBlock(ChunkRenderer& renderer, i32 x, int y, i32 
 
     if (tick_->chunkResident(x >> 4, z >> 4)) {
         RenderBracket draws(*this, renderer);
+        const block::BlockId oldBlock = tick_->blockAt(x, y, z);
+        const u8 oldData = tick_->dataAt(x, y, z);
         applyingServer_ = true;
         const bool wrote = tick_->setBlockAndDataRaw(x, y, z, id, data);
         applyingServer_ = false;
+        // A disc somebody else put in: see `tick::jukeboxChangedByServer`.
+        if (wrote) {
+            tick::jukeboxChangedByServer(*tick_, x, y, z, oldBlock, oldData);
+        }
         return wrote;
     }
 

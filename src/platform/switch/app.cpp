@@ -1048,7 +1048,9 @@ void App::readTouch(const PadStatus& pad)
 {
     touchNew_ = pad.touched && !touchedBefore_;
     touchTaken_ = false;
-    if (touchNew_) {
+    touchHeld_ = pad.touched;
+    touchUp_ = !pad.touched && touchedBefore_;
+    if (pad.touched) {
         // The touch screen is 1280 x 720 whatever the window is: docked there is
         // no touch to read, but a window that is 1920 wide in the hand never
         // happens, so this is a straight scale and not a calibration.
@@ -1101,9 +1103,13 @@ MenuInput App::menuInput(const PadStatus& pad, float dt)
     if (touchNew_ && !touchTaken_) {
         touchTaken_ = true;
         in.touched = true;
-        in.touchX = touchX_;
-        in.touchY = touchY_;
     }
+    // Where the finger is now, or was when it lifted: the menu enters a row on
+    // the lift, not the landing.
+    in.touchHeld = touchHeld_;
+    in.touchUp = touchUp_;
+    in.touchX = touchX_;
+    in.touchY = touchY_;
     return in;
 }
 
@@ -1429,9 +1435,9 @@ void App::openBlockContainer()
                        "server speaks.");
             return;
         }
+        pendingTile_ = PendingTile{};
         pendingTile_.waiting = true;
         pendingTile_.request = request;
-        pendingTile_.frames = 0;
         net_->openTile(request.x, request.y, request.z);
         return;
     }
@@ -1446,9 +1452,14 @@ void App::pumpPendingTile()
         return;
     }
     const ContainerRequest& request = pendingTile_.request;
-    if (net_->tileArrived(request.x, request.y, request.z)) {
+    if (pendingTile_.cart ? net_->tileArrived(pendingTile_.cartEntity, net::kCartTileY, 0)
+                          : net_->tileArrived(request.x, request.y, request.z)) {
         pendingTile_.waiting = false;
-        openBlockScreen(request);
+        if (pendingTile_.cart) {
+            openCartScreen(pendingTile_.cartId);
+        } else {
+            openBlockScreen(request);
+        }
         return;
     }
     // Five seconds at sixty frames: a host that is not answering is not going to,
@@ -1496,13 +1507,31 @@ void App::openMinecartChest()
         return;
     }
     if (net_ != nullptr) {
-        // Protocol 2 has no window packets at all, so the cart's contents never
-        // reach this console -- the same limit a chest hits, said the same way.
-        chat_.post(gui_->fontWidths(),
-                   "\xC2\xA7\x37" "Chest minecarts need a newer protocol than this server "
-                   "speaks.");
+        // **The host's cart is asked for, as a chest is**, and opens once its
+        // slots have arrived -- see `net::kCartTileY`. Protocol 2 has no window
+        // packets at all, so against anything else the cart's contents never
+        // reach this console: the same limit a chest hits, said the same way.
+        const int index = game_->minecarts().indexOfId(cart);
+        const i32 entity = index >= 0 ? game_->minecarts()[index].entityId : 0;
+        if (!net_->vehiclesShared() || entity == 0) {
+            chat_.post(gui_->fontWidths(),
+                       "\xC2\xA7\x37" "Chest minecarts need a newer protocol than this "
+                       "server speaks.");
+            return;
+        }
+        pendingTile_ = PendingTile{};
+        pendingTile_.waiting = true;
+        pendingTile_.cart = true;
+        pendingTile_.cartId = cart;
+        pendingTile_.cartEntity = entity;
+        net_->openTile(entity, net::kCartTileY, 0);
         return;
     }
+    openCartScreen(cart);
+}
+
+void App::openCartScreen(u32 cart)
+{
     closeInventory();
     closeCreative();
     if (!container_->openMinecartChest(game_->minecarts(), cart)) {
@@ -1597,7 +1626,8 @@ void App::closeInventory()
     // The host stops watching what this screen was on.
     if (net_ != nullptr
         && (container_->session().kind() == item::ScreenKind::Chest
-            || container_->session().kind() == item::ScreenKind::Furnace)) {
+            || container_->session().kind() == item::ScreenKind::Furnace
+            || container_->session().kind() == item::ScreenKind::MinecartChest)) {
         net_->closeTile();
     }
     // At most ten: the cursor and a 3 x 3 grid. See ContainerSession::close.
@@ -1692,8 +1722,15 @@ void App::frame(float dt)
     // **Only while there is no world**, because once there is, `HostPlay` and
     // `GuestPlay` service the same link themselves and a second service in the
     // same frame reads the socket and drains the events out from under them.
+    //
+    // **On the session's clock, milliseconds of `monotonicNanos`**, the one
+    // `Online`, `HostPlay` and `GuestPlay` pump the same login with. This was
+    // `nowMillis()`, the wall clock: once a joiner's lobby serviced the link too,
+    // the login saw two clocks every frame, took each switch for a suspension and
+    // sent two keep-alives a frame -- and an answer read across a switch failed
+    // it with "Lost the connection to the server".
     if (game_ == nullptr) {
-        menu_->pumpOnline(u32(nowMillis()));
+        menu_->pumpOnline(u32(monotonicNanos() / 1000000));
     }
     // **The host's Login has arrived**, which is the moment a guest has a world
     // to be in. Polled rather than returned from `update`, because it lands on
@@ -1817,9 +1854,6 @@ void App::frame(float dt)
                 }
             }
             break;
-        case MenuResult::SwapScreens:
-            // The Switch has the one screen; the menu draws no button for this.
-            break;
         case MenuResult::EditText:
             // **A row that asked for the keyboard and did not get one says
             // so.** Silently doing nothing is indistinguishable from a dead
@@ -1878,7 +1912,8 @@ void App::frame(float dt)
         // moved them. `reportPose` says the same thing about itself: the
         // server has to know this before anybody has joined.
         host_->reportPose(game_->body(), game_->camera(1.0f));
-        host_->pump(*streamer_, *chunks_, effects, game_->editableDrops(), chat_,
+        host_->pump(*streamer_, *chunks_, effects, game_->editableDrops(),
+                    game_->editableFallingBlocks(), game_->editablePrimedTnt(), chat_,
                     gui_->fontWidths());
     }
 
@@ -1991,6 +2026,9 @@ void App::frame(float dt)
                             || session.kind() == item::ScreenKind::Furnace)) {
                         net_->sendTileEdits(*game_->screenWorld(), session.x(), session.y(),
                                             session.z());
+                    } else if (net_ != nullptr
+                               && session.kind() == item::ScreenKind::MinecartChest) {
+                        net_->sendCartEdits(game_->minecarts(), session.minecartChest());
                     }
                 }
             } else if ((pad.trigger & PAD_BUTTON_X) != 0) {

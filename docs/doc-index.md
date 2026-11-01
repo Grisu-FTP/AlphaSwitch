@@ -80,7 +80,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/assets.md`
 
-484 lines, ~8,085 tokens.
+484 lines, ~8,082 tokens.
 
 - **7-29** What the player has to supply: nothing
 - **30-68** What "an a1.1.2 texture pack" actually is
@@ -148,9 +148,18 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-21 lines, ~267 tokens.
+224 lines, ~4,379 tokens.
 
-- **5-21** First Switch port (2026-10-25)
+- **5-19** First Switch port (2026-10-25)
+- **20-29** Container pointer (2026-10-28)
+- **30-41** F5 views (2026-10-28)
+- **42-60** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **61-85** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **86-122** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **123-162** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **163-205** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **206-213** Entity sync between consoles (2026-10-31)
+- **214-224** Joining failed with "Lost the connection to the server." (2026-10-31)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -167,7 +176,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/licences.md`
 
-178 lines, ~2,616 tokens.
+191 lines, ~2,860 tokens.
 
 - **24-44** 3DAlpha's own licence
 - **45-68** zlib
@@ -176,6 +185,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **131-139** libctru's console font — AlphaU, settled
 - **140-156** libctru and citro3d — open
 - **157-178** Where the notice lives in a shipped binary — decided
+- **179-191** libnx and Mesa — AlphaSwitch
 
 ## `docs/map.md`
 
@@ -654,7 +664,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-identity.md`
 
-68 lines, ~826 tokens.
+68 lines, ~823 tokens.
 
 - **9-25** The string
 - **26-33** Why it isn't a friend code
@@ -665,7 +675,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-70 lines, ~1,163 tokens.
+70 lines, ~1,160 tokens.
 
 - **8-20** Hardware, against the Wii U
 - **21-42** Module map: `platform/cafe` → `platform/switch`
@@ -719,7 +729,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/toolchain-setup.md`
 
-55 lines, ~574 tokens.
+55 lines, ~579 tokens.
 
 - **11-31** devkitPro for the Switch
 - **32-36** Shaders

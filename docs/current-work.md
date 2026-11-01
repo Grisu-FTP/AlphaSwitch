@@ -24,8 +24,8 @@ crosshair** (`ContainerScreen::driveStick`/`drawPointer`) and no longer walks th
 crosshair is hidden until the stick moves it and put away again by touch or the d-pad (then the
 d-pad slot is highlighted as before). A light tilt (under 20%) snaps slot to slot like a d-pad (flick = one step,
 held = repeat); a firm tilt moves it freely. A held stack hangs from the pointer. A tap on the HUD
-hotbar selects that slot (`App::hotbarTouch`). Creative palette unchanged. Builds; unverified on
-hardware -- feel constants are `kPointer*`/`kSnap*` in `container.cpp`.
+hotbar selects that slot (`App::hotbarTouch`). Creative palette unchanged. Builds; confirmed
+working on hardware -- feel constants are `kPointer*`/`kSnap*` in `container.cpp`.
 
 ## F5 views (2026-10-28)
 
@@ -37,6 +37,187 @@ stand-in (`Game::selfBody_`) drawn by `render::buildSelfPlayer`. Copied from the
 on visitors), the right arm lifts when holding, the held item is posed on the arm
 (`buildHeldItemInHand`: block / `isFull3D` tool / flat icon), worn armour is drawn off the armour sheet.
 `PlayerPasses` splits a body into entity, armour and held-item buffers. Visitors show held items but
-not armour (the wire does not carry it). Builds, host tests pass; unverified on hardware.
+not armour (the wire does not carry it). Builds, host tests pass; third person confirmed working on hardware.
+
+## Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+
+* **Guests never saw dropped items** (any host; pickups still worked, the host hands those over). The item
+  pool was never bound to the guest's `RemoteEntities` -- 3DAlpha's `net->entities().bind(droppedItems)`
+  was lost in the port -- so every Pickup Spawn found `items_ == nullptr` and was dropped. Present since the
+  first build; also behind the earlier "dropped items don't really sync". `Entities::setSession(players,
+  guest)` now binds the drops on a guest only (a host's own items must not be replaced by copies).
+* **Joining sank the guest a block.** The host sends `feet + 1.62, feet`; the guest worked the feet back as
+  `eye - 1.62f` (1.6200000047683716), a few billionths *under* the floor, and a sweep never clips a box it
+  already overlaps. `net::Teleport::feetY` is now the packet's third number as sent (with a fallback if it
+  is not plausibly the feet).
+* **Taking over a vehicle on land sank it a block**, same mechanism: positions cross floored to 1/32 and a
+  resting boat (y = floor + 0.3) or cart arrives up to 1/32 low. `core/entity/wire_settle.hpp`
+  (`wireSettleLift`): `driveHere` and `takeBack` set `settle`, and the first local tick lifts the box by at
+  most the rounding. Covers the guest taking the wheel and the host taking it back.
+* Tests +4 (one verified to fail without the lift). AlphaU 2103/2103, AlphaSwitch 2104/2104.
+  **Not tried on consoles.**
+
+
+## Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+
+Reports from a Switch-host / Wii U-guest session:
+
+* **Mobs looked unsmoothed on guests.** `MobSystem::interpolateToServer` stepped the body with
+  `PlayerBody::setFeet`, which also snaps the previous position, so every frame between two ticks drew the
+  same spot (20 steps a second). New `PlayerBody::moveFeet` is a1.1.2's `setPosition` (no snap); the remote
+  walk and a mob riding a mob use it. Present since the first build; visible once the Switch host's clock fix
+  made updates arrive every tick.
+* **Held items:** a guest reported its hand only ahead of a dig/place (a method of another original class), and the host only ahead of a
+  blow. Now `NetPlay::tick` sends a Block Item Switch whenever the slot changes, and
+  `WorldServer::setHostHeld` (from `Game::finishPlayerTick`) announces the host's; a later joiner's Named
+  Entity Spawn carries it.
+* **Guests could not shove mobs.** On the host each mob is now pushed by the guests it overlaps (only the
+  mob moves); on the guest, a remote mob pushes the local body (the client half of `applyEntityCollision`,
+  in `MobSystem::tick`'s remote branch).
+* **Jukeboxes:** the disc is the jukebox's metadata, which already crossed as a block change; only the
+  clicking console played music. `tick::jukeboxChangedByServer`, called from
+  `WorldStreamer::applyServerBlock`, plays the disc a host's block change put in. Stopping already worked:
+  the write runs `writeBlock`'s removal hook, which ejects.
+* "Dropped blocks don't show on the Wii U guest": found later, see the section above (the guest's item pool was
+  never bound).
+* Tests +7. AlphaU 2100/2100, AlphaSwitch 2101/2101. **Not tried on consoles.**
+
+
+## Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+
+Reports: a guest entering a boat or cart stayed where they clicked on the host's screen and the vehicle did
+not move there; a plate a guest stood on did nothing on the host; cacti did not hurt guests. Asked for a
+general fix rather than one per symptom. Three root causes:
+
+* **Riding skipped the end of the player tick.** `tickVehicle` returned with `continue`, past pickup, the
+  incoming hit/blast and the link's own tick (`NetPlay::tick`: the move report, the driven vehicle's
+  report, and `RemoteEntities::tick`, which walks every other entity). A riding guest sent nothing and saw
+  everything freeze; a riding host stopped walking its guests. All of that is now `Game::finishPlayerTick`,
+  which walking and riding both call.
+* **The host's world had one player.** a1.1.2's world keeps a player list that mobs, plates, carts and
+  spawners all walk. Now `Game::refreshGuests` takes `WorldServer::arrowTargets` (one list of guest boxes)
+  once a frame and hands it to:
+  - `Game::anyEntityIn`, so plates feel guests (all three filters, like the host), and
+    `Game::touchGuestBlocks`, which runs `entityCollidedWithBlocks` for each guest box every tick (a plate
+    only checks when something moves into it) and pays out their footsteps (`core/entity/remote_walk.hpp`:
+    farmland tramples, redstone ore lights; crouching, riding and teleports excluded).
+  - **Mobs:** `MobSurroundings::guests`; `MobSystem::nearestFor` gives each mob a copy whose `player` is
+    the nearest (getClosestPlayerToEntity), so hunting, watching, despawn and creeper fuses all count
+    guests. A blow on a guest goes to `guestStruck` (victim, mob id) -> `WorldServer::mobStruck` -> a Use
+    Entity from the mob's id; the guest prices it in `RemoteEntities::hitFrom` (attack strength as
+    `Monster`, a slime's size as `Other`). Blasts and shoves stay on the host's own body (`home`).
+  - **Carts and boats:** `EntityBoxes::guests`. AlphaU, and so this port, never bound `EntityBoxes` at all (3DAlpha does), so
+    carts and boats were not solid to anyone even in single player; `Entities::bindBoxes` binds it.
+  - **Spawners:** `SpawnContext::guests` for the cage's 16-block wake-up and the 24-block "not next to a
+    player" rule. Natural spawning still picks chunks round the host only: the host only ticks its own area.
+* **A guest's health was untouchable.** `vitals_.invulnerable = remote()` was for Java servers (no health
+  packet). A guest of a host that sends the marker (`vehiclesShared`) now takes its own cactus, fall,
+  drowning, fire and lava damage, as every console owns its own health; death and respawn already cross.
+  A Creative guest is spared mob blows (the host cannot know the mode).
+* `RemoteEntities::hitFrom` replaced `NetPlay`'s inline attacker lookup (player, arrow, now mob).
+* Also: `streamer_map_work_test`'s column-work test asserted a race (the worker marks a finished batch ready
+  itself) and, failing under qemu, hung the suite because the fixture left the streamer open; fixed both.
+* Tests +13. AlphaU 2095/2095, AlphaSwitch 2096/2096. **Not tried on consoles.**
+
+
+## Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+
+The four limits left by the section below, fixed. Still **no new packet ids** (see there for why):
+
+* **TNT fuse:** lit TNT has no heading, so the host puts its fuse in the yaw byte of the teleport sent right
+  after the spawn and of every move (`syncFallers`). The guest sets it via `PrimedTntSystem::setRemoteFuse`,
+  so a chain-lit block swells on time.
+* **Blasts hurt guests**, from TNT and creepers:
+  - A creeper's `detonate` records its entity id; `MobSystem::takeExploded` and `WorldServer::syncBlasts`
+    send Entity Status 6 (`kStatusExploded`, ignored by older consoles), before the Block Changes.
+  - TNT's Destroy Entity already meant the blast.
+  - Either way `RemoteEntities::blastAt` casts `Explosion` over the guest's own blocks, plays sound and particles
+    (`Explosion::puff`), and runs `effectOn` against the guest's own box (from `setLocalFeet`).
+  - The result queues an `IncomingBlast`, which `Game` spends like `IncomingHit`: invulnerable lifted, the
+    creeper as `Monster` (difficulty-scaled), TNT as `World`, the impulse added to motion. Creative is not
+    hurt.
+* **Furnace carts:**
+  - A guest's right click with coal is the same "let me in" Use Entity. For a furnace cart, `rideRequest`
+    runs `MinecartSystem::interact` on the host with the guest's held item (fuel, and a push away from
+    them); the guest spends the coal.
+  - The chimney goes out as Entity Status 4/5 (the mob flag pair), driven by `MinecartSystem::burning`. A
+    remote furnace cart smokes on the same one-in-four ticks.
+* **Chest carts** use the chest's TileOpen/TileSync/TileClose with **y = `kCartTileY` (-1) and x = the
+  cart's entity id** (`readCart`/`writeCart` in `tile_sync`, `WorldServer::openCart`, the watch/accept/sync
+  paths). An older host answers TileClose.
+  - Guest: `Game` parks the cart; `App::openMinecartChest` asks and `pumpPendingTile` opens
+    `openCartScreen` when the slots arrive.
+  - Clicks go back via `NetPlay::sendCartEdits`; closing sends TileClose.
+* **Arrows are 3DAlpha's design and bytes**, so they cross with a 3DS too:
+  - `core/entity/arrow.{hpp,cpp}` and `tests/arrow_test.cpp` were copied from 3DAlpha (a superset). They add
+    remote arrows, `RemoteTarget` guests, and **picking up your own stuck arrow** (`EntityArrow`'s field), which this port
+    lacked even in single player and now has (`Game`'s pickup sweep).
+  - A guest's bow sends its pose, then `makeUseItem` (Place at -1,255,-1 face 255). The host fires as the
+    guest (`HostPlay::useItem`) and announces arrows as Vehicle Spawn 60 (`syncArrows`).
+  - A host arrow hitting a guest is a Use Entity from the arrow's id (`arrowStruck`); the guest takes
+    `kArrowDamage` as `Arrow`. A guest takes back its own stuck arrows (`collectArrowsFor`).
+  - Only towards a host that shares vehicles; otherwise the guest fires locally, as before.
+* Tests: +20 (5 ported from 3DAlpha's world/net arrow tests, 4 of its arrow-pool tests), the creeper test now
+  checks `takeExploded`. AlphaU 2082/2082, AlphaSwitch 2083/2083. **Not tried on consoles.** Same core as AlphaU; platform edits mirrored in `switch/`.
+
+## Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+
+Asked for after the entity-sync fix below: guests drew no boats or carts (`0x17` was counted, never spawned) and
+no falling sand or lit TNT. **No new packet ids**, so older AlphaU/AlphaSwitch builds and 3DS guests keep working
+(an unknown id ends their connection; see "3DS guests" below):
+
+* **Vehicle Spawn (`0x17`)** carries all four: 1 boat and 10/11/12 cart (a1.1.2's own `gy` types), plus ours at
+  the numbers later protocols use -- 50 lit TNT, 70 falling sand, 71 falling gravel. An older console counts
+  those as unhandled. Moves are Entity Teleports at the usual 50 ms; a struck vehicle sends Entity Status 2 (the
+  hull rocks everywhere); Destroy Entity ends each, and for TNT it *is* the blast.
+* **Guest side** (`RemoteEntities`): spawned into the ordinary pools with `entityId` and `remote` set.
+  `core/entity/server_track.hpp` walks each remote one to the host's word over 3 ticks, which is `EntityMinecart`'s method's own
+  multiplayer branch; the boat borrows it (`EntityBoat` has none in a1.1.2). Remote ones run no physics, write no
+  blocks, never land or explode. TNT's fuse: see the section above. On its
+  Destroy the guest plays `random.explode` and `Explosion`'s particles over its own blocks via the new
+  `Explosion::puff` (no writes; the crater comes as Block Changes). `syncFallers` runs before
+  `sendBlockChanges` for that reason. Guests are now hurt by blasts (section above).
+* **Host side** (`WorldServer::syncVehicles`/`syncFallers`, `ServerWorld::boats/minecarts/fallingBlocks/
+  primedTnt`): announced like the mobs and re-announced to everybody on each join.
+* **Riding: whoever sits in it steers it.** Use Entity's right click (which every build already parses and
+  ignores) carries it. Guest -> host `(self, vehicle, false)` asks; the host checks it is free and within 8
+  blocks (`rideRequest`), marks it `remote` with `riderId`, and tells everyone `(rider, vehicle, false)` (out
+  is `kNoVehicle` = -1; outs sent before ins). The rider's console takes the wheel (`driveHere`) and its own
+  physics runs it. `RemoteEntities::driveReport` sends an Entity Teleport each tick it moved, `(self, -1)` on
+  the sneak dismount, or Destroy Entity if it broke there. The host's copy then breaks *with drops*
+  (`breakById`), because a guest's world has no drop sink. A guest-steered vehicle is announced from its
+  `track` (the latest report) so third consoles keep the rider in the seat. The host riding its own boat is
+  told the same way. A guest who leaves hands it back (`releaseVehiclesOf`, plus a self-heal in
+  `syncVehicles`).
+* **Guest clicks** (`Game`): a hit on a host vehicle goes to the host (`HostPlay::attackEntity` now finds boats
+  and carts); against a Java server it does nothing. A right click asks to ride (not while already riding).
+  Chest/furnace carts on a guest: see the section above. **Placing:** the
+  local click still decides and spends; `Entities::handOverPlacedVehicles` then removes the local copy. A
+  cart's Place already reached the host; a boat sends `Place(item, cell, 255)` (`net::kPlaceOnCell`), and
+  `HostPlay::placeBoat` puts one there. With a Java server the a1.1.2 behaviour stays (local boat, twin cart).
+  `Entities::setGuest` stops a guest priming TNT or dropping sand of its own, and makes a guest's own arrow
+  leave host vehicles alone. **Both only once the host has said it shares vehicles:** at login every guest
+  gets `(host, kNoVehicle, false)` ("the host is in nothing"), and `RemoteEntities::sharesVehicles` turns on
+  at the first such word. An older or 3DS host never says it, so a guest there keeps its own boats, as before.
+* Tests: 14 new (`net_entities_test`, `world_server_test`), including one end-to-end through encoded packets.
+  AlphaU 2067/2067, AlphaSwitch 2068/2068. **Not tried on consoles.** Same core in both repos; platform edits
+  mirrored in `switch/` and AlphaU's `cafe/`.
+
+## Entity sync between consoles (2026-10-31)
+
+A Switch host moved its guests' mobs and items once a second: `host_play.cpp` passed `nowMillis()` (whole seconds)
+to `WorldServer::pump`, which paces moves at 50 ms. Now `serverMillis()` (`monotonicNanos` ms). Guest items stepped
+because `ItemEntitySystem::placeById` overwrote `prev` and the motion; now position only (`ItemEntity::moveTo`), as
+a1.1.2's `Entity` does. Same item fix in AlphaU. Falling sand is never an entity on an a1.1.2 client (its Vehicle Spawn
+knows carts and boats only); ours sends it now -- see the section above. Not tried on consoles.
+
+## Joining failed with "Lost the connection to the server." (2026-10-31)
+
+The joining console's login saw two clocks: the menu pumped it on `nowMillis()` (wall clock) and the lobby
+(`GuestPlay::pumpLobby`) serviced the link on `monotonicNanos` ms. An answer read across a switch was moved forward
+twice and the login failed on the spot. Fixed in core (`ac::Client::advanceClock`, first thing in `pump`, `onDatagram`,
+`notePlaying`; test `a_datagram_stamped_before_the_clock_jump_is_not_moved_twice`) and here by pumping the menu on
+`monotonicNanos() / 1000000`. Same fix in AlphaU. Host suite 2054/2054; **not yet tried on consoles.** The session
+list still filters by `switch`, so Wii U sessions are joined by code only.
 
 AlphaComputer needs the `switch:` namespace -- see [switch-identity.md](switch-identity.md).

@@ -1132,4 +1132,9 @@ const char* limitMessage(LimitedEntity which)
     return nullptr;
 }
 
+void playBowSound(const Effects& effects, double x, double y, double z)
+{
+    playBowShot(effects, x, y, z);
+}
+
 }  // namespace mc::item

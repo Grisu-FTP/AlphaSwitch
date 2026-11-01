@@ -67,11 +67,9 @@ struct MenuInput {
     bool back = false;
     bool settings = false;  // X: the highlighted world's own screen
     bool touched = false;   // a new touch this frame, in GamePad pixels
-    int touchX = 0, touchY = 0;
-    // **The finger landed on the screen carrying the preview**, which on those
-    // screens is the GamePad: there are no rows under it, so the touch can only
-    // work the swap icon. See `App::draw`.
-    bool touchOnPreview = false;
+    bool touchHeld = false; // a finger is down: the highlight follows it
+    bool touchUp = false;   // the finger lifted this frame, at touchX/touchY
+    int touchX = 0, touchY = 0;  // the finger now, or where it lifted
 };
 
 enum class MenuResult {
@@ -84,7 +82,6 @@ enum class MenuResult {
     SettingsChanged,
     Quit,        // the title screen's Quit: back to the HOME Menu
     EditText,    // a row wants the system keyboard -- see pendingEdit()
-    SwapScreens, // the Swap screen button; `-` does the same from anywhere
     JoinServer,  // serverHost() / serverPort() / username()
     // A session between consoles is ready to become a world: `takeHost` for
     // the end that owns it, `takeGuest` for the end that joined.
@@ -95,34 +92,6 @@ enum class MenuResult {
     // and draws its own progress through the callback it is given.
     ConvertWorld,
 };
-
-// **The swap-screen icon, on every menu screen.** It swaps which display is
-// playing the game, and it is on every screen rather than on a row of the
-// options list because it is not a setting about the game -- it is how the
-// player is holding the console, and the answer can change in the middle of a
-// session.
-//
-// **The Wii U's swap-screens icon, which this console has no use for.** The
-// Switch has one display, so there is nothing to swap and no corner of it is
-// reserved: all three measurements are zero, which empties the touch target and
-// takes the width the icon claimed back from the headings and the text that
-// wrapped clear of it. The names stay so the layout code reads as it did.
-inline constexpr int kSwapIcon = 0;
-inline constexpr int kSwapMargin = 0;
-inline constexpr int kSwapHintWidth = 0;
-
-inline int swapButtonLeft(int width) { return width - kSwapIcon - kSwapMargin; }
-inline int swapButtonTop(int height) { return height - kSwapIcon - kSwapMargin; }
-
-// Generous by the hint's width to the left, so the whole corner is the target
-// rather than the 32 pixels of picture.
-inline bool inSwapButton(int width, int height, int x, int y)
-{
-    const int left = swapButtonLeft(width) - kSwapHintWidth;
-    const int top = swapButtonTop(height);
-    return x >= left && x < width - kSwapMargin / 2 && y >= top
-           && y < height - kSwapMargin / 2;
-}
 
 // What Create World asks for, handed to the caller to make.
 struct NewWorld {
@@ -366,7 +335,6 @@ private:
     std::vector<PreviewRow> previewRows() const;
     int previewCursor() const;
     void syncPreview();
-    void drawSwapIcon(GuiDraw& gui, GuiDraw::List* list) const;
     settings::WorldSettings* target() const;
     const std::string& targetDir() const;
     std::string explainRow(int id) const;
@@ -511,6 +479,8 @@ private:
     // What the last import said, drawn under the list that caused it.
     void playClick();
     void playMoveClick();
+    void playLeverOff();
+    int pressedRow_ = -1;  // the row under the finger, entered on the lift
 
     std::string message_;
     audio::SoundEngine* sound_ = nullptr;

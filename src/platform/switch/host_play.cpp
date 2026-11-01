@@ -21,6 +21,18 @@ u32 nowMs()
     return u32(monotonicNanos() / 1000000);
 }
 
+// **The world server's clock: milliseconds, never whole seconds.** It paces
+// every entity update by it -- a mob's or a dropped item's position goes out
+// once 50 ms have passed (`kEntityIntervalMs`) -- and nothing it stamps is
+// saved. This was `nowMillis()`, which is `time(nullptr) * 1000`: the gap only
+// reached 50 when the second turned over, so a Switch host moved every mob and
+// item on its guests' screens once a second. The Wii U host passes its system
+// clock in milliseconds; this is the same.
+i64 serverMillis()
+{
+    return monotonicNanos() / 1000000;
+}
+
 // a1.1.2's own unit for an absolute position on the wire: sixteenths of a
 // block in the protocol's integers, thirty-seconds in the floor of x times 32.
 // The link uses the finer one -- it costs nothing and a player
@@ -222,6 +234,7 @@ void HostPlay::close(const std::string& reason)
 
 void HostPlay::pump(render::WorldStreamer& world, render::ChunkRenderer& chunks,
                     const item::Effects& effects, entity::ItemEntitySystem& drops,
+                    entity::FallingBlockSystem& falling, entity::PrimedTntSystem& tnt,
                     gui::ChatLog& chat, const u8* fontWidths)
 {
     if (link_ == nullptr) {
@@ -244,6 +257,8 @@ void HostPlay::pump(render::WorldStreamer& world, render::ChunkRenderer& chunks,
     chunks_ = &chunks;
     effects_ = &effects;
     drops_ = &drops;
+    falling_ = &falling;
+    tnt_ = &tnt;
 
     // **Reading the radio comes first**, because everything below is an answer
     // to it: a guest's move decides which columns it is owed, and a guest's
@@ -277,7 +292,7 @@ void HostPlay::pump(render::WorldStreamer& world, render::ChunkRenderer& chunks,
     // ...and then the world goes out. `pump` is where every packet to a guest
     // is decided, and it is bracketed by the same borrowed pointers, because
     // a Block Change has to read the block the edit above it just made.
-    server_.pump(nowMillis());
+    server_.pump(serverMillis());
 
     // **The one thing about hosting a player cannot work out for themselves.**
     // A guest standing where this console has no column yet gets nothing, which
@@ -322,6 +337,8 @@ void HostPlay::pump(render::WorldStreamer& world, render::ChunkRenderer& chunks,
     chunks_ = nullptr;
     effects_ = nullptr;
     drops_ = nullptr;
+    falling_ = nullptr;
+    tnt_ = nullptr;
     chat_ = nullptr;
 
     // Whatever the pool wants, to whichever console can answer soonest. The
@@ -550,6 +567,10 @@ void HostPlay::placeBlock(const PlaceRequest& request)
     if (streamer_ == nullptr || chunks_ == nullptr) {
         return;
     }
+    if (request.face == net::kPlaceOnCell) {
+        placeBoat(request);
+        return;
+    }
     if (request.face < 0 || request.face >= mesh::kFaceCount) {
         return;
     }
@@ -598,6 +619,57 @@ void HostPlay::placeBlock(const PlaceRequest& request)
     bool itemTook = false;
     streamer_->rightClick(*chunks_, item::ItemId(request.item), hit, box, request.yawDegrees,
                           effects_ != nullptr ? *effects_ : item::Effects{}, &itemTook);
+}
+
+void HostPlay::useItem(const UseRequest& request)
+{
+    if (streamer_ == nullptr || effects_ == nullptr || effects_->entities.arrows == nullptr) {
+        return;
+    }
+    // **Only the bow**, which is the one right click in the air a guest
+    // cannot finish on its own console. An id the table does not have is
+    // somebody else's bug and is ignored.
+    if (request.item <= 0 || request.item >= mcver::kItemTableSize) {
+        return;
+    }
+    const item::ItemDef& def = item::def(item::ItemId(request.item));
+    if (!def.known || def.spawns != item::SpawnsEntity::Arrow) {
+        return;
+    }
+    tick::TickWorld* world = streamer_->worldTick();
+    if (world == nullptr) {
+        return;
+    }
+    // a method of another original class's spawn and its sound, as the guest's -- so it spares them
+    // for five ticks and only they can take it back.
+    if (effects_->entities.arrows->shoot(*world, request.eyeX, request.eyeY, request.eyeZ,
+                                         request.yawDegrees, request.pitchDegrees,
+                                         request.shooterEntityId)) {
+        item::playBowSound(*effects_, request.eyeX, request.eyeY, request.eyeZ);
+    }
+}
+
+// **A guest's boat, on the cell its own ray found.** a method of another original class is not a block
+// placement -- it casts its own ray, with liquids on, from the guest's eye -- so
+// the guest says where it landed and the host puts its own there: the same
+// `BoatSystem::place` the host's own right click reaches. Within the boat's
+// reach of where the guest stands, plus the slack of a pose three ticks old.
+void HostPlay::placeBoat(const PlaceRequest& request)
+{
+    tick::TickWorld* world = streamer_->worldTick();
+    entity::BoatSystem* boats = effects_ != nullptr ? effects_->entities.boats : nullptr;
+    if (world == nullptr || boats == nullptr
+        || item::def(item::ItemId(request.item)).spawns != item::SpawnsEntity::Boat) {
+        return;
+    }
+    const double dx = double(request.x) + 0.5 - request.playerX;
+    const double dy = double(request.y) + 0.5 - (request.playerFeetY + 1.62);
+    const double dz = double(request.z) + 0.5 - request.playerZ;
+    constexpr double kReach = entity::kBoatReach + 2.0;
+    if (dx * dx + dy * dy + dz * dz > kReach * kReach) {
+        return;
+    }
+    boats->place(*world, request.x, request.y, request.z);
 }
 
 void HostPlay::spawnItem(double x, double y, double z, item::ItemId id, int count, double mx,
@@ -651,8 +723,39 @@ void HostPlay::attackEntity(const AttackRequest& request)
             }
         }
     }
-    // **Only what the guest can see and has an id for**: the animals, and the
-    // paintings above. Boats and carts do not cross the link yet.
+    // **A boat or a cart**, broken here exactly as the host's own fist breaks
+    // one, so the planks or the cart drop in this world and its Destroy Entity
+    // takes it off every screen -- the guest steering it included.
+    {
+        item::EntityTarget vehicle;
+        if (entity::BoatSystem* boats = effects_->entities.boats) {
+            const int at = boats->indexOfEntity(request.entityId);
+            if (at >= 0) {
+                vehicle.kind = item::EntityTarget::Kind::Boat;
+                vehicle.index = at;
+            }
+        }
+        if (!vehicle.found()) {
+            if (entity::MinecartSystem* carts = effects_->entities.minecarts) {
+                const int at = carts->indexOfEntity(request.entityId);
+                if (at >= 0) {
+                    vehicle.kind = item::EntityTarget::Kind::Minecart;
+                    vehicle.index = at;
+                }
+            }
+        }
+        if (vehicle.found()) {
+            item::Attacker attacker;
+            attacker.present = true;
+            attacker.x = request.playerX;
+            attacker.z = request.playerZ;
+            item::attackEntity(*world, vehicle, item::ItemId(request.item), *effects_,
+                               attacker);
+            return;
+        }
+    }
+    // **And the animals**, which are the rest of what a guest can see and has
+    // an id for.
     int index = -1;
     for (int i = 0; i < pool->count(); ++i) {
         if ((*pool)[i].entityId == request.entityId) {

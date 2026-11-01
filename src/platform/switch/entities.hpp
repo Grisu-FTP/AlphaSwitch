@@ -40,6 +40,7 @@
 
 #include "core/entity/arrow.hpp"
 #include "core/entity/boat.hpp"
+#include "core/entity/entity_boxes.hpp"
 #include "core/entity/falling_block.hpp"
 #include "core/entity/item_entity.hpp"
 #include "core/entity/minecart.hpp"
@@ -57,6 +58,7 @@
 #include "core/tick/tick_world.hpp"
 #include "core/util/aabb.hpp"
 #include "core/util/java_random.hpp"
+#include "core/util/math_helper.hpp"
 #include "core/world/chunk.hpp"
 #include "core/world/sign_store.hpp"
 
@@ -214,10 +216,60 @@ public:
     // **The other people, when there are any.** Bound once a session is up:
     // the remote pool spawns the server's mobs into `mobs_`, so the wire's
     // animals and this console's are one list and one draw call.
-    void setSession(net::RemoteEntities* players);
+    // `guest` is whether this console is the session's guest: only then are
+    // the items on the ground the other end's, spawned into this console's
+    // pool by the stream. A host's own items are its own and must never be
+    // replaced by a copy of themselves.
+    void setSession(net::RemoteEntities* players, bool guest);
     // **A guest's own painting is a guess** until the host's answer replaces it;
     // see `entity::Painting::predicted`.
     void setPredictPaintings(bool predict) { paintings_.setPredictPlacements(predict); }
+
+    // **A guest's world primes no TNT and drops no sand of its own.** Its
+    // blocks are the host's, so a block it breaks or burns is the host's to
+    // light or let fall -- and the host's entity arrives over the link. Left
+    // on, a guest mining a TNT block saw two fuses, and the one that was only
+    // its own went off on this screen alone. The same for the host's boats and
+    // carts: see `BoatSystem::setGuest`.
+    void setGuest(bool guest)
+    {
+        serverOwnsBlocks_ = guest;
+        boats_.setGuest(guest);
+        minecarts_.setGuest(guest);
+    }
+
+    // **The boats and carts this console's player just put down, handed to the
+    // host.** On a guest whose host is of this family a vehicle is the host's,
+    // like every other entity: the local placement still decides whether the
+    // click took and what it cost, and then the boat or cart is taken back off
+    // this console's water or rail and the host's own -- placed from the same
+    // click -- arrives in its place a moment later. A cart's click already
+    // reached the host as an ordinary Place; a boat's did not, so each boat is
+    // answered with the cell its ray put it on, through `sendBoat`.
+    template <typename SendBoat>
+    void handOverPlacedVehicles(SendBoat&& sendBoat)
+    {
+        for (int i = boats_.count() - 1; i >= 0; --i) {
+            const entity::Boat& b = boats_[i];
+            if (b.entityId != 0 || b.remote) {
+                continue;
+            }
+            // a method of another original class put it at `(cell + 0.5, cell + 1.5, cell + 0.5)` and
+            // the constructor lifted it by its own `yOffset`.
+            // Less 1.0 rather than 1.5, which lands mid-cell: a sum an ulp
+            // short of the cell's floor cannot floor to the cell beneath.
+            sendBoat(MathHelper::floorDouble(b.x),
+                     int(MathHelper::floorDouble(b.y - entity::kBoatYOffset - 1.0)),
+                     MathHelper::floorDouble(b.z));
+            boats_.removeLocal(i);
+        }
+        for (int i = minecarts_.count() - 1; i >= 0; --i) {
+            const entity::Minecart& c = minecarts_[i];
+            if (c.entityId == 0 && !c.remote) {
+                minecarts_.removeLocal(i);
+            }
+        }
+    }
 
     entity::ParticleSystem& particles() { return particles_; }
     entity::ItemEntitySystem& drops() { return drops_; }
@@ -225,6 +277,49 @@ public:
     entity::MobSystem& mobs() { return mobs_; }
     const entity::PaintingSystem& paintings() const { return paintings_; }
     entity::MinecartSystem& minecarts() { return minecarts_; }
+    entity::BoatSystem& boats() { return boats_; }
+    entity::ArrowSystem& arrows() { return arrows_; }
+
+    // **A host's guests, as players in its world**, refreshed every frame
+    // before `tick`: where each stands, which the arrows, the mobs, the carts
+    // and both spawners all ask -- a1.1.2's world has one player list and
+    // every one of those walks it -- and where a strike on one is handed, so
+    // the host can name the arrow or the mob to them and their own console
+    // spends the health. Count 0 is nobody, which is every world but a hosted
+    // one. See `net::WorldServer::arrowTargets`.
+    struct Guests {
+        const entity::RemoteTarget* bodies = nullptr;
+        int count = 0;
+        void (*arrowStruck)(void* ctx, i32 victim, entity::Arrow& arrow) = nullptr;
+        void (*mobStruck)(void* ctx, i32 victim, i32 mobEntityId) = nullptr;
+        void* ctx = nullptr;
+    };
+    void setGuests(const Guests& guests)
+    {
+        guests_ = guests;
+        boxes_.guests = guests.bodies;
+        boxes_.guestCount = guests.bodies != nullptr ? guests.count : 0;
+    }
+
+    // **The entity half of `getCollidingBoundingBoxes`**, bound to `world`:
+    // a player stops at a parked cart and stands on a boat, a cart stops at
+    // the cow on the track and at whoever waits at the station. `player` is
+    // the body this console runs. See core/entity/entity_boxes.hpp.
+    void bindBoxes(tick::TickWorld& world, const entity::PlayerBody* player)
+    {
+        boxes_.boats = &boats_;
+        boxes_.minecarts = &minecarts_;
+        boxes_.mobs = &mobs_;
+        boxes_.items = &drops_;
+        boxes_.arrows = &arrows_;
+        boxes_.paintings = &paintings_;
+        boxes_.primedTnt = &tnt_;
+        boxes_.fallingBlocks = &falling_;
+        boxes_.player = player;
+        entity::bindEntityBoxes(world, &boxes_);
+    }
+    entity::FallingBlockSystem& fallingBlocks() { return falling_; }
+    entity::PrimedTntSystem& primedTnt() { return tnt_; }
     world::SignStore& signs() { return signs_; }
 
 private:
@@ -252,6 +347,9 @@ private:
     entity::FallingBlockSystem falling_;
     entity::PrimedTntSystem tnt_;
     tick::TickWorld* sinkWorld_ = nullptr;
+    bool serverOwnsBlocks_ = false;
+    Guests guests_;
+    entity::EntityBoxes boxes_;
     entity::PaintingSystem paintings_;
     entity::ArrowSystem arrows_;
     entity::BoatSystem boats_;

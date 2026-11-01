@@ -481,10 +481,13 @@ SlotClick ContainerSession::quickMove(tick::TickWorld* world, Inventory& invento
                                       tick::kFurnaceFuelSlot + 1, false);
                 }
             }
-            if (!moved && (kind_ == ScreenKind::Workbench || kind_ == ScreenKind::Inventory)) {
+            if (!moved && kind_ == ScreenKind::Workbench) {
                 // **Ours: straight into the crafting grid**, topping up the
                 // cells already holding the item before an empty one is taken.
                 // A full grid falls through to the backpack/hand crossing.
+                // The workbench only: the inventory's 2x2 is small enough to
+                // be filled by hand, and a shift-click there should move the
+                // stack between the hotbar and the backpack as it always did.
                 moved = mergeInto(inventory, from, 1, 1 + grid_.size(), false);
                 intoGrid = moved;
             }

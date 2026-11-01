@@ -23,6 +23,7 @@
 #include "core/entity/item_entity.hpp"
 #include "core/entity/player_body.hpp"
 #include "core/entity/player_vitals.hpp"
+#include "core/entity/remote_walk.hpp"
 #include "core/entity/ray_trace.hpp"
 #include "core/item/block_breaking.hpp"
 #include "core/item/inventory.hpp"
@@ -227,6 +228,9 @@ public:
     // The pool a session spawns the server's items into and takes this
     // console's thrown ones out of.
     entity::ItemEntitySystem& editableDrops() { return entities_.drops(); }
+    // What a host announces as it is made: see `HostPlay::pump`.
+    entity::FallingBlockSystem& editableFallingBlocks() { return entities_.fallingBlocks(); }
+    entity::PrimedTntSystem& editablePrimedTnt() { return entities_.primedTnt(); }
 
     // What `item::Effects` looks like for this session: the mixer, the particle
     // pool and every pool a click can add to. One place, because a click that
@@ -319,6 +323,18 @@ private:
     // one, which means the body neither walks nor flies this tick. See
     // core/entity/rider.hpp and platform/switch/entities.hpp.
     bool tickVehicle(const entity::PlayerInput& bodyInput);
+    // **The end of the player's tick, however they moved** -- walked, flew or
+    // rode: what they pick up, the blows and blasts the link brought, and the
+    // link's own tick (the move report, a driven vehicle's report, a host's
+    // walk of its guests). One function so that no way of moving can skip it:
+    // riding once returned early past all of it, and a guest in a boat stopped
+    // reporting anything at all.
+    void finishPlayerTick(tick::TickWorld* tick);
+    // **A host's guests, refreshed once a frame**: the bodies its world asks
+    // about -- see `Entities::Guests` -- and the block contact of each, which
+    // is what presses a plate a guest steps on.
+    void refreshGuests();
+    void touchGuestBlocks(tick::TickWorld& tick);
     // Every pool for every due tick, under one render bracket. See the
     // implementation for what the player half of it carries and why.
     void tickEntities(tick::TickWorld& tick, int ticks);
@@ -358,6 +374,12 @@ private:
     render::ChunkRenderer& chunks_;
 
     entity::PlayerBody body_;
+    // A host's guests, where each last said they stand. See `refreshGuests`.
+    static constexpr int kMaxGuests = 8;
+    entity::RemoteTarget guests_[kMaxGuests];
+    int guestCount_ = 0;
+    // Each guest's footsteps on this world, by entity id. See `touchGuestBlocks`.
+    entity::RemoteWalk guestWalks_[kMaxGuests];
     entity::PlayerVitals vitals_;
     item::Inventory inventory_;
     item::BlockBreaker breaker_;

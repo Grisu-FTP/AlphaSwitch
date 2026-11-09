@@ -48,7 +48,10 @@ NRO-only and warns.
 Each manifest now has `packaging.titleId`, which reaches the NACP, NPDM and NSP (`configure.py` refuses a bad or
 duplicate one; see build-versions.md). Also fixed: `nacptool --titleid=0x...` cut the last two digits off the IDs in
 the NRO's NACP. The workflow's steps were rehearsed in `devkitpro/devkita64` and Ubuntu 24.04, including a throwaway
-second version. **Not yet run on GitHub**, so the artifact upload and the release publish are untested.
+second version. The first GitHub run failed in the host tests: the runner starved a worker past `settle`'s 900-frame
+limit (`an_autosave_spreads_...`, line 657), so the test job now sets `MC_TEST_SLOW=20`. Reproduce it by pinning the
+tests to 2 cores beside 4 busy loops. **The build and release jobs have still not run on GitHub**, so the artifact
+upload and the release publish are untested.
 
 ## The first guest's nametag vanished against the sky (2026-11-09)
 

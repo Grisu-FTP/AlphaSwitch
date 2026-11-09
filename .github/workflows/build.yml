@@ -90,7 +90,14 @@ jobs:
 
       # Run directly rather than through ctest, which would report the whole
       # suite as one test. The binary names the case that failed.
+      #
+      # MC_TEST_SLOW raises the frame limits the threaded tests give their
+      # workers. A runner's few shared cores can starve a worker while the test
+      # keeps sleeping 1 ms a frame, so the limit runs out with the world still
+      # loading. It only moves the limit: a test still stops when the work is done.
       - name: Run tests
+        env:
+          MC_TEST_SLOW: "20"
         run: |
           set -o pipefail
           "./build-ci-host/${{ matrix.version }}/3dalpha_tests" 2>&1 | tee test.log

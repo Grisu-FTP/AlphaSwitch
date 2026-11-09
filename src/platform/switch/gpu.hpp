@@ -224,8 +224,9 @@ void shutdown();
 // by `pollSize`.
 int width();
 int height();
-// Re-reads the console's operation mode and resizes the window to match; true
-// when the size changed.
+// Re-reads the console's operation mode and, when the window has to change size,
+// rebuilds its buffers at the new one; true when the size changed. The context is
+// released for a moment, so this belongs between frames.
 bool pollSize();
 // Presents the frame.
 void swap();

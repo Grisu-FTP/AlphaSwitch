@@ -543,8 +543,11 @@ namespace {
 EGLDisplay gDisplay = EGL_NO_DISPLAY;
 EGLContext gContext = EGL_NO_CONTEXT;
 EGLSurface gSurface = EGL_NO_SURFACE;
+EGLConfig gConfig = nullptr;
 int gWidth = 1280;
 int gHeight = 720;
+// A width there was no memory for, so `pollSize` does not ask for it every frame.
+int gRefusedWidth = 0;
 
 GLuint gQuadIndices = 0;
 using DrawElementsBaseVertexFn = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
@@ -563,13 +566,31 @@ void sizeForMode(int* w, int* h)
     *h = docked ? 1080 : 720;
 }
 
+// The swap chain for a `w` x `h` window, made current. Mesa allocates its buffers
+// here and they keep this size for the surface's whole life.
+bool openSurface(int w, int h)
+{
+    NWindow* window = nwindowGetDefault();
+    const Result result = nwindowSetDimensions(window, u32(w), u32(h));
+    if (R_FAILED(result)) {
+        logPrintf("gpu: the window refused %dx%d (0x%x)", w, h, unsigned(result));
+        return false;
+    }
+    gSurface = eglCreateWindowSurface(gDisplay, gConfig, window, nullptr);
+    if (gSurface == EGL_NO_SURFACE) {
+        logPrintf("gpu: no %dx%d window surface (%d)", w, h, int(eglGetError()));
+        return false;
+    }
+    eglMakeCurrent(gDisplay, gSurface, gSurface, gContext);
+    eglSwapInterval(gDisplay, 1);
+    return true;
+}
+
 }  // namespace
 
 bool init()
 {
-    NWindow* window = nwindowGetDefault();
     sizeForMode(&gWidth, &gHeight);
-    nwindowSetDimensions(window, u32(gWidth), u32(gHeight));
 
     gDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (gDisplay == EGL_NO_DISPLAY) {
@@ -589,26 +610,21 @@ bool init()
                                        EGL_DEPTH_SIZE,      24,
                                        EGL_STENCIL_SIZE,    0,
                                        EGL_NONE};
-    EGLConfig config = nullptr;
     EGLint configs = 0;
-    eglChooseConfig(gDisplay, configAttributes, &config, 1, &configs);
+    eglChooseConfig(gDisplay, configAttributes, &gConfig, 1, &configs);
     if (configs == 0) {
         logPrintf("gpu: no EGL config (%d)", int(eglGetError()));
         return false;
     }
-    gSurface = eglCreateWindowSurface(gDisplay, config, window, nullptr);
-    if (gSurface == EGL_NO_SURFACE) {
-        logPrintf("gpu: no window surface (%d)", int(eglGetError()));
-        return false;
-    }
     const EGLint contextAttributes[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-    gContext = eglCreateContext(gDisplay, config, EGL_NO_CONTEXT, contextAttributes);
+    gContext = eglCreateContext(gDisplay, gConfig, EGL_NO_CONTEXT, contextAttributes);
     if (gContext == EGL_NO_CONTEXT) {
         logPrintf("gpu: no context (%d)", int(eglGetError()));
         return false;
     }
-    eglMakeCurrent(gDisplay, gSurface, gSurface, gContext);
-    eglSwapInterval(gDisplay, 1);
+    if (!openSurface(gWidth, gHeight)) {
+        return false;
+    }
     logPrintf("gpu: %s / %s", reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
               reinterpret_cast<const char*>(glGetString(GL_VERSION)));
 
@@ -689,12 +705,25 @@ bool pollSize()
 {
     int w = 0, h = 0;
     sizeForMode(&w, &h);
-    if (w == gWidth && h == gHeight) {
+    if ((w == gWidth && h == gHeight) || w == gRefusedWidth) {
+        return false;
+    }
+    // **The buffers are rebuilt, not resized.** libnx refuses new dimensions while
+    // a surface's buffers are registered with the window, so the old surface has
+    // to go first, and it is only freed once it is no longer current. The context
+    // stays alive through this, and with it every texture, buffer and program.
+    eglMakeCurrent(gDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroySurface(gDisplay, gSurface);
+    gSurface = EGL_NO_SURFACE;
+    if (!openSurface(w, h)) {
+        // No memory for the bigger buffers: a picture of the wrong size keeps the
+        // world alive where no surface at all would not.
+        gRefusedWidth = w;
+        openSurface(gWidth, gHeight);
         return false;
     }
     gWidth = w;
     gHeight = h;
-    nwindowSetDimensions(nwindowGetDefault(), u32(w), u32(h));
     return true;
 }
 

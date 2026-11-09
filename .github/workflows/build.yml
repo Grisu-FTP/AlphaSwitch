@@ -1,0 +1,289 @@
+# Runs the host unit suite and then builds an .nro and an .nsp for every version
+# manifest in versions/. Both fan out over the same matrix, so adding a manifest
+# adds a test run and a build with no edit here.
+#
+# The tests gate the binaries: a red suite for any version produces no artifacts
+# at all. That is deliberate -- an artifact that boots but silently broke shared
+# world or entity code for another version is worse than no artifact.
+#
+# Artifacts are named AlphaSwitchR<n><version>, e.g. AlphaSwitchR1a1.1.2.nro --
+# <n> is this workflow's run number, which increments on every push. Nothing else
+# in the build carries it: the title and the title ID stay per-version, so
+# different Minecraft versions install side by side and every build of one
+# version is the same title.
+#
+# **An NSP needs console keys**, which this repository must never hold. They come
+# from the SWITCH_PROD_KEYS_B64 secret (docs/toolchain-setup.md). Without it a run
+# still builds and publishes every NRO, and warns that it has no NSP.
+#
+# On main, the run then publishes a release tagged R<n> carrying every version's
+# binaries. See docs/build-versions.md.
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+# A second push to the same branch makes the first build's binaries stale
+# before they finish, so drop them.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The version list is versions/*.json and nothing else, so adding a manifest
+  # adds a build with no edit here. A matrix has to exist before the job it
+  # feeds starts, which is why this is its own job rather than a step.
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          matrix=$(basename -s .json -a versions/*.json | jq -R . | jq -sc .)
+          echo "versions: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  # The host unit suite, once per version manifest. Compiling only proves the
+  # code parses; running the suite is what proves a change made for one version
+  # did not quietly alter entity, world, net or tick behaviour for the others.
+  # `src/core/` is platform-independent, so an ordinary runner builds it.
+  test:
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.matrix) }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # zlib is required outright. libvorbis is not: without it the host build
+      # compiles the audio layer to stubs. It is installed anyway, because a
+      # skipped test is not a passing test.
+      - name: Ensure zlib and libvorbis headers are present
+        run: |
+          missing=""
+          pkg-config --exists zlib      || missing="$missing zlib1g-dev"
+          pkg-config --exists vorbisfile || missing="$missing libvorbis-dev"
+          if [ -n "$missing" ]; then
+            sudo apt-get update
+            sudo apt-get install -y $missing
+          fi
+          # Fails the job rather than letting the build silently drop audio.
+          pkg-config --modversion zlib vorbisfile
+
+      # Debug with SANITIZE=ON, matching `make host`, so a failure here
+      # reproduces locally with the same flags.
+      - name: Configure host build
+        run: |
+          cmake -S . -B "build-ci-host/${{ matrix.version }}" \
+            -DMCVER="${{ matrix.version }}" -DCMAKE_BUILD_TYPE=Debug -DSANITIZE=ON
+
+      - name: Build tests
+        run: |
+          cmake --build "build-ci-host/${{ matrix.version }}" \
+            --target 3dalpha_tests -j"$(nproc)"
+
+      # Run directly rather than through ctest, which would report the whole
+      # suite as one test. The binary names the case that failed.
+      - name: Run tests
+        run: |
+          set -o pipefail
+          "./build-ci-host/${{ matrix.version }}/3dalpha_tests" 2>&1 | tee test.log
+
+      # Runs on failure too -- the tail is the useful part when it is red.
+      - name: Report results
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.version }} host tests"
+            echo '```'
+            tail -n 20 test.log 2>/dev/null || echo "no output captured"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: [versions, test]
+    runs-on: ubuntu-latest
+    # devkitA64, libnx, switch-tools, switch-cmake and the Switch portlibs all
+    # come with the image; Debian underneath supplies python3, cmake and gcc.
+    container: devkitpro/devkita64:latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.matrix) }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # actions/checkout leaves the workspace owned by a different uid than the
+      # container's root, which git refuses to operate on without this.
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # devkitPro does not ship hacBrewPack and the original repository is gone,
+      # so it is built from the mirror at a pinned tag. It takes seconds.
+      - name: Build hacBrewPack
+        run: |
+          git clone --depth 1 --branch v3.05 \
+            https://github.com/rlaphoenix/hacBrewPack.git /tmp/hacbrewpack
+          cp /tmp/hacbrewpack/config.mk.template /tmp/hacbrewpack/config.mk
+          make -C /tmp/hacbrewpack -j"$(nproc)"
+          install -m755 /tmp/hacbrewpack/hacbrewpack /usr/local/bin/hacbrewpack
+
+      # A build with no Vorbis decoder still succeeds and the console is simply
+      # silent, so this ends in `test -f`: the assertion is the point. The
+      # install is only a fallback, because the image already has these and
+      # pkg.devkitpro.org answers Actions runners with a 403 often enough that
+      # an unconditional `dkp-pacman -Sy` fails builds that had everything.
+      - name: Ensure the libraries are present
+        run: |
+          libs="$DEVKITPRO/portlibs/switch/lib"
+          needed="libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a libz.a libvorbisidec.a libogg.a"
+          for lib in $needed; do
+            if [ ! -f "$libs/$lib" ]; then
+              dkp-pacman -Sy --noconfirm --needed switch-mesa switch-zlib switch-libvorbisidec
+              break
+            fi
+          done
+          for lib in $needed; do test -f "$libs/$lib"; done
+
+      - name: Configure
+        run: |
+          "$DEVKITPRO/portlibs/switch/bin/aarch64-none-elf-cmake" \
+            -S . -B "build-ci/${{ matrix.version }}" \
+            -DMCVER="${{ matrix.version }}" -DCMAKE_BUILD_TYPE=Release
+
+      # The default target makes the NRO and the ExeFS the NSP is packed from.
+      - name: Build NRO
+        run: cmake --build "build-ci/${{ matrix.version }}" -j"$(nproc)"
+
+      # The keys exist only inside this step. `secrets` cannot be read from a
+      # step's `if`, so whether there are any is decided in the shell.
+      - name: Pack the NSP
+        id: nsp
+        env:
+          KEYS_B64: ${{ secrets.SWITCH_PROD_KEYS_B64 }}
+        run: |
+          if [ -z "$KEYS_B64" ]; then
+            echo "::warning title=No NSP::The SWITCH_PROD_KEYS_B64 secret is not set, so ${{ matrix.version }} has an NRO and no NSP. See docs/toolchain-setup.md."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEYS="$(mktemp)"
+          export KEYS
+          trap 'rm -f "$KEYS"' EXIT
+          printf '%s' "$KEYS_B64" | base64 -d > "$KEYS"
+          tools/make_nsp.sh "build-ci/${{ matrix.version }}" "${{ matrix.version }}"
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      # The icon, the title and the title ID are what a build can lose silently:
+      # it still installs and runs. Better found here than on a console.
+      - name: Check the NRO and the NSP
+        run: |
+          base="build-ci/${{ matrix.version }}"
+          nsp=()
+          if [ "${{ steps.nsp.outputs.built }}" = "true" ]; then
+            nsp=(--nsp "$base"/nsp-out/*.nsp)
+          fi
+          python3 tools/check_switch_build.py "$base" "${{ matrix.version }}" "${nsp[@]}"
+
+      # docs/build-versions.md asks for this: cross-version code growth should
+      # be a number in the build log, not a surprise on a console.
+      - name: Report code size
+        run: |
+          {
+            echo "### ${{ matrix.version }} sections"
+            echo '```'
+            "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-size" -A -d \
+              "build-ci/${{ matrix.version }}/AlphaSwitch-${{ matrix.version }}.elf" \
+              | grep -E "^(section|\.text|\.rodata|\.data|\.bss|Total)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Name the build
+        id: name
+        run: |
+          name="AlphaSwitchR${{ github.run_number }}${{ matrix.version }}"
+          base="build-ci/${{ matrix.version }}"
+          mkdir -p dist
+          cp "$base/AlphaSwitch-${{ matrix.version }}.nro" "dist/$name.nro"
+          if [ "${{ steps.nsp.outputs.built }}" = "true" ]; then
+            cp "$base"/nsp-out/*.nsp "dist/$name.nsp"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "### $name"
+            echo '```'
+            (cd dist && sha256sum "$name".*)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: |
+            dist/${{ steps.name.outputs.name }}.nro
+            dist/${{ steps.name.outputs.name }}.nsp
+          if-no-files-found: error
+
+  # One release per push to main, tagged R<n>, holding every version at once.
+  # Artifacts are zipped and expire; a release asset is a plain, permanent file.
+  # Main only: branch pushes still build and test above, they just do not publish.
+  release:
+    needs: [versions, test, build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Narrower than the default token: this job writes tags and releases and
+    # needs nothing else.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Every version's build, flattened into one directory. The build job
+      # uploads one artifact per version, all named AlphaSwitchR<n><version>.
+      - name: Collect every version's binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: AlphaSwitchR${{ github.run_number }}*
+          merge-multiple: true
+
+      - name: Write the release notes
+        run: |
+          python3 tools/release_assets.py \
+            --repo "${{ github.repository }}" \
+            --tag "R${{ github.run_number }}" \
+            --dir dist \
+            --notes notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Re-running a failed workflow reuses its run number, so the tag may
+      # already exist. Replacing it keeps a re-run idempotent instead of
+      # failing on the tag; `--cleanup-tag` removes the tag too, so the new
+      # release points at the commit this run actually built. `nullglob` is for
+      # a run without keys, which has no .nsp to attach.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          tag="R${{ github.run_number }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag exists (re-run); replacing it"
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          gh release create "$tag" \
+            --title "$tag" \
+            --notes-file notes.md \
+            --target "${{ github.sha }}" \
+            dist/*.nro dist/*.nsp

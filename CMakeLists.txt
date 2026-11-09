@@ -292,14 +292,16 @@ if(NINTENDO_SWITCH)
 	# The homebrew launcher build: AlphaSwitch-<ver>.nro, with the icon and the
 	# NACP the Homebrew Menu shows. `user_account_save_data_size` in the NACP is
 	# what lets the same binary mount a per-user save when it is installed as a
-	# title -- see platform/switch/user.hpp.
+	# title -- see platform/switch/user.hpp. No `0x` on the title ID: nacptool
+	# keeps only the first 16 characters, so a prefix costs the last two digits.
 	set(NACP_FILE "${CMAKE_BINARY_DIR}/AlphaSwitch-${MCVER}.nacp")
 	add_custom_command(
 		OUTPUT "${NACP_FILE}"
 		COMMAND "${NX_NACPTOOL_EXE}" --create "${MCVER_APP_TITLE}" "${MCVER_AUTHOR}"
-			"${PROJECT_VERSION}" "${NACP_FILE}" --titleid=0x0100C0A1F5A00000
+			"${PROJECT_VERSION}" "${NACP_FILE}" --titleid=${MCVER_TITLE_ID}
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/patch_nacp.py" "${NACP_FILE}"
 		DEPENDS "${CMAKE_SOURCE_DIR}/tools/patch_nacp.py"
+			"${CMAKE_SOURCE_DIR}/versions/${MCVER}.json"
 		VERBATIM)
 	nx_create_nro(alphaswitch
 		ICON "${CMAKE_SOURCE_DIR}/packaging/icon.jpg"
@@ -308,7 +310,11 @@ if(NINTENDO_SWITCH)
 	# The title build: the ExeFS an installable .nsp is packed from. Packing the
 	# NCAs needs the console's own keys, which this repository cannot hold, so
 	# the last step is `tools/make_nsp.sh` (hacBrewPack) -- `make nsp` runs it.
+	# The NPDM's title ID is the manifest's, so each version is its own title.
+	string(TOLOWER "${MCVER_TITLE_ID}" NPDM_TITLE_ID)
+	configure_file("${CMAKE_SOURCE_DIR}/packaging/switch/application.json"
+		"${CMAKE_BINARY_DIR}/application.json" @ONLY)
 	nx_create_exefs(alphaswitch_exefs TARGET alphaswitch
 		OUTPUT "${CMAKE_BINARY_DIR}/AlphaSwitch-${MCVER}.exefs.pfs0"
-		CONFIG "${CMAKE_SOURCE_DIR}/packaging/switch/application.json")
+		CONFIG "${CMAKE_BINARY_DIR}/application.json")
 endif()

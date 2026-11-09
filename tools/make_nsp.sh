@@ -13,7 +13,7 @@
 #   romfs/    (empty -- the game ships no assets)
 #
 # Needs: hacbrewpack (https://github.com/rlaphoenix/hacBrewPack (mirror of the deleted The-4n original)) on PATH and your
-# prod.keys in ./.switch/ or ~/.switch/ (or KEYS=/path/to/keys). Output: <build>/nsp/<title id>.nsp.
+# prod.keys in ./.switch/ or ~/.switch/ (or KEYS=/path/to/keys). Output: <build>/nsp-out/<title id>.nsp.
 #
 # **Not verified on hardware.** The NRO is the tested path; this packs the same
 # binary as a title, which also switches on the per-user save (docs/switch-port.md).
@@ -21,7 +21,13 @@ set -euo pipefail
 
 build="${1:?usage: make_nsp.sh <build dir> <version>}"
 version="${2:?usage: make_nsp.sh <build dir> <version>}"
-title_id="0100C0A1F5A00000"
+# The ID this build's NACP and NPDM were made with: the manifest's, as
+# tools/configure.py wrote it. Every version has its own.
+title_id="$(sed -n 's/^set(MCVER_TITLE_ID "\(.*\)")$/\1/p' "$build/gen/version.cmake")"
+if [ -z "$title_id" ]; then
+    echo "make_nsp: no title ID in $build/gen/version.cmake; build this version first." >&2
+    exit 2
+fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # The project's own .switch/ first (gitignored), then the usual home folder.
 if [ -n "${KEYS:-}" ]; then keys="$KEYS"

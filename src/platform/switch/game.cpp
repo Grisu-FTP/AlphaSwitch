@@ -1736,6 +1736,7 @@ void Game::finishPlayerTick(tick::TickWorld* tick)
         // `WorldServer::setHostStance`.
         host_->reportStance(sneaking_, vitals_.alive());
         host_->reportHeld(int(inventory_.selectedItem()));
+        host_->reportArmour(inventory_);
     }
     if (host_ != nullptr) {
         touchGuestBlocks(*tick);

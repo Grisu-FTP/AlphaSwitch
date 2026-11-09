@@ -39,6 +39,33 @@ on visitors), the right arm lifts when holding, the held item is posed on the ar
 `PlayerPasses` splits a body into entity, armour and held-item buffers. Visitors show held items but
 not armour (the wire does not carry it). Builds, host tests pass; third person confirmed working on hardware.
 
+## GitHub builds (2026-11-09)
+
+`.github/workflows/build.yml` follows 3DAlpha's: host tests, then an NRO and an NSP for every `versions/*.json`,
+artifacts `AlphaSwitchR<n><version>`, and a release `R<n>` from `main`. No QR codes: the Switch has no camera to
+scan one. The NSP needs the `SWITCH_PROD_KEYS_B64` secret (set on the repo, two keys only); without it a run is
+NRO-only and warns.
+Each manifest now has `packaging.titleId`, which reaches the NACP, NPDM and NSP (`configure.py` refuses a bad or
+duplicate one; see build-versions.md). Also fixed: `nacptool --titleid=0x...` cut the last two digits off the IDs in
+the NRO's NACP. The workflow's steps were rehearsed in `devkitpro/devkita64` and Ubuntu 24.04, including a throwaway
+second version. **Not yet run on GitHub**, so the artifact upload and the release publish are untested.
+
+## The first guest's nametag vanished against the sky (2026-11-09)
+
+Not a Switch rendering difference: nametags are drawn identically on both consoles, but each screen shows
+the *other* player's colour. `net::playerColour` gave the first guest light blue (110, 200, 255), almost the
+sky's 0x88BBFF, so the host saw a tag the colour of the sky while the guest saw the host's white. That entry
+is now magenta (255, 90, 230). **AlphaU and 3DAlpha still have the old entry**; the table has to match across
+consoles for names and map arrows to agree.
+
+## Docking and undocking left the window part-filled (2026-11-09)
+
+`gfx::pollSize` changed the game's size but never the buffers: Mesa allocates them in
+`eglCreateWindowSurface`, and libnx refuses `nwindowSetDimensions` while they are registered (the result
+was ignored). Launched docked and then undocked, a 1280 x 720 picture sat in a corner of 1920 x 1080 buffers.
+Now the surface is released, destroyed and recreated at the new size; the context stays, so GL objects
+survive. If the new size cannot be allocated it stays at the old one and logs it. Builds; **not tried on a console.**
+
 ## Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
 
 * **Guests never saw dropped items** (any host; pickups still worked, the host hands those over). The item

@@ -13,7 +13,8 @@
   "packaging": {
     "shortName": "AlphaSwitch a1.1.2",
     "author": "AlphaSwitch",
-    "iconBadge": "a1.1.2"
+    "iconBadge": "a1.1.2",
+    "titleId": "0100C0A1F5A00000"
   },
   "constants": {
     "protocol": 2,

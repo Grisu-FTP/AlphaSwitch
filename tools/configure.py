@@ -13,6 +13,7 @@ Nothing here is parsed at runtime -- see docs/build-versions.md.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +35,27 @@ def c_bool(value: bool) -> str:
     return "true" if value else "false"
 
 
+def check_title_id(manifest: dict, name: str) -> None:
+    """Refuse a title ID the console would misread, or one another version holds.
+
+    An application's ID is 16 hex digits starting 01 with the low 13 bits clear:
+    the console derives the title's update (+0x800) and add-on content (+0x1000
+    up) from it. Two versions sharing one would install over each other, so a
+    manifest copied without changing it stops here instead of on a console.
+    """
+    title_id = manifest.get("packaging", {}).get("titleId", "")
+    value = int(title_id, 16) if re.fullmatch("[0-9A-Fa-f]{16}", title_id) else 0
+    if value >> 56 != 0x01 or value & 0x1FFF:
+        sys.exit(f"configure: {name}: packaging.titleId {title_id!r} is not an application ID "
+                 "(16 hex digits, starting 01, low 13 bits clear) -- see docs/build-versions.md")
+    for other in (REPO / "versions").glob("*.json"):
+        if other.name == name:
+            continue
+        theirs = json.loads(other.read_text()).get("packaging", {}).get("titleId", "")
+        if theirs.upper() == title_id.upper():
+            sys.exit(f"configure: {name} and {other.name} share title ID {title_id}")
+
+
 def load_manifest(version_id: str) -> dict:
     path = REPO / "versions" / f"{version_id}.json"
     if not path.is_file():
@@ -46,6 +68,7 @@ def load_manifest(version_id: str) -> dict:
     if missing:
         sys.exit(f"configure: {path.name} does not fill slot(s): {', '.join(missing)}")
 
+    check_title_id(manifest, path.name)
     return manifest
 
 
@@ -105,6 +128,7 @@ def write_cmake(out: Path, m: dict) -> None:
         f'set(MCVER_SHORT_NAME "{pkg["shortName"]}")\n',
         f'set(MCVER_AUTHOR "{pkg["author"]}")\n',
         f'set(MCVER_ICON_BADGE "{pkg["iconBadge"]}")\n',
+        f'set(MCVER_TITLE_ID "{pkg["titleId"].upper()}")\n',
         f'set(MCVER_DATA_DIR "{m["data"]}")\n',
         "set(MCVER_SLOT_DIRS\n",
     ]

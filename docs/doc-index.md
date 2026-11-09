@@ -127,7 +127,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/build-versions.md`
 
-375 lines, ~4,342 tokens.
+378 lines, ~4,246 tokens.
 
 - **14-30** Why not `#if MC_VERSION >= ...`
 - **31-32** Three tiers, matched to the size of the delta
@@ -138,28 +138,32 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **157-198** How the build wires up
   - **199-211** Slot binding convention
 - **212-213** Installing several versions at once
-  - **214-239** Title IDs
-  - **240-255** RSF fields that differ per version
-  - **256-269** 3DSX needs none of this — and that is a hazard, not just a convenience
-- **270-290** SD card layout
-- **291-329** CI
-- **330-366** Releases, and installing from one without a PC
-- **367-375** Rules
+  - **214-232** On the Switch
+  - **233-258** Title IDs
+  - **259-274** RSF fields that differ per version
+  - **275-288** 3DSX needs none of this — and that is a hazard, not just a convenience
+- **289-309** SD card layout
+- **310-348** CI
+- **349-369** Releases
+- **370-378** Rules
 
 ## `docs/current-work.md`
 
-224 lines, ~4,379 tokens.
+251 lines, ~4,876 tokens.
 
 - **5-19** First Switch port (2026-10-25)
 - **20-29** Container pointer (2026-10-28)
 - **30-41** F5 views (2026-10-28)
-- **42-60** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **61-85** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **86-122** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **123-162** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **163-205** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **206-213** Entity sync between consoles (2026-10-31)
-- **214-224** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **42-52** GitHub builds (2026-11-09)
+- **53-60** The first guest's nametag vanished against the sky (2026-11-09)
+- **61-68** Docking and undocking left the window part-filled (2026-11-09)
+- **69-87** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **88-112** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **113-149** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **150-189** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **190-232** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **233-240** Entity sync between consoles (2026-10-31)
+- **241-251** Joining failed with "Lost the connection to the server." (2026-10-31)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -729,13 +733,14 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/toolchain-setup.md`
 
-55 lines, ~579 tokens.
+75 lines, ~837 tokens.
 
 - **11-31** devkitPro for the Switch
 - **32-36** Shaders
 - **37-42** The NRO
 - **43-50** The NSP
-- **51-55** Seeing the log
+- **51-70** GitHub builds
+- **71-75** Seeing the log
 
 ## `docs/working-guide.md`
 

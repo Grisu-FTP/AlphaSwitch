@@ -211,6 +211,25 @@ no `slot.hpp` yet is reported by name at configure time rather than failing obsc
 
 ## Installing several versions at once
 
+### On the Switch
+
+Each manifest names its own title in `packaging.titleId`, which reaches the NACP, the NPDM and the
+NSP. An application's ID is 16 hex digits starting `01` with the low 13 bits clear, because the
+console derives the title's update (+`0x800`) and add-on content (+`0x1000` up) from it, so the IDs
+here step by `0x2000`:
+
+| Version | Title ID | HOME Menu title |
+|---|---|---|
+| a1.1.2 | `0100C0A1F5A00000` | AlphaSwitch a1.1.2 |
+| *next* | `0100C0A1F5A02000` | |
+
+`tools/configure.py` refuses a malformed ID and one that another manifest already holds. Adding a
+version is a new `versions/<id>.json` with its own title ID and a `data/<id>/`; CI picks it up by
+itself. Every version currently shares `packaging/icon.jpg`. An NRO runs inside the Homebrew Menu's
+host title and needs none of this, so several coexist in `sdmc:/switch/` by file name.
+
+The rest of this section is the 3DS's scheme, kept from 3DAlpha for reference.
+
 ### Title IDs
 
 A 3DS title ID is `0004 0000 <20-bit UniqueId> <variation>`. **Two titles with the same UniqueId
@@ -298,71 +317,55 @@ behaviour for another.
 
 `.github/workflows/build.yml` does both on every push. The matrix is not written down: it is
 `versions/*.json`, read at the start of the run, so a new manifest is a new build with no workflow
-edit. Each version produces a `.3dsx` and a `.cia`, both uploaded as one artifact named
-**`3DAlphaR<n><version>`** — `3DAlphaR1a1.1.2` — where `<n>` is the run number and therefore goes up
-with every push. The number is in the filename and nowhere else: title, ProductCode and UniqueId
-stay per-version, so a newer CIA installs *over* an older one instead of beside it.
+edit. Each version produces an `.nro` and an `.nsp`, both uploaded as one artifact named
+**`AlphaSwitchR<n><version>`** — `AlphaSwitchR1a1.1.2` — where `<n>` is the run number and therefore
+goes up with every push. The number is in the filename and nowhere else: the title and the title ID
+stay per-version, so every build of one Minecraft version is the same title on the console.
 
-Per run it also prints the section sizes from `arm-none-eabi-size`, so cross-version bloat shows up
-as a number in the build log rather than as a surprise on hardware, and runs
-[`tools/check3dsx.py`](../tools/check3dsx.py) over the 3DSX — a file Luma's loader would reject is
-indistinguishable from a crash once it is on a console, so the check belongs before it gets there.
+Per run it also prints the section sizes from `aarch64-none-elf-size`, so cross-version bloat shows
+up as a number in the build log rather than as a surprise on hardware, and runs
+[`tools/check_switch_build.py`](../tools/check_switch_build.py), which reads the icon, the title and
+the title ID back out of the finished files, because a build that lost one still installs and runs.
 
 Two things the workflow has to work around, both of them permanent:
 
-- **`makerom` is built from source, at a pinned tag.** devkitPro does not ship it, and the prebuilt
-  release binary from Project_CTR is linked against glibc 2.38 while the `devkitpro/devkitarm` image
-  is Debian 12 (2.36). Building it takes about two seconds, so this is not a cost worth caching.
-- **CI does not use `make`.** The Makefile builds into `build/<version>/`, which is committed to
-  this repo with a `CMakeCache.txt` full of one developer's absolute paths; CMake refuses to reuse
-  it from anywhere else. CI configures into `build-ci/<version>` instead.
+- **`hacBrewPack` is built from source, at a pinned tag.** devkitPro does not ship it and the
+  original repository is gone, so it comes from a mirror. Building it takes seconds, so this is not
+  a cost worth caching.
+- **An NSP needs console keys.** They come from the `SWITCH_PROD_KEYS_B64` secret and exist only
+  inside the step that packs ([toolchain-setup.md](toolchain-setup.md#github-builds)). Without the
+  secret a run builds every NRO and warns that it has no NSP.
 
-The `test` job runs first and the 3DS builds `need:` it, so a red suite for any version produces no
-artifacts at all — an artifact that boots but silently broke shared code for another version is
+The `test` job runs first and the Switch builds `need:` it, so a red suite for any version produces
+no artifacts at all — an artifact that boots but silently broke shared code for another version is
 worse than no artifact. It builds host-side only (`src/core/` is platform-independent, so no
-devkitARM), Debug with `SANITIZE=ON`, matching the `build-host` configuration in
+devkitA64), Debug with `SANITIZE=ON`, matching the `build-host` configuration in
 [working-guide.md](working-guide.md) so a CI failure reproduces locally with the same command. The
 suite binary is invoked directly rather than through `ctest`, because `add_test` wraps all of it as
 a single test and would report one line either way, where the binary names the failing case.
 
-Still to add: a Debug configuration for the *3DS* target alongside Release.
+Still to add: a Debug configuration for the *Switch* target alongside Release.
 
-## Releases, and installing from one without a PC
+## Releases
 
 A push to `main` that gets past the tests and the builds publishes a release tagged **`R<n>`**,
-holding every version's `.cia` and `.3dsx` at once. Branch pushes still build and test; they just do
-not publish, because a release is a public, permanent tag.
+holding every version's `.nro` and `.nsp` at once. Branch pushes still build and test; they just do
+not publish, because a release is a permanent tag.
 
 One release per push is deliberate. A version whose code did not change still gets a build in it, so
 "`R47` is `R47` everywhere" holds and *am I up to date?* is answerable without knowing which
 Minecraft version someone runs. The duplicate builds cost runner minutes and nothing else.
 
-Each version also gets a **QR code encoding its `.cia` download URL**, which is all FBI's
-*Remote Install -> Scan QR Code* needs: the console fetches and installs on its own, with no PC and
-no SD card removal. Build artifacts cannot serve this — they are zipped, they expire, and they need
-a signed-in GitHub session — but a release asset is a plain permanent public URL.
-
-[`tools/release_assets.py`](../tools/release_assets.py) writes the QR codes and the release body. It
-*predicts* each URL rather than reading it back, which is sound because a release asset's address is
-fixed by the tag and file name alone:
+[`tools/release_assets.py`](../tools/release_assets.py) writes the release body. It *predicts* each
+URL rather than reading it back, which is sound because a release asset's address is fixed by the
+tag and file name alone:
 
 ```
 https://github.com/<repo>/releases/download/<tag>/<file>
 ```
 
-So the QR can be made before the release exists and is correct the moment it is published. The
-encoding is chosen for a 2012 camera rather than for QR codes: error correction **M** (the ~79-byte
-URL lands in QR version 5, 37x37 modules, at either L or M — so M is free here), 10 px per module
-and a 4-module quiet zone. A QR flush against other content often will not resolve at all.
-
 Re-running a workflow reuses its run number, so the publish step replaces an existing `R<n>` release
 and its tag rather than failing on it.
-
-**Unverified on hardware:** whether FBI can complete the HTTPS fetch from GitHub. The console's TLS
-stack is old, and release downloads redirect to `objects.githubusercontent.com`. If a scan fails at
-the download rather than the scan, that is the reason, and the fallback is a plain-HTTP mirror or
-`.cia` sideloading — the QR itself decodes correctly at 3DS camera scale, which was checked with
-`zbarimg` on a downscaled render.
 
 ## Rules
 

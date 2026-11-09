@@ -14,6 +14,7 @@
 #include "core/entity/mob.hpp"
 #include "core/entity/primed_tnt.hpp"
 #include "core/net/entities.hpp"
+#include "core/net/player_sync.hpp"
 #include "core/render/remote_player_mesh.hpp"
 #include "scene_world.hpp"
 #include "sound_catcher.hpp"
@@ -144,6 +145,42 @@ TEST(a_turn_past_north_goes_the_short_way_round)
     // The short way is a step *past* 180, not a long slide back through zero.
     CHECK(entities.player(0).yaw > from || entities.player(0).yaw < -170.0f);
     CHECK(std::fabs(double(entities.player(0).yaw) - double(from)) < 90.0);
+}
+
+TEST(a_worn_report_dresses_whoever_it_names_and_leaves_this_consoles_pack_alone)
+{
+    RemoteEntities entities;
+    CHECK(entities.apply(namedSpawn(7, "Grisu", 0.0, 64.0, 0.0, 0, 0, 0), nullptr));
+    const RemotePlayer& player = entities.player(0);
+    for (int slot = 0; slot < 4; ++slot) {
+        CHECK_EQ(player.armour[slot], -1);
+    }
+
+    // Boots first on the wire, helmet first on the body; materials are
+    // cloth 0, chain 1, iron 2, diamond 3, gold 4.
+    WireStack worn[kWireArmourSlots];
+    worn[0].id = 317;  // gold boots
+    worn[0].count = 1;
+    worn[3].id = 310;  // a diamond helmet
+    worn[3].count = 1;
+    CHECK(entities.apply(makeWorn(7, worn), nullptr));
+    CHECK_EQ(player.armour[0], 3);
+    CHECK_EQ(player.armour[1], -1);
+    CHECK_EQ(player.armour[2], -1);
+    CHECK_EQ(player.armour[3], 4);
+
+    // Taken off again.
+    worn[3] = WireStack{};
+    CHECK(entities.apply(makeWorn(7, worn), nullptr));
+    CHECK_EQ(player.armour[0], -1);
+    CHECK_EQ(player.armour[3], 4);
+
+    // Nobody by that name is nothing to do, and still ours.
+    CHECK(entities.apply(makeWorn(8, worn), nullptr));
+
+    // The real types are this console's own, and go on to whoever handles those.
+    CHECK(!entities.apply(makeInventory(kInventoryArmour, worn, kWireArmourSlots), nullptr));
+    CHECK_EQ(player.armour[3], 4);
 }
 
 TEST(a_player_goes_when_the_server_destroys_them_and_the_pool_closes_up)

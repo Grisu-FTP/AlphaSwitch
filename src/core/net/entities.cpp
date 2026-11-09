@@ -5,6 +5,8 @@
 #include "core/entity/explosion.hpp"
 #include "core/entity/particle.hpp"
 #include "core/entity/player_body.hpp"
+#include "core/net/player_sync.hpp"
+#include "core/render/player_model.hpp"
 #include "core/util/math_helper.hpp"
 
 #include "blocks.hpp"  // generated; see tools/configure.py
@@ -56,12 +58,13 @@ void playerColour(i32 entityId, u8* red, u8* green, u8* blue)
     //
     // **The first four are the ones that matter** -- a session is a host and
     // three guests -- so those four are chosen to be told apart from each
-    // other *and* to be read against grass, stone and sand. Nothing dark and
-    // nothing that sinks into the ground it is drawn over: the green that was
-    // here first vanished on a hillside.
+    // other *and* to be read against grass, stone, sand and the daytime sky.
+    // Nothing dark and nothing that sinks into what it is drawn over: the green
+    // that was here first vanished on a hillside, and the light blue after it
+    // vanished against the sky.
     static const Rgb kTable[kMaxPlayerEntityIds] = {
         {255, 255, 255},  // the host: plain white, as a single-player nametag is
-        {110, 200, 255},  // sky
+        {255, 90, 230},   // magenta
         {255, 170, 60},   // amber
         {255, 110, 110},  // coral
         {130, 235, 180},  // mint
@@ -845,6 +848,22 @@ bool RemoteEntities::apply(const Packet& packet, tick::TickWorld* world)
         // `dz` towards a client is another player changing what they hold.
         if (RemotePlayer* player = findPlayer(i32(packet.integer(0)))) {
             player->heldItem = i16(packet.integer(1));
+        }
+        return true;
+
+    case packet::PlayerInventory:
+        // Ours when the type names somebody -- see `isWornReport`. The real
+        // types are this console's own pack, which is not an entity's business.
+        if (!isWornReport(packet)) {
+            return false;
+        }
+        if (RemotePlayer* player = findPlayer(i32(packet.integer(0)))) {
+            // The wire is boots first and `armour` is helmet first.
+            for (int slot = 0; slot < kWireArmourSlots; ++slot) {
+                const usize wire = usize(kWireArmourSlots - 1 - slot);
+                const int id = wire < packet.stacks.size() ? int(packet.stacks[wire].id) : -1;
+                player->armour[slot] = id < 0 ? -1 : render::armourMaterialOf(id);
+            }
         }
         return true;
 

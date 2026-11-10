@@ -258,6 +258,8 @@ private:
     std::string worldDir_;
 
     std::string packApplied_ = "\x01";  // nothing yet, so the first apply runs
+    // Whether the current pack's snow tile is whole; see `applyPack`.
+    bool snowHidesFloor_ = true;
     Mode mode_ = Mode::Menu;
     // The one display's 2D list, laid out every frame and read by the touch maths.
     GuiDraw::List list_;

@@ -149,21 +149,22 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-251 lines, ~4,876 tokens.
+275 lines, ~5,383 tokens.
 
-- **5-19** First Switch port (2026-10-25)
-- **20-29** Container pointer (2026-10-28)
-- **30-41** F5 views (2026-10-28)
-- **42-52** GitHub builds (2026-11-09)
-- **53-60** The first guest's nametag vanished against the sky (2026-11-09)
-- **61-68** Docking and undocking left the window part-filled (2026-11-09)
-- **69-87** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **88-112** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **113-149** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **150-189** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **190-232** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **233-240** Entity sync between consoles (2026-10-31)
-- **241-251** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **5-25** Performance mod ideas (2026-11-10)
+- **26-40** First Switch port (2026-10-25)
+- **41-50** Container pointer (2026-10-28)
+- **51-62** F5 views (2026-10-28)
+- **63-76** GitHub builds (2026-11-09)
+- **77-84** The first guest's nametag vanished against the sky (2026-11-09)
+- **85-92** Docking and undocking left the window part-filled (2026-11-09)
+- **93-111** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **112-136** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **137-173** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **174-213** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **214-256** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **257-264** Entity sync between consoles (2026-10-31)
+- **265-275** Joining failed with "Lost the connection to the server." (2026-10-31)
 
 ## `docs/entity-render-a1.1.2.md`
 

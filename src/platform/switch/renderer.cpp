@@ -9,6 +9,7 @@
 #include "core/render/boat_mesh.hpp"
 #include "core/render/break_overlay.hpp"
 #include "core/render/entity_fire_mesh.hpp"
+#include "core/render/entity_view.hpp"
 #include "core/render/falling_block_mesh.hpp"
 #include "core/render/held_item.hpp"
 #include "core/render/item_entity_mesh.hpp"
@@ -26,6 +27,7 @@
 #include "core/texture/entity_skins.hpp"
 #include "core/texture/particle_sheet.hpp"
 #include "core/texture/atlas_image.hpp"
+#include "core/texture/tile_alpha.hpp"
 #include "core/texture/water_overlay_image.hpp"
 #include "core/world/daylight.hpp"
 #include "platform/switch/view.hpp"
@@ -189,7 +191,9 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
     shutdown();
     config_ = config;
 
-    if (!loadPipeline(&world_, shaders::kWorldVert, shaders::kWorldFrag, VertexLayout::World,
+    if (!loadPipeline(&worldSolid_, shaders::kWorldVert, shaders::kWorld_solidFrag,
+                      VertexLayout::World, "world solid")
+        || !loadPipeline(&world_, shaders::kWorldVert, shaders::kWorldFrag, VertexLayout::World,
                       "world")
         || !loadPipeline(&detail_, shaders::kDetailVert, shaders::kDetailFrag,
                          VertexLayout::Detail, "detail")
@@ -351,6 +355,7 @@ bool Renderer::setAtlas(const std::vector<u8>& terrainRgba)
         }
     }
     cube_.flush();
+    solidCubesNeedAlphaTest_ = texture::solidCubeTilesHaveHoles(terrainRgba.data());
     // The whole of both surfaces has just gone out; nothing a tile push wrote
     // before the pack changed is still owed a copy.
     atlasDirtyFirst_ = atlasDirtyLast_ = -1;
@@ -582,7 +587,7 @@ void Renderer::entityOrigin(double* x, double* y, double* z) const
 
 void Renderer::shutdown()
 {
-    for (Pipeline* p : {&world_, &detail_, &sky_, &outline_, &blit_}) {
+    for (Pipeline* p : {&world_, &worldSolid_, &detail_, &sky_, &outline_, &blit_}) {
         destroyProgram(&p->program);
         *p = Pipeline{};
     }
@@ -713,6 +718,11 @@ void Renderer::prepareEntities()
     double ox = 0.0, oy = 0.0, oz = 0.0;
     entityOrigin(&ox, &oy, &oz);
 
+    // **What the camera can see**, in the builders' own origin. Asked before
+    // each pass's budget -- see core/render/entity_view.hpp.
+    const render::EntityView view(frustum_, ox - double(originChunkX_) * 16.0, oy,
+                                  oz - double(originChunkZ_) * 16.0);
+
     // **The camera basis a billboard is spanned by**, which the particles and
     // the name tags both want. 3DAlpha builds the horizontal half from the same
     // yaw, in radians there and degrees here; the vertical half is the view
@@ -759,7 +769,7 @@ void Renderer::prepareEntities()
             }
             particleSpan_[i] =
                 render::buildParticles(*scene_.particles, basis, ox, oy, oz, partial_, order[i],
-                                       verts + built, particleBuf_.max() - built, &cutoff);
+                                       verts + built, particleBuf_.max() - built, &cutoff, &view);
             built += particleSpan_[i];
         }
         particleBuf_.wrote(frameParity_, built);
@@ -775,13 +785,13 @@ void Renderer::prepareEntities()
         render::DrawCutoff cutoff;
         itemTerrainCount_ =
             render::buildItemEntities(*scene_.items, viewYaw_, ox, oy, oz, partial_,
-                                      item::IconSheet::Terrain, verts, itemBuf_.max(), &cutoff);
+                                      item::IconSheet::Terrain, verts, itemBuf_.max(), &cutoff, &view);
         itemSheetCount_ =
             hasItemSheet_ ? render::buildItemEntities(*scene_.items, viewYaw_, ox, oy, oz,
                                                       partial_, item::IconSheet::Items,
                                                       verts + itemTerrainCount_,
                                                       itemBuf_.max() - itemTerrainCount_,
-                                                      &cutoff)
+                                                      &cutoff, &view)
                           : 0;
         itemBuf_.wrote(frameParity_, itemTerrainCount_ + itemSheetCount_);
     }
@@ -793,7 +803,7 @@ void Renderer::prepareEntities()
             render::buildFallingBlocks(
                 *scene_.fallingBlocks, ox, oy, oz, partial_,
                 static_cast<mesh::DetailVertex*>(fallingBuf_.write(frameParity_)),
-                fallingBuf_.max()));
+                fallingBuf_.max(), &view));
     }
 
     // **TNT is two draws, because `hw` is two draws.** The cube is a falling
@@ -812,7 +822,7 @@ void Renderer::prepareEntities()
                       render::buildPrimedTnt(
                           *scene_.primedTnt, ox, oy, oz, partial_,
                           static_cast<mesh::DetailVertex*>(tntBuf_.write(frameParity_)),
-                          tntBuf_.max()));
+                          tntBuf_.max(), &view));
         int flashVertices = 0;
         tntFlashes_ = 0;
         if (tntFlashBuf_.valid()) {
@@ -844,7 +854,7 @@ void Renderer::prepareEntities()
             render::buildPaintings(
                 *scene_.paintings, ox, oy, oz,
                 static_cast<mesh::DetailVertex*>(paintingBuf_.write(frameParity_)),
-                paintingBuf_.max()));
+                paintingBuf_.max(), &view));
     }
 
     // The three box models off the entity sheet. All of them are invisible
@@ -856,14 +866,14 @@ void Renderer::prepareEntities()
                 render::buildArrows(*scene_.arrows, ox, oy, oz, partial_,
                                     static_cast<mesh::DetailVertex*>(
                                         arrowBuf_.write(frameParity_)),
-                                    arrowBuf_.max()));
+                                    arrowBuf_.max(), &view));
         }
         if (scene_.boats != nullptr && boatBuf_.valid()) {
             boatBuf_.wrote(frameParity_,
                            render::buildBoats(*scene_.boats, ox, oy, oz, partial_,
                                               static_cast<mesh::DetailVertex*>(
                                                   boatBuf_.write(frameParity_)),
-                                              boatBuf_.max()));
+                                              boatBuf_.max(), &view));
         }
         if (scene_.minecarts != nullptr && cartBuf_.valid()) {
             cartBuf_.wrote(frameParity_,
@@ -871,7 +881,7 @@ void Renderer::prepareEntities()
                                                   partial_,
                                                   static_cast<mesh::DetailVertex*>(
                                                       cartBuf_.write(frameParity_)),
-                                                  cartBuf_.max()));
+                                                  cartBuf_.max(), &view));
         }
     }
     // **A chest or furnace cart's cargo is a terrain cube**, not a page of the
@@ -882,7 +892,7 @@ void Renderer::prepareEntities()
             render::buildMinecartBlocks(
                 *scene_.minecarts, *scene_.world, ox, oy, oz, partial_,
                 static_cast<mesh::DetailVertex*>(cartBlockBuf_.write(frameParity_)),
-                cartBlockBuf_.max()));
+                cartBlockBuf_.max(), &view));
     }
 
     // **The animals, the cages' miniatures and the other people, in one
@@ -894,11 +904,11 @@ void Renderer::prepareEntities()
         int written = 0;
         if (scene_.mobs != nullptr) {
             written = render::buildMobs(*scene_.mobs, ox, oy, oz, partial_, verts,
-                                        render::kMobMaxVertices);
+                                        render::kMobMaxVertices, &view);
         }
         if (scene_.spawners != nullptr) {
             written += render::buildSpawnerMobs(*scene_.spawners, ox, oy, oz, partial_,
-                                                verts + written, render::kSpawnerMaxVertices);
+                                                verts + written, render::kSpawnerMaxVertices, &view);
         }
         render::PlayerPasses bodies;
         bodies.body = verts + written;
@@ -940,13 +950,13 @@ void Renderer::prepareEntities()
                 render::buildMobShells(
                     *scene_.mobs, ox, oy, oz, partial_,
                     static_cast<mesh::DetailVertex*>(mobShellBuf_.write(frameParity_)),
-                    mobShellBuf_.max()));
+                    mobShellBuf_.max(), &view));
             mobEyeBuf_.wrote(
                 frameParity_,
                 render::buildMobEyes(
                     *scene_.mobs, ox, oy, oz, partial_,
                     static_cast<mesh::DetailVertex*>(mobEyeBuf_.write(frameParity_)),
-                    mobEyeBuf_.max()));
+                    mobEyeBuf_.max(), &view));
         }
     }
 
@@ -977,13 +987,13 @@ void Renderer::prepareEntities()
         auto* verts = static_cast<mesh::DetailVertex*>(signBuf_.write(frameParity_));
         render::DrawCutoff cutoff;
         signBoardCount_ = render::buildSignBoards(*scene_.signs, ox, oy, oz, verts,
-                                                  signBuf_.max(), &cutoff);
+                                                  signBuf_.max(), &cutoff, &view);
         signTextCount_ =
             fontImage_.empty()
                 ? 0
                 : render::buildSignText(*scene_.signs, fontImage_, ox, oy, oz,
                                         verts + signBoardCount_,
-                                        signBuf_.max() - signBoardCount_, &cutoff);
+                                        signBuf_.max() - signBoardCount_, &cutoff, &view);
         // **The name over each head rides the sign's text span**, which is what
         // core/render/remote_player_mesh.hpp asks for: the font is already bound
         // and the units already 1/512, so a nametag costs no bind and no draw
@@ -1357,7 +1367,25 @@ void Renderer::drawSky()
 
 void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
 {
-    const Pipeline& pipeline = pass == Pass::Cube ? world_ : detail_;
+    if (pass != Pass::Cube) {
+        drawRanges(chunks, pass, detail_, CubePart::Whole);
+    } else if (solidCubesNeedAlphaTest_) {
+        drawRanges(chunks, pass, world_, CubePart::Whole);
+    } else {
+        // **Solid faces through a shader with no `discard` in it**, because
+        // the driver gives up early depth for a whole program that has one,
+        // whether or not it ever runs. The mesher writes a section's cutout
+        // faces after its solid ones (`MeshRanges`), so the nine faces in ten
+        // that need no alpha test go first, and the rest follow through the
+        // ordinary program.
+        drawRanges(chunks, pass, worldSolid_, CubePart::Solid);
+        drawRanges(chunks, pass, world_, CubePart::Cutout);
+    }
+}
+
+void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const Pipeline& pipeline,
+                          CubePart part)
+{
     bind(pipeline);
 
     const float fogEnd = float(config_.meshDistance) * 16.0f;
@@ -1427,9 +1455,8 @@ void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
         // the world's geometry is where it would show; the PICA disables it
         // under an alpha test and Latte's HiZ (`cafe::enableHiZ`) is in the
         // same position. On the 3DS the cost measured as nothing, because that
-        // renderer never reached the fragment stage in quantity. Here
-        // `platform/switch/perf` splits the frame and can say; correctness is
-        // not waiting on it either way.
+        // renderer never reached the fragment stage in quantity. Here it is
+        // only paid by the faces that need it; see `drawPass`.
         setAlphaTest(true);
         break;
     case Pass::Detail:
@@ -1457,7 +1484,9 @@ void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
         const render::VisibleSection& section = list[reversed ? count - 1 - i : i];
         if (section.slot == render::SectionField::kNoMesh || !pool.resident(section.slot)
             || pool.generation(section.slot) != section.slotGeneration) {
-            ++stats_.staleSkipped;
+            if (part != CubePart::Cutout) {
+                ++stats_.staleSkipped;
+            }
             continue;
         }
         const mesh::MeshRanges& ranges = pool.ranges(section.slot);
@@ -1466,10 +1495,14 @@ void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
         }
         const usize stride = pass == Pass::Cube ? sizeof(mesh::WorldVertex)
                                                 : sizeof(mesh::DetailVertex);
-        const usize bytes = pass == Pass::Cube     ? ranges.cubeBytes
+        const usize cubeBytes = part == CubePart::Whole    ? ranges.cubeBytes
+                                : part == CubePart::Cutout ? ranges.cutoutCubeBytes
+                                                           : ranges.solidCubeBytes();
+        const usize bytes = pass == Pass::Cube     ? cubeBytes
                             : pass == Pass::Detail ? ranges.detailBytes
                                                    : ranges.translucentBytes;
-        const usize offset = pass == Pass::Cube     ? 0
+        const usize offset = pass == Pass::Cube
+                                 ? (part == CubePart::Cutout ? ranges.solidCubeBytes() : 0)
                              : pass == Pass::Detail ? ranges.detailOffset()
                                                     : ranges.translucentOffset();
         const u32 vertices = u32(bytes / stride);
@@ -1499,7 +1532,8 @@ void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
         }
         ++stats_.drawCalls;
         stats_.quads += vertices / 4;
-        if (pass == Pass::Cube) {
+        // A section is counted once, by whichever part draws it first.
+        if (pass == Pass::Cube && (part != CubePart::Cutout || ranges.solidCubeBytes() == 0)) {
             ++stats_.sections;
         }
     }

@@ -195,7 +195,7 @@ int itemCopies(int stackSize)
 int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegrees,
                       double originX, double originY, double originZ, float partial,
                       item::IconSheet sheet, mesh::DetailVertex* out, int max,
-                      DrawCutoff* shared)
+                      DrawCutoff* shared, const EntityView* view)
 {
     if (out == nullptr || max < 4) {
         return 0;
@@ -222,7 +222,8 @@ int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegre
             *py = e.prevY + (e.y - e.prevY) * double(partial) - originY;
         }
         return *px >= -kLimit && *px <= kLimit && *py >= -kLimit && *py <= kLimit
-               && *pz >= -kLimit && *pz <= kLimit;
+               && *pz >= -kLimit && *pz <= kLimit
+               && canSee(view, *px, *py, *pz, 1.5);
     };
     // At most what the build below writes for it: every copy, and every box of
     // a block or one quad of a sprite.

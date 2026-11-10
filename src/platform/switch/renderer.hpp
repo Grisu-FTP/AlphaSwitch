@@ -339,6 +339,10 @@ private:
     void setOrigin(const Pipeline& pipeline, float x, float y, float z, float unitScale = 1.0f);
     void drawSky();
     void drawPass(const render::ChunkRenderer& chunks, Pass pass);
+    // Which of a section's cube faces a walk of the draw list covers.
+    enum class CubePart : u8 { Whole, Solid, Cutout };
+    void drawRanges(const render::ChunkRenderer& chunks, Pass pass, const Pipeline& pipeline,
+                    CubePart part);
     void drawBreak();
     void drawSelection();
     // The hand, in its own projection and its own sliver of the depth buffer.
@@ -375,7 +379,7 @@ private:
     void entityOrigin(double* x, double* y, double* z) const;
 
     Config config_;
-    Pipeline world_, detail_, sky_, outline_, blit_;
+    Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_;
     // The pipeline `bind` last made current: the alpha test and the draws read it.
     const Pipeline* current_ = nullptr;
     const GlVboAllocator* allocator_ = nullptr;
@@ -396,6 +400,8 @@ private:
     // the font a sign's text comes off.
     Texture entity_, art_, armour_, particleSheet_, font_;
     bool hasItemSheet_ = false;
+    // A pack with a hole in a tile meant to be solid; see `drawPass`.
+    bool solidCubesNeedAlphaTest_ = false;
     bool hasEntitySheet_ = false;
     // The revision of each remote-skin slot as last written into `entity_`.
     u32 skinRevision_[net::PlayerSkins::kSlots] = {};

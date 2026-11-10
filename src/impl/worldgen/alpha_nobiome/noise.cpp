@@ -28,9 +28,10 @@ PerlinNoise::PerlinNoise(JavaRandom& random)
     }
 }
 
-void PerlinNoise::populate(double* out, double x, double y, double z, int xSize, int ySize,
-                           int zSize, double xScale, double yScale, double zScale,
-                           double amplitude) const
+template <class Wanted>
+void PerlinNoise::fill(double* out, double x, double y, double z, int xSize, int ySize, int zSize,
+                       double xScale, double yScale, double zScale, double amplitude,
+                       Wanted wanted) const
 {
     int index = 0;
     const double inverseAmplitude = 1.0 / amplitude;
@@ -43,6 +44,11 @@ void PerlinNoise::populate(double* out, double x, double y, double z, int xSize,
     double n2 = 0.0;
     double n3 = 0.0;
     double n4 = 0.0;
+
+    // The cell the corners above were last built for, kept separately from
+    // building them so that a skipped first sample still names the slab.
+    double slabY = 0.0;
+    bool slabBuilt = false;
 
     for (int xi = 0; xi < xSize; ++xi) {
         double fx = (x + double(xi)) * xScale + xOffset_;
@@ -63,10 +69,23 @@ void PerlinNoise::populate(double* out, double x, double y, double z, int xSize,
                 const i32 yFloor = floorToInt(fy);
                 const i32 yCell = yFloor & 255;
                 fy -= double(yFloor);
-                const double fadeY = fade(fy);
 
                 if (yi == 0 || yCell != lastYCell) {
                     lastYCell = yCell;
+                    slabY = fy;
+                    slabBuilt = false;
+                }
+
+                if (!wanted(index)) {
+                    ++index;
+                    continue;
+                }
+
+                const double fadeY = fade(fy);
+
+                if (!slabBuilt) {
+                    slabBuilt = true;
+                    const double sy = slabY;
 
                     // The eight cube corners, addressed the way Perlin's
                     // reference does: fold x into the table, add y, fold again,
@@ -80,14 +99,14 @@ void PerlinNoise::populate(double* out, double x, double y, double z, int xSize,
 
                     // Four X-interpolations: the pairs differ in Y and then in
                     // Z, which is what leaves the Y and Z blends to below.
-                    n1 = lerp(fadeX, gradient(permutation_[aa], fx, fy, fz),
-                              gradient(permutation_[ba], fx - 1.0, fy, fz));
-                    n2 = lerp(fadeX, gradient(permutation_[ab], fx, fy - 1.0, fz),
-                              gradient(permutation_[bb], fx - 1.0, fy - 1.0, fz));
-                    n3 = lerp(fadeX, gradient(permutation_[aa + 1], fx, fy, fz - 1.0),
-                              gradient(permutation_[ba + 1], fx - 1.0, fy, fz - 1.0));
-                    n4 = lerp(fadeX, gradient(permutation_[ab + 1], fx, fy - 1.0, fz - 1.0),
-                              gradient(permutation_[bb + 1], fx - 1.0, fy - 1.0, fz - 1.0));
+                    n1 = lerp(fadeX, gradient(permutation_[aa], fx, sy, fz),
+                              gradient(permutation_[ba], fx - 1.0, sy, fz));
+                    n2 = lerp(fadeX, gradient(permutation_[ab], fx, sy - 1.0, fz),
+                              gradient(permutation_[bb], fx - 1.0, sy - 1.0, fz));
+                    n3 = lerp(fadeX, gradient(permutation_[aa + 1], fx, sy, fz - 1.0),
+                              gradient(permutation_[ba + 1], fx - 1.0, sy, fz - 1.0));
+                    n4 = lerp(fadeX, gradient(permutation_[ab + 1], fx, sy - 1.0, fz - 1.0),
+                              gradient(permutation_[bb + 1], fx - 1.0, sy - 1.0, fz - 1.0));
                 }
 
                 const double t1 = lerp(fadeY, n1, n2);
@@ -96,6 +115,22 @@ void PerlinNoise::populate(double* out, double x, double y, double z, int xSize,
             }
         }
     }
+}
+
+void PerlinNoise::populate(double* out, double x, double y, double z, int xSize, int ySize,
+                           int zSize, double xScale, double yScale, double zScale,
+                           double amplitude) const
+{
+    fill(out, x, y, z, xSize, ySize, zSize, xScale, yScale, zScale, amplitude,
+         [](int) { return true; });
+}
+
+void PerlinNoise::populateWhere(double* out, const u8* wanted, u8 mask, double x, double y,
+                                double z, int xSize, int ySize, int zSize, double xScale,
+                                double yScale, double zScale, double amplitude) const
+{
+    fill(out, x, y, z, xSize, ySize, zSize, xScale, yScale, zScale, amplitude,
+         [wanted, mask](int index) { return (wanted[index] & mask) != 0; });
 }
 
 double PerlinNoise::sample(double x, double y, double z) const
@@ -179,6 +214,24 @@ void OctaveNoise::populate(double* out, int count, double x, double y, double z,
     for (int i = 0; i < octaves_; ++i) {
         generators_[i].populate(out, x, y, z, xSize, ySize, zSize, xScale * amplitude,
                                 yScale * amplitude, zScale * amplitude, amplitude);
+        amplitude /= 2.0;
+    }
+}
+
+void OctaveNoise::populateWhere(double* out, const u8* wanted, u8 mask, int count, double x,
+                                double y, double z, int xSize, int ySize, int zSize,
+                                double xScale, double yScale, double zScale) const
+{
+    for (int i = 0; i < count; ++i) {
+        out[i] = 0.0;
+    }
+
+    // The same octave walk as `populate`, for the same reasons.
+    double amplitude = 1.0;
+    for (int i = 0; i < octaves_; ++i) {
+        generators_[i].populateWhere(out, wanted, mask, x, y, z, xSize, ySize, zSize,
+                                     xScale * amplitude, yScale * amplitude, zScale * amplitude,
+                                     amplitude);
         amplitude /= 2.0;
     }
 }

@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 288 modules, 139,638 lines.**
+**24 directories, 290 modules, 140,135 lines.**
 
 ## `src/core/audio/`
 
@@ -131,14 +131,14 @@ weight is, not what is important.
 | Module | Lines | What it is |
 |---|--:|---|
 | `box.{hpp,cpp}` | 213 | One axis-aligned box, textured the way `RenderBlocks` textures a standard block -- and the shared floor under every shape in the game that is not a full cube. |
-| `cube_atlas.hpp` | 263 | The cube atlas: every tile a cube face can show, each stored as a 3x3 repeat of itself inside a gutter, so a merged face can repeat its tile without the GPU's help. |
+| `cube_atlas.hpp` | 280 | The cube atlas: every tile a cube face can show, each stored as a 3x3 repeat of itself inside a gutter, so a merged face can repeat its tile without the GPU's help. |
 | `fluid.{hpp,cpp}` | 416 | Water and lava. 2.73 % of the blocks in the measured 660-chunk world and 99.8 % of everything that is not a cube, so this is the one non-cube render type a world visibly misses. |
-| `mesh_pool.{hpp,cpp}` | 332 | Section meshing on a worker thread. |
-| `mesher.{hpp,cpp}` | 888 | Turning a section into quads. |
+| `mesh_pool.{hpp,cpp}` | 346 | Section meshing on a worker thread. |
+| `mesher.{hpp,cpp}` | 963 | Turning a section into quads. |
 | `scratch.{hpp,cpp}` | 186 | The read window a section is meshed through. |
 | `shapes.{hpp,cpp}` | 1184 | The shapes that are not cubes, not crosses, not fluid and not torches: the ten render types that had no emitter at all and were therefore **drawn as nothing**. |
 | `torch.{hpp,cpp}` | 266 | Torches, and the two redstone torches that share their shape. |
-| `vertex.hpp` | 552 | The world vertex format, the face numbering, and the cube geometry every render type builds on. |
+| `vertex.hpp` | 566 | The world vertex format, the face numbering, and the cube geometry every render type builds on. |
 | `visibility.{hpp,cpp}` | 190 | Per-section "can you see from face A through to face B" masks. |
 
 ## `src/core/nbt/` -- NBT reader, writer and tag preservation
@@ -193,35 +193,36 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `arrow_mesh.{hpp,cpp}` | 307 | **An arrow in flight as geometry** -- a method of another original class, which is `RenderArrow.doRender`. |
-| `boat_mesh.{hpp,cpp}` | 212 | **A boat as geometry** -- `cl` (ModelBoat) through `cp` (RenderBoat), and the first thing in this project drawn by core/render/box_model.hpp. |
+| `arrow_mesh.{hpp,cpp}` | 311 | **An arrow in flight as geometry** -- a method of another original class, which is `RenderArrow.doRender`. |
+| `boat_mesh.{hpp,cpp}` | 216 | **A boat as geometry** -- `cl` (ModelBoat) through `cp` (RenderBoat), and the first thing in this project drawn by core/render/box_model.hpp. |
 | `box_model.{hpp,cpp}` | 481 | **`ip` -- ModelRenderer -- transcribed**: a1.1.2's cuboid-with-texture-offset, which is what a boat, a minecart and a sign are made of. |
 | `break_overlay.{hpp,cpp}` | 140 | **The crack over a block being broken** -- `RenderGlobal.drawBlockBreaking`, a method of another original class's first branch. |
 | `chat_mesh.{hpp,cpp}` | 162 | **The chat lines as glyph quads on the top screen** -- the drawing half of core/gui/chat_log.hpp, which is `GuiIngame`'s method's chat loop and a method of another original class, drawStringWithShadow. |
 | `chunk_renderer.{hpp,cpp}` | 513 | One frame of the world renderer, with no GPU in it. |
 | `draw_budget.hpp` | 123 | **Nearest first, when there is more to draw than room to draw it.** The entity pools have no cap (core/util/segmented_pool.hpp), but each entity pass draws out of one vertex buffer taken once at init, and it has to: the GPU reads the buffer after the frame is submitted, so it cannot be grown or reused mid-frame, and linear memory is the chunk meshes' too. |
 | `entity_fire_mesh.{hpp,cpp}` | 504 | **A burning entity's flames** -- a method of another original class, the private half of `doRenderShadowAndFire` that every entity renderer inherits and that this port had never drawn. |
-| `falling_block_mesh.{hpp,cpp}` | 189 | **A falling block as geometry** -- `RenderFallingSand.doRender`, which is one call to `RenderBlocks.renderBlockFallingSand` and nothing else. |
+| `entity_view.hpp` | 69 | Whether the camera can see a thing an entity builder is about to pay for. a1.1.2 tests every entity against the view before drawing it (`e.class`, a method of another original class on the entity's box). |
+| `falling_block_mesh.{hpp,cpp}` | 193 | **A falling block as geometry** -- `RenderFallingSand.doRender`, which is one call to `RenderBlocks.renderBlockFallingSand` and nothing else. |
 | `fire_overlay.{hpp,cpp}` | 152 | **The flames over the screen while the player is burning** -- `ItemRenderer`'s method, the fire half of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which `renderHand` (`EntityRenderer`'s method) calls straight after the held item whenever the player's `aT` -- the fire counter, `PlayerVitals::fire` -- is above zero. |
 | `held_item.{hpp,cpp}` | 883 | **What is in your hand, in the bottom right of the top screen** -- `ItemRenderer`, which is `ItemRenderer`, and the last thing `EntityRenderer.renderWorld` draws before the GUI. |
 | `horizon.{hpp,cpp}` | 365 | Hills hide what is behind them -- the half of occlusion the visibility graph cannot see. |
 | `hud_mesh.{hpp,cpp}` | 258 | **The hearts, the armour row and the air bubbles** -- the Survival half of `GuiIngame`'s method, GuiIngame's overlay, as quads on the top screen. |
-| `item_entity_mesh.{hpp,cpp}` | 474 | **A dropped item as geometry** -- `RenderItem`'s method, which is `RenderItem.doRenderItem`, and the third thing in this project that turns an entity into quads. |
-| `minecart_mesh.{hpp,cpp}` | 497 | **A minecart as geometry** -- `hj` (ModelMinecart) through `RenderMinecart` (RenderMinecart). |
-| `mob_mesh.{hpp,cpp}` | 984 | **All nine mobs as geometry** -- `hg` (ModelQuadruped) and its three subclasses, `kv` (ModelChicken), `ModelBiped`/`cb`/`fv` (biped, zombie, skeleton), `em` (creeper), `jy` (spider), `hh` (slime), and `RenderLiving` (RenderLiving) which poses all of them. |
+| `item_entity_mesh.{hpp,cpp}` | 476 | **A dropped item as geometry** -- `RenderItem`'s method, which is `RenderItem.doRenderItem`, and the third thing in this project that turns an entity into quads. |
+| `minecart_mesh.{hpp,cpp}` | 502 | **A minecart as geometry** -- `hj` (ModelMinecart) through `RenderMinecart` (RenderMinecart). |
+| `mob_mesh.{hpp,cpp}` | 993 | **All nine mobs as geometry** -- `hg` (ModelQuadruped) and its three subclasses, `kv` (ModelChicken), `ModelBiped`/`cb`/`fv` (biped, zombie, skeleton), `em` (creeper), `jy` (spider), `hh` (slime), and `RenderLiving` (RenderLiving) which poses all of them. |
 | `outline.{hpp,cpp}` | 228 | The box drawn around whatever the crosshair is on. a1.1.2 draws this as twelve two-pixel-wide lines -- `RenderGlobal` sets `glLineWidth(2.0F)` and `WorldRenderer.drawOutlinedBoundingBox` walks the corners with `GL_LINE_STRIP`. |
-| `painting_mesh.{hpp,cpp}` | 279 | **A painting as geometry** -- a method of another original class, which is `RenderPainting.renderPainting`. |
-| `particle_mesh.{hpp,cpp}` | 324 | **A cloud of particles as camera-facing quads** -- `EntityFX.renderParticle`, which is four vertices around an interpolated position and nothing else. |
+| `painting_mesh.{hpp,cpp}` | 283 | **A painting as geometry** -- a method of another original class, which is `RenderPainting.renderPainting`. |
+| `particle_mesh.{hpp,cpp}` | 326 | **A cloud of particles as camera-facing quads** -- `EntityFX.renderParticle`, which is four vertices around an interpolated position and nothing else. |
 | `player_model.{hpp,cpp}` | 345 | **The player's body as a model**: `ModelBiped` -- ModelBiped -- built and posed the way `RenderPlayer` (RenderPlayer) poses it, for the main menu's Skins screen. |
-| `primed_tnt_mesh.{hpp,cpp}` | 306 | **Primed TNT as geometry** -- a method of another original class, RenderTNTPrimed, which is two draws of one cube and a `glScalef` between them. |
+| `primed_tnt_mesh.{hpp,cpp}` | 310 | **Primed TNT as geometry** -- a method of another original class, RenderTNTPrimed, which is two draws of one cube and a `glScalef` between them. |
 | `remote_player_mesh.{hpp,cpp}` | 431 | Other players, drawn with the same biped the zombie and the skeleton are drawn with, because in a1.1.2 it is the same model: `cb` (ModelBiped) is what `RenderPlayer` poses, and `render/player_model.hpp` already holds it for the inventory's preview and for the mob pass. |
-| `sign_mesh.{hpp,cpp}` | 453 | **A sign as geometry** -- `jk` (ModelSign) through `in` (TileEntitySignRenderer), and the only thing in this project drawn from *two* textures in one logical object. |
+| `sign_mesh.{hpp,cpp}` | 456 | **A sign as geometry** -- `jk` (ModelSign) through `in` (TileEntitySignRenderer), and the only thing in this project drawn from *two* textures in one logical object. |
 | `sky.{hpp,cpp}` | 369 | **The sky: two flat planes, a sun, a moon, and 780 stars.** a method of another original class -- RenderGlobal.renderSky -- built once into a buffer that never changes again. a1.1.2's sky has no dome in it and no gradient baked into anything. |
-| `spawner_mesh.{hpp,cpp}` | 278 | **The mob turning inside the cage** -- `r`, which is a1.1.2's TileEntityMobSpawnerRenderer and one of exactly two tile-entity renderers in the game (`in`, the sign, is the other). |
+| `spawner_mesh.{hpp,cpp}` | 282 | **The mob turning inside the cage** -- `r`, which is a1.1.2's TileEntityMobSpawnerRenderer and one of exactly two tile-entity renderers in the game (`in`, the sign, is the other). |
 | `vbo_pool.{hpp,cpp}` | 742 | The bounded pool of vertex memory that section meshes live in. |
 | `visible_set.{hpp,cpp}` | 733 | Deciding what to draw, and -- the part the measurement forced -- what to mesh. |
 | `water_overlay.{hpp,cpp}` | 129 | **The water over the view while the head is under it** -- `ItemRenderer`'s method, the last of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which runs it when `player.isInsideOfMaterial(Material.water)`. |
-| `world_streamer.{hpp,cpp}` | 5453 |  |
+| `world_streamer.{hpp,cpp}` | 5473 |  |
 
 ## `src/core/settings/` -- INI settings, console-wide and per-world
 
@@ -252,6 +253,7 @@ weight is, not what is important.
 | `png.{hpp,cpp}` | 404 | A PNG decoder, scoped to what a texture pack actually contains. |
 | `skin_list.{hpp,cpp}` | 363 | **Which player skins the card has**, for the Skins screen. |
 | `texture_fx.{hpp,cpp}` | 365 | The tiles a1.1.2 **generates** instead of reading out of terrain.png. |
+| `tile_alpha.{hpp,cpp}` | 76 | Which tiles of a terrain atlas have holes: texels a1.1.2's alpha test drops. |
 | `tiled.hpp` | 116 | Where a texel lands in a PICA texture. |
 | `water_overlay_image.{hpp,cpp}` | 145 | **`water.png`, the sheet drawn over the view while the head is under water.** `ItemRenderer.renderOverlays` (`ItemRenderer`'s method) binds `/water.png` and runs `ItemRenderer`'s method whenever the player `isInsideOfMaterial(water)`: one quad over the whole view, the image repeated four times across it, scrolled by the player's yaw and pitch. |
 | `zip_archive.{hpp,cpp}` | 392 | Reading a zip -- which is also what a Minecraft jar is. |
@@ -362,11 +364,11 @@ weight is, not what is important.
 | `alpha_nobiome/big_tree.{hpp,cpp}` | 560 | a1.1.2's `WorldGenBigTree` -- WorldGenBigTree, the tall branching one the driver picks on a one-in-ten roll. |
 | `alpha_nobiome/caves.{hpp,cpp}` | 324 | a1.1.2's cave carver -- `kk` (MapGenCaves) over `cy` (MapGenBase). |
 | `alpha_nobiome/chunk_generator.{hpp,cpp}` | 1287 | `ChunkProviderLoadOrGenerate` -- ChunkProviderLoadOrGenerate -- the driver that turns "there is no chunk here" into a finished column, and the last piece of M4. |
-| `alpha_nobiome/chunk_provider.{hpp,cpp}` | 538 | a1.1.2's ChunkProviderGenerate -- terrain shape and the surface pass. |
+| `alpha_nobiome/chunk_provider.{hpp,cpp}` | 570 | a1.1.2's ChunkProviderGenerate -- terrain shape and the surface pass. |
 | `alpha_nobiome/dungeon.{hpp,cpp}` | 384 | a1.1.2's `WorldGenDungeons` -- WorldGenDungeons, the mossy room with a spawner and one or two chests. |
 | `alpha_nobiome/flowers.{hpp,cpp}` | 152 | a1.1.2's `WorldGenFlowers` (WorldGenFlowers), which plants **four different things**: dandelions (37), roses (38), brown mushrooms (39) and red mushrooms (40). |
 | `alpha_nobiome/liquids.{hpp,cpp}` | 122 | a1.1.2's liquid springs -- `WorldGenLiquids` (WorldGenLiquids), the source blocks that appear in cave walls and hillsides. |
-| `alpha_nobiome/noise.{hpp,cpp}` | 358 | a1.1.2's two noise generators, transcribed from the client jar. |
+| `alpha_nobiome/noise.{hpp,cpp}` | 438 | a1.1.2's two noise generators, transcribed from the client jar. |
 | `alpha_nobiome/ore.{hpp,cpp}` | 204 | WorldGenMinable -- class `WorldGenMinable`. |
 | `alpha_nobiome/plants.{hpp,cpp}` | 230 | a1.1.2's reeds (`WorldGenReed`, WorldGenReed) and cactus (`WorldGenCactus`, WorldGenCactus). |
 | `alpha_nobiome/populate.{hpp,cpp}` | 336 | `ChunkProviderGenerate`'s method -- the population driver, which runs every generator in `src/impl/worldgen/alpha_nobiome/` in one fixed order over one chunk. |
@@ -387,7 +389,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 2960 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 2975 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 479 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `clock.hpp` | 36 | The console's clocks. |
 | `container.{hpp,cpp}` | 978 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
@@ -412,7 +414,7 @@ weight is, not what is important.
 | `online.{hpp,cpp}` | 525 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
 | `perf.{hpp,cpp}` | 237 | Where a frame goes on this console. |
-| `renderer.{hpp,cpp}` | 2312 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
+| `renderer.{hpp,cpp}` | 2352 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
 | `session_link.hpp` | 68 | What a session runs over, whichever radio that turns out to be. |
 | `user.{hpp,cpp}` | 247 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
 | `view.hpp` | 121 | Camera matrices for the Wii U renderer: row-major mc::Mat4 (clip = M * p), GL clip space (-w <= z <= w), which is GX2's default and what the frustum is built against (ClipRange::NegativeOneToOne). |

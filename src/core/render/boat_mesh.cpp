@@ -54,7 +54,8 @@ const ModelPart& boatPart(int index)
 }  // namespace
 
 int buildBoats(const entity::BoatSystem& system, double originX, double originY,
-               double originZ, float partial, mesh::DetailVertex* out, int max)
+               double originZ, float partial, mesh::DetailVertex* out, int max,
+               const EntityView* view)
 {
     if (out == nullptr || max < kBoatVerticesEach) {
         return 0;
@@ -71,7 +72,8 @@ int buildBoats(const entity::BoatSystem& system, double originX, double originY,
         *ry = b.prevY + (b.y - b.prevY) * double(partial) - originY;
         *rz = b.prevZ + (b.z - b.prevZ) * double(partial) - originZ;
         return *rx >= -kLimit && *rx <= kLimit && *ry >= -kLimit && *ry <= kLimit
-               && *rz >= -kLimit && *rz <= kLimit;
+               && *rz >= -kLimit && *rz <= kLimit
+               && canSee(view, *rx, *ry, *rz, 3.0);
     };
     // Nearest first when the buffer cannot take them all; see draw_budget.hpp.
     DrawCutoff cutoff;

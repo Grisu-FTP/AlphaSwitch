@@ -2,6 +2,27 @@
 
 Last verified: 2026-10-25. A compact handoff, not a substitute for inspecting the current diff.
 
+## Performance mod ideas (2026-11-10)
+
+Ideas from Sodium, Entity Culling, More Culling and Fast Noise that do not change gameplay.
+
+* **Terrain noise** (`impl/worldgen/.../noise`, `chunk_provider`): a lattice sample reads only one limit
+  field unless its blend is inside 0..1, and 85 % are outside, so `populateWhere` fills only what will be read.
+  One transcription behind both fills. Byte-identical over 1,225 columns and 5 seeds including the Far Lands;
+  `generateTerrain` 31 % and whole generation 17 % faster on the host (not measured on a console).
+* **Snow** (`core/mesh/mesher`): the top of a block under a snow layer is not emitted. 9.2 % fewer cube quads in
+  a snow-covered world, nothing elsewhere. A pack whose snow tile has holes keeps the face
+  (`texture::snowLayerHasHoles` -> `WorldStreamer::setSnowHidesFloor`, which re-meshes only if the answer changes).
+* **Entities** (`core/render/entity_view.hpp`): each pass asks the frustum before its draw budget, as a1.1.2
+  does (`e.class`, a method of another original class), so mobs behind the camera no longer take the room of mobs in front. A generous
+  sphere, so nothing pops at the screen edge. Remote players, name tags and entity fire are not culled.
+* **Cube range** (`MeshRanges::cutoutCubeBytes`): solid faces first, then glass, leaves, spawner and ice. Only
+  10 % of drawn cube quads need the alpha test. They now go through `shaders/world_solid.frag`, which has no
+  `discard`, so the driver keeps early depth for them (`Renderer::drawRanges`).
+  `texture::solidCubeTilesHaveHoles` falls back to one program for a pack with holes in a tile meant to be solid.
+* Host suite and the aarch64 build pass. **Not run on an emulator or on hardware.** Same change in AlphaU and 3DAlpha.
+
+
 ## First Switch port (2026-10-25)
 
 AlphaU copied (core, impl, data, tests, behaviour docs) and `src/platform/cafe` ported to

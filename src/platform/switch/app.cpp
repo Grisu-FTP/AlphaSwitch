@@ -10,6 +10,7 @@
 #include "core/settings/sensitivity.hpp"
 #include "core/net/player_skin.hpp"
 #include "core/texture/atlas_image.hpp"
+#include "core/texture/tile_alpha.hpp"
 #include "core/texture/background.hpp"
 #include "core/texture/dev_art.hpp"
 #include "core/render/player_model.hpp"
@@ -326,6 +327,7 @@ bool App::openWorld()
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
     streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(true);
     streamer_->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
@@ -390,6 +392,7 @@ bool App::openServer()
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
     streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(false);
     streamer_->setAutosaveSeconds(0);
@@ -474,6 +477,7 @@ bool App::openHostedWorld()
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
     streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(true);
     streamer_->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
@@ -576,6 +580,7 @@ bool App::openGuestWorld()
     renderer_->setMeshDistance(meshDistance());
 
     streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
     streamer_->setMemoryBudget(plan.columnBudgetBytes);
     streamer_->setGenerateMissing(false);
     streamer_->setAutosaveSeconds(0);
@@ -996,6 +1001,14 @@ void App::applyPack(const std::string& name)
     }
 
     renderer_->setAtlas(terrain);
+    // Whether a snow layer hides what is under it depends on the pack's snow.
+    // Kept here as well, because a pack is applied before any world exists and
+    // each world opened gets a streamer of its own.
+    snowHidesFloor_ = terrain.size() != texture::kAtlasBytes
+                      || !texture::snowLayerHasHoles(terrain.data());
+    if (streamer_ != nullptr && chunks_ != nullptr) {
+        streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
+    }
     renderer_->setItemSheet(items);
     // **The pack's own compass face**, which the needle is drawn over every
     // tick -- so a pack that drew a compass keeps its face and gets a working

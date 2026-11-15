@@ -4,7 +4,8 @@
     tools/make_packaging_art.py [version-badge]
 
 AlphaSwitch ships no Mojang content, so its HOME Menu art is drawn here from
-nothing: a flat isometric cube and the project's name. Run by hand when the art
+nothing: a flat isometric cube (pixel art: its blocks are 2-4 px square) and the
+project's name. Run by hand when the art
 should change; the PNGs it writes are checked in, and the build only reads them.
 
 Sizes are what wuhbtool expects: a 128x128 icon, a 1280x720 TV splash and an
@@ -49,19 +50,30 @@ def background(w: int, h: int) -> Image.Image:
     return img
 
 
-def cube(draw: ImageDraw.ImageDraw, cx: float, cy: float, s: float) -> None:
-    """An isometric cube of edge `s`, centred on (cx, cy)."""
-    dx, dy = s * 0.866, s * 0.5
-    top = (cx, cy - s)
-    left = (cx - dx, cy - s + dy)
-    right = (cx + dx, cy - s + dy)
-    mid = (cx, cy - s + 2 * dy)
-    left_b = (left[0], left[1] + s)
-    right_b = (right[0], right[1] + s)
-    mid_b = (mid[0], mid[1] + s)
-    draw.polygon([top, right, mid, left], fill=FACE_TOP)
-    draw.polygon([left, mid, mid_b, left_b], fill=FACE_LEFT)
-    draw.polygon([mid, right, right_b, mid_b], fill=FACE_RIGHT)
+def cube(img: Image.Image, cx: float, cy: float, s: float, k: int) -> None:
+    """A pixel-art isometric cube of edge `s`, centred on (cx, cy), built from
+    `k` x `k` pixel blocks.
+
+    Classic 2:1 pixel isometry: the top face's edges step one row per two
+    columns. The sprite is decided by integer column/row arithmetic on a grid
+    `k` times coarser than `img`, then enlarged by exactly `k` with
+    nearest-neighbour, so every art pixel is the same size and the edges are
+    clean staircases. Same overall size as the polygon cube it replaces.
+    """
+    n = max(2, round(0.866 * s / k))      # half the sprite's width, in art pixels
+    h = max(2, round(2 * s / k) - n)      # vertical edge: total height matches 2s
+    sprite = Image.new("RGBA", (2 * n, n + h))
+    px = sprite.load()
+    for x in range(2 * n):
+        m = min(x, 2 * n - 1 - x) // 2
+        t0, t1 = n // 2 - 1 - m, n // 2 + 1 + m
+        for y in range(t0, t1):
+            px[x, y] = FACE_TOP + (255,)
+        for y in range(t1, t1 + h):
+            if y < n + h:
+                px[x, y] = (FACE_LEFT if x < n else FACE_RIGHT) + (255,)
+    big = sprite.resize((sprite.width * k, sprite.height * k), Image.NEAREST)
+    img.paste(big, (round(cx - big.width / 2), round(cy - s)), big)
 
 
 def centred_text(draw, y, text, f, fill, w):
@@ -72,7 +84,7 @@ def centred_text(draw, y, text, f, fill, w):
 def icon(badge: str) -> Image.Image:
     img = background(128, 128)
     d = ImageDraw.Draw(img)
-    cube(d, 64, 62, 34)
+    cube(img, 64, 62, 34, 2)
     centred_text(d, 98, badge, font(18), TEXT, 128)
     return img
 
@@ -81,7 +93,7 @@ def splash(w: int, h: int, badge: str) -> Image.Image:
     img = background(w, h)
     d = ImageDraw.Draw(img)
     unit = h / 720
-    cube(d, w / 2, h * 0.44, 120 * unit)
+    cube(img, w / 2, h * 0.44, 120 * unit, round(w / 320))
     centred_text(d, h * 0.64, "AlphaSwitch", font(round(84 * unit)), TEXT, w)
     centred_text(d, h * 0.64 + 104 * unit, badge, font(round(36 * unit)), MUTED, w)
     return img
@@ -90,7 +102,10 @@ def splash(w: int, h: int, badge: str) -> Image.Image:
 def main() -> None:
     badge = sys.argv[1] if len(sys.argv) > 1 else "a1.1.2"
     OUT.mkdir(exist_ok=True)
-    icon(badge).save(OUT / "icon.png")
+    art = icon(badge)
+    art.save(OUT / "icon.png")
+    # The 256x256 the NSP/NRO carry: the same art at 2x nearest-neighbour.
+    art.resize((256, 256), Image.NEAREST).save(OUT / "icon.jpg", quality=100, subsampling=0)
     splash(1280, 720, badge).save(OUT / "tv-splash.png")
     splash(854, 480, badge).save(OUT / "drc-splash.png")
     print(f"wrote {OUT}/icon.png, tv-splash.png, drc-splash.png")

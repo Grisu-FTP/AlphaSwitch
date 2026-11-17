@@ -223,11 +223,12 @@ bool App::init()
 
     // **Audio, and nothing to dump for it**: audout is part of the system
     // software. The resources folder is the player's own, in a1.1.2's layout,
-    // and an absent one is silence rather than a failure (docs/assets.md).
+    // and an absent one is silence rather than a failure (docs/assets.md). Each
+    // version reads its own subfolder, named by the manifest's `resources`.
     audioBackend_ = std::make_unique<AudioOutBackend>();
     audioBackend_->init(settings_.audio != 0);
     sound_ = std::make_unique<audio::SoundEngine>(fs_, *audioBackend_, nowMillis());
-    const usize entries = sound_->loadResources(std::string(kRoot) + "/resources");
+    const usize entries = sound_->loadResources(std::string(kRoot) + "/resources/" + mcver::kResources);
     sound_->setMusicVolume(settings_.musicVolume < 0 ? 1.0f
                                                      : float(settings_.musicVolume) / 100.0f);
     sound_->setSoundVolume(settings_.soundVolume < 0 ? 1.0f

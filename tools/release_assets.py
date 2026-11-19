@@ -108,14 +108,16 @@ def main() -> int:
         "`sdmc:/switch/`. Several versions coexist there by file name.",
         "",
         "**Which console:** `AlphaSwitch...` files are the Switch (libnx) build; "
-        "`AlphaSwitch2...` files are the native Switch 2 build (libounce).",
+        "`AlphaSwitch2...` files are the native Switch 2 build (libounce), "
+        "provided as an `.nro` only.",
         "",
     ]
     if any(nro.with_suffix(".nsp").exists() for _, _, nro in builds):
         lines += [
             "**NSP (installed title):** install the `.nsp` with a title installer. "
-            "Each Minecraft version has its own title ID, and the Switch 2 build "
-            "has its own as well, so all of them can be installed side by side.",
+            "Each Minecraft version has its own title ID, so several can be "
+            "installed side by side. NSPs are built for the Switch only; the "
+            "Switch 2 build is an NRO.",
             "",
         ]
 

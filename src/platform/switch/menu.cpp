@@ -92,6 +92,7 @@ enum : int {
     kOptControls,
     kOptTvBorder,
     kOptTvRenderHeight,
+    kOptFpsLimit,
     kOptPack,
     kOptSkin,
     kOptAudio,
@@ -342,6 +343,11 @@ std::string Menu::tvRenderHeightLabel() const
     return text;
 }
 
+std::string Menu::fpsLimitLabel() const
+{
+    return settings_ != nullptr && settings_->fpsLimit == 120 ? "120" : "60";
+}
+
 std::string Menu::packLabel() const
 {
     return settings_->texturePack.empty() ? std::string("Dev Art") : settings_->texturePack;
@@ -566,6 +572,9 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kOptDistance, "Render distance",
               std::to_string(clampDistance(settings_->renderDistance)) + " chunks");
         value(kOptTvRenderHeight, "3D resolution", tvRenderHeightLabel());
+#ifdef __SWITCH2__
+        value(kOptFpsLimit, "FPS limit", fpsLimitLabel());
+#endif
         value(kOptTvBorder, "Screen border", tvBorderLabel());
         value(kOptPack, "Texture pack", packLabel(), true, 1);
         value(kOptSkin, "Skin", skinLabel(), true, 1);
@@ -882,6 +891,10 @@ std::string Menu::explainRow(int id) const
         return "How sharp the world is drawn.\n\xC2\xA7\x37"
                "Native, 1080p, 720p or 480p; lower is faster. The\n\xC2\xA7\x37"
                "console's output mode and the GUI are unchanged.";
+    case kOptFpsLimit:
+        return "60 or 120 frames a second.\n\xC2\xA7\x37"
+               "120 needs the handheld screen; a television\n\xC2\xA7\x37"
+               "stays at 60.";
     case kOptPack:
         return "Changes how the game looks.\n\xC2\xA7\x37"
                "Put packs, or a minecraft.jar, in alpha/packs.";
@@ -1946,6 +1959,10 @@ MenuResult Menu::activate(int id, int step)
         saveSettings();
         return MenuResult::SettingsChanged;
     }
+    case kOptFpsLimit:
+        settings_->fpsLimit = settings_->fpsLimit == 120 ? 60 : 120;
+        saveSettings();
+        return MenuResult::SettingsChanged;
     case kOptAutosave: {
         // 3DAlpha's row steps through the same handful of periods.
         constexpr int kPeriods[] = {0, 30, 60, 120, 300};

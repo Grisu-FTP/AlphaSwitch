@@ -548,6 +548,8 @@ int gWidth = 1280;
 int gHeight = 720;
 // A width there was no memory for, so `pollSize` does not ask for it every frame.
 int gRefusedWidth = 0;
+// The cap `setFrameLimit` last asked for; the Switch 2 re-sends it with every new surface.
+int gFrameLimit = 60;
 
 GLuint gQuadIndices = 0;
 using DrawElementsBaseVertexFn = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
@@ -559,8 +561,32 @@ GLuint gSamplers[3] = {};
 // twelve thousand; the GUI batches at most sixteen thousand vertices.
 constexpr u32 kMaxQuads = 1u << 16;
 
+#ifdef __SWITCH2__
+// Pushes `gFrameLimit` to the window. 120 asks VI2 for its 120 Hz mode (the
+// handheld screen; a 60 Hz TV stays at 60); 60 presents every 60 Hz refresh.
+void applyFrameLimit()
+{
+    const bool fast = gFrameLimit >= 120;
+    const Result result = nwindowSetFrameRates(nwindowGetDefault(), u32(fast ? 120 : 60), 60u, fast);
+    if (R_FAILED(result)) {
+        logPrintf("gpu: frame rate %d refused (0x%x)", gFrameLimit, unsigned(result));
+    }
+}
+#endif
+
 void sizeForMode(int* w, int* h)
 {
+#ifdef __SWITCH2__
+    // Handheld is the 1080p panel and docked the TV's output size (4K at 4K),
+    // both set once in `init`; the window reports the one for the current mode.
+    u32 width = 0, height = 0;
+    if (R_SUCCEEDED(nwindowGetDimensions(nwindowGetDefault(), &width, &height)) && width > 0
+        && height > 0) {
+        *w = int(width);
+        *h = int(height);
+        return;
+    }
+#endif
     const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
     *w = docked ? 1920 : 1280;
     *h = docked ? 1080 : 720;
@@ -571,18 +597,26 @@ void sizeForMode(int* w, int* h)
 bool openSurface(int w, int h)
 {
     NWindow* window = nwindowGetDefault();
+#ifndef __SWITCH2__
+    // On the Switch 2 the window already has a size for each mode (`init`).
     const Result result = nwindowSetDimensions(window, u32(w), u32(h));
     if (R_FAILED(result)) {
         logPrintf("gpu: the window refused %dx%d (0x%x)", w, h, unsigned(result));
         return false;
     }
+#endif
     gSurface = eglCreateWindowSurface(gDisplay, gConfig, window, nullptr);
     if (gSurface == EGL_NO_SURFACE) {
         logPrintf("gpu: no %dx%d window surface (%d)", w, h, int(eglGetError()));
         return false;
     }
     eglMakeCurrent(gDisplay, gSurface, gSurface, gContext);
+#ifdef __SWITCH2__
+    // A swap interval would replace the frame rates with N/60 s presents.
+    applyFrameLimit();
+#else
     eglSwapInterval(gDisplay, 1);
+#endif
     return true;
 }
 
@@ -590,6 +624,13 @@ bool openSurface(int w, int h)
 
 bool init()
 {
+#ifdef __SWITCH2__
+    // 1920 x 1080 in the hand; 0 x 0 docked follows the TV's output setting.
+    const Result modes = nwindowSetModeDimensions(nwindowGetDefault(), 1920, 1080, 0, 0);
+    if (R_FAILED(modes)) {
+        logPrintf("gpu: per-mode window sizes refused (0x%x)", unsigned(modes));
+    }
+#endif
     sizeForMode(&gWidth, &gHeight);
 
     gDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -725,6 +766,16 @@ bool pollSize()
     gWidth = w;
     gHeight = h;
     return true;
+}
+
+void setFrameLimit(int fps)
+{
+    gFrameLimit = fps >= 120 ? 120 : 60;
+#ifdef __SWITCH2__
+    if (gSurface != EGL_NO_SURFACE) {
+        applyFrameLimit();
+    }
+#endif
 }
 
 void swap()

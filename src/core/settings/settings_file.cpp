@@ -101,6 +101,13 @@ bool loadSettings(io::FileSystem& fs, const char* path, GameSettings* out)
             }
             continue;
         }
+        if (key == "fps_limit") {
+            int fps = 0;
+            if (parseInt(value, &fps)) {
+                out->fpsLimit = isFpsLimit(fps) ? fps : 0;
+            }
+            continue;
+        }
         if (key == "show_version") {
             int on = 0;
             if (parseInt(value, &on)) {
@@ -208,6 +215,8 @@ bool saveSettings(io::FileSystem& fs, const char* path, const GameSettings& sett
     std::snprintf(line, sizeof(line), "tv_border=%d\n", settings.tvBorder);
     text += line;
     std::snprintf(line, sizeof(line), "tv_render_height=%d\n", settings.tvRenderHeight);
+    text += line;
+    std::snprintf(line, sizeof(line), "fps_limit=%d\n", settings.fpsLimit);
     text += line;
     std::snprintf(line, sizeof(line), "show_version=%d\n", settings.showVersion ? 1 : 0);
     text += line;

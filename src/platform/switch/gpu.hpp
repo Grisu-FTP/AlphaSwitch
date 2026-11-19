@@ -220,7 +220,8 @@ namespace gfx {
 bool init();
 void shutdown();
 
-// The window's size in pixels: 1280 x 720 handheld, 1920 x 1080 docked. Updated
+// The window's size in pixels: 1280 x 720 handheld, 1920 x 1080 docked (Switch 2:
+// 1920 x 1080 handheld, the TV's output size docked, 3840 x 2160 at 4K). Updated
 // by `pollSize`.
 int width();
 int height();
@@ -228,6 +229,10 @@ int height();
 // rebuilds its buffers at the new one; true when the size changed. The context is
 // released for a moment, so this belongs between frames.
 bool pollSize();
+// Caps presentation at 60 or 120 frames a second. Only the Switch 2 has a 120 Hz
+// display mode; on the Switch this does nothing. Safe to call every settings
+// change.
+void setFrameLimit(int fps);
 // Presents the frame.
 void swap();
 

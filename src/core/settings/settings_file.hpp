@@ -125,6 +125,11 @@ struct GameSettings {
     // 854 x 480 panel. Like `tvBorder`, a key with no 3DS counterpart.
     int tvRenderHeight = 0;
 
+    // **The frame rate cap, 60 or 120; 0 = the default, 60.** Only the Switch 2
+    // shows the row (its handheld screen has a 120 Hz mode); every other
+    // console keeps the value and ignores it. A key with no 3DS counterpart.
+    int fpsLimit = 0;
+
     // **"Alpha 1.1.2" in the top left of the overlay**, as the real game draws
     // it. Off by default; a key with no 3DS counterpart.
     bool showVersion = false;
@@ -196,6 +201,13 @@ inline constexpr int kTvRenderHeights[] = {1080, 720, 480};
 inline constexpr bool isTvRenderHeight(int lines)
 {
     return lines == 1080 || lines == 720 || lines == 480;
+}
+
+// **The frame rate caps the Switch 2's "FPS limit" row offers.** Anything else
+// a hand-edited file holds reads as the default, 60.
+inline constexpr bool isFpsLimit(int fps)
+{
+    return fps == 60 || fps == 120;
 }
 
 // False when there is no file, which is the ordinary first-boot state; *out is

@@ -176,6 +176,7 @@ bool App::init()
         logPrintf("app: no graphics");
         return false;
     }
+    gfx::setFrameLimit(settings_.fpsLimit);
     inputInit();
 
     tvWidth_ = gfx::width();
@@ -1844,6 +1845,7 @@ void App::frame(float dt)
             break;
         case MenuResult::SettingsChanged:
             applyLook();
+            gfx::setFrameLimit(settings_.fpsLimit);
             if (sound_ != nullptr) {
                 sound_->setMusicVolume(settings_.musicVolume < 0
                                            ? 1.0f

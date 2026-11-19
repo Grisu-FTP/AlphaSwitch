@@ -8,9 +8,12 @@ Last verified: 2026-10-25. A compact handoff, not a substitute for inspecting th
 `versions/<id>.json` `switch2`); `make` is unchanged. CI builds every `versions/*.json` for both
 consoles (`AlphaSwitchR<n><ver>` and `AlphaSwitch2R<n><ver>` artifacts and release assets; NSPs for the Switch
 only, the Switch 2 is NRO only). The
-only Switch 2 source branch so far is `debug_stats.cpp` (`__SWITCH2__`). Setup: `toolchain-setup.md`.
+Switch 2 branches (`__SWITCH2__`): `debug_stats.cpp`, and a field of another original class (window sizes via
+`nwindowSetModeDimensions`: 1920x1080 handheld, docked 0x0 = the TV's output size, so 4K at 4K; frame rate via
+`nwindowSetFrameRates`, no `eglSwapInterval`). Options has an "FPS limit" 60/120 row (`fps_limit` in
+`settings.ini`, `menu.cpp`) on the Switch 2 only. Setup: `toolchain-setup.md`.
 **Both build locally; the Switch 2 build and its CI job (installs libounce from the `[ounce]`
-repo) have not run on hardware / on GitHub yet.** Not started: 120 Hz (`vi2`), 4K, Nmouse (see
+repo) have not run on hardware / on GitHub yet.** Unverified on hardware: 120 Hz, 4K, and whether EGL honours the per-mode sizes. Not started: Nmouse (see
 `libounce/include/switch2/services/`).
 
 ## Debug menu (2026-11-18)

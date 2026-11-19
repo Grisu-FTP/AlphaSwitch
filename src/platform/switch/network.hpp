@@ -28,7 +28,12 @@ namespace mc::nx {
 // who *could* have played that they cannot. The connection is attempted either
 // way and the socket's own failure is what gets reported; `haveAddress` then
 // explains it afterwards. Cheap and idempotent after the first success.
-bool startNetwork(std::string* error);
+//
+// `waitMs` is how long to wait for the address (`kDefaultConnectWaitMs` by
+// default); pass 0 from the menu thread, which must not stop drawing, and watch
+// `localAddress` instead.
+constexpr u32 kDefaultConnectWaitMs = 5000;
+bool startNetwork(std::string* error, u32 waitMs = kDefaultConnectWaitMs);
 
 // At process exit.
 void stopNetwork();

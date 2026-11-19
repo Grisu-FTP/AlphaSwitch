@@ -187,11 +187,8 @@ bool tileEntityBearing(TickBehaviour behaviour);
 // once for every cell the entity's box overlaps, every tick it moves.
 //
 // The grouping is one row per class that overrides it, the rule TickBehaviour
-// already follows, and in a1.1.2 that is **two classes and three blocks**:
-//
-//     public void b(cn var1, int var2, int var3, int var4, kh var5) {
-//         var5.a((kh)null, 1);          // hy -- attackEntityFrom(null, 1)
-//     }
+// already follows, and in a1.1.2 that is **two classes and three blocks**. One deals one
+// point of damage to whatever stands in it (the cactus group).
 //
 // and `al`, both pressure plates, whose override arms the plate unless its
 // metadata already says armed.

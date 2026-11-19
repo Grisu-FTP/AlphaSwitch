@@ -2,7 +2,7 @@
 """Write the release notes for one GitHub release.
 
 Every push to main that produces binaries becomes a release tagged ``R<n>``,
-holding every version's ``.nro`` and, when the run had console keys to pack one
+holding every version's ``.nro`` (Switch and Switch 2) and, when the run had console keys to pack one
 with, its ``.nsp``. This turns the files in a directory into that release's
 body: one section per version, with a link and a checksum for each file.
 
@@ -51,21 +51,30 @@ def sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def versions_in(directory: pathlib.Path, tag: str) -> list[tuple[str, pathlib.Path]]:
-    """Every (version, nro path) in the directory, by file name.
+# (console, file-name prefix). The Switch 2 build is named AlphaSwitch2R<n>...,
+# which cannot be mistaken for AlphaSwitchR<n>...: the character after
+# "AlphaSwitch" differs.
+CONSOLES = (("Switch", "AlphaSwitch"), ("Switch 2", "AlphaSwitch2"))
 
-    Artifacts are named ``AlphaSwitch<tag><version>.nro``, so stripping the
-    prefix leaves the version id. Anything that does not match is ignored rather
-    than guessed at.
+
+def versions_in(directory: pathlib.Path, tag: str) -> list[tuple[str, str, pathlib.Path]]:
+    """Every (console, version, nro path) in the directory, by file name.
+
+    Artifacts are named ``AlphaSwitch<tag><version>.nro`` (Switch) or
+    ``AlphaSwitch2<tag><version>.nro`` (Switch 2), so stripping the prefix
+    leaves the version id. Anything that does not match is ignored rather than
+    guessed at. Sorted by version, then console.
     """
-    prefix = f"AlphaSwitch{tag}"
     found = []
     for nro in sorted(directory.glob("*.nro")):
-        if not nro.stem.startswith(prefix):
-            print(f"skipping {nro.name}: not named {prefix}<version>.nro", file=sys.stderr)
-            continue
-        found.append((nro.stem[len(prefix):], nro))
-    return found
+        for console, name in CONSOLES:
+            prefix = f"{name}{tag}"
+            if nro.stem.startswith(prefix):
+                found.append((console, nro.stem[len(prefix):], nro))
+                break
+        else:
+            print(f"skipping {nro.name}: not named AlphaSwitch[2]{tag}<version>.nro", file=sys.stderr)
+    return sorted(found, key=lambda build: (build[1], build[0]))
 
 
 def main() -> int:
@@ -82,7 +91,7 @@ def main() -> int:
 
     builds = versions_in(args.dir, args.tag)
     if not builds:
-        print(f"no AlphaSwitch{args.tag}<version>.nro files in {args.dir}", file=sys.stderr)
+        print(f"no AlphaSwitch[2]{args.tag}<version>.nro files in {args.dir}", file=sys.stderr)
         return 1
 
     lines = [
@@ -98,17 +107,20 @@ def main() -> int:
         "**NRO (Homebrew Menu):** download the `.nro` and copy it to "
         "`sdmc:/switch/`. Several versions coexist there by file name.",
         "",
+        "**Which console:** `AlphaSwitch...` files are the Switch (libnx) build; "
+        "`AlphaSwitch2...` files are the native Switch 2 build (libounce).",
+        "",
     ]
-    if any(nro.with_suffix(".nsp").exists() for _, nro in builds):
+    if any(nro.with_suffix(".nsp").exists() for _, _, nro in builds):
         lines += [
             "**NSP (installed title):** install the `.nsp` with a title installer. "
-            "Each Minecraft version has its own title ID, so several can be "
-            "installed side by side.",
+            "Each Minecraft version has its own title ID, and the Switch 2 build "
+            "has its own as well, so all of them can be installed side by side.",
             "",
         ]
 
-    for version, nro in builds:
-        lines += [f"## {display_name(args.root, version)}", ""]
+    for console, version, nro in builds:
+        lines += [f"## {display_name(args.root, version)} ({console})", ""]
         for binary in (nro, nro.with_suffix(".nsp")):
             if binary.exists():
                 lines += [
@@ -119,7 +131,7 @@ def main() -> int:
                 ]
 
     args.notes.write_text("\n".join(lines))
-    print(f"wrote {args.notes} for {len(builds)} version(s)")
+    print(f"wrote {args.notes} for {len(builds)} build(s)")
     return 0
 
 

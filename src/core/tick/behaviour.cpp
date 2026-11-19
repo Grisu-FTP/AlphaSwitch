@@ -394,11 +394,7 @@ void farmlandTick(TickWorld& world, i32 x, int y, i32 z, JavaRandom& rand)
 }
 
 // `BlockFarmland`'s method -- BlockFarmland.onEntityWalking, and the whole of it
-// is one roll in four:
-//
-//     if (world.rand.nextInt(4) == 0) {
-//         world.setBlockWithNotify(i, j, k, Block.dirt.blockID);
-//     }
+// is one roll in four: a quarter of the time the farmland turns back to dirt.
 //
 // **Nothing else is in it in a1.1.2.** No fall-distance test -- the version
 // where a jump is what ruins a field, and a walk never does, is Beta's -- no
@@ -426,9 +422,8 @@ bool canFallInto(const TickWorld& world, i32 x, int y, i32 z)
     return isLiquid(below);
 }
 
-// `BlockSand`'s method -- tryToFall, and **both of its branches**:
-//
-// A falling block starts only if the cell below can be fallen into and the height is not below zero. The falling entity is created at the cell centre; in instant mode it is updated repeatedly until it is dead, otherwise it is simply added to the world.
+// `BlockSand`'s method -- tryToFall, and **both of its branches**: if the cell below is free
+// it spawns a falling block, or, while a chunk is populated, falls it to rest in place.
 //
 // `fallInstantly` is a static on BlockSand, set while a chunk is populated, and
 // it is what stops a generated world raining sand as the player walks into it.

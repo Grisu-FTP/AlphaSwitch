@@ -105,12 +105,6 @@ bool harvestBlock(BreakContext& ctx, i32 x, int y, i32 z);
 // `onBlockDestroyedByPlayer`), then drop it if `canHarvestBlock` accepts what
 // the digger is holding.
 //
-//     boolean removed = this.b(i, j, k);
-//     ItemStack held = player.getCurrentEquippedItem();
-//     if (held != null) { held.hitBlock(id, i, j, k); ... }
-//     if (removed && player.canHarvestBlock(Block.blocksList[id]))
-//         Block.blocksList[id].harvestBlock(world, i, j, k, meta);
-//
 // **The wear is the one step left out, and deliberately.** The server owns the
 // player's pack in 0.2.1 and this port does not: a guest carries its own
 // inventory and pushes it back, so the tool is worn on the console holding it

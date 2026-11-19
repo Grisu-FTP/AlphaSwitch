@@ -224,6 +224,26 @@ here step by `0x2000`:
 | a1.1.2 | `0100C0A1F5A00000` | AlphaSwitch a1.1.2 |
 | *next* | `0100C0A1F5A02000` | |
 
+**Switch (libnx)** counts up from `0100C0A1F5A00000` in steps of `0x2000`. That runs to
+`0100C0A1FFFFE000`: about 1,300 titles.
+
+**Switch 2** (`switch2.titleId` in the manifest) has a block of its own, `0100C0A2xxxxxxxx`, kept
+apart from the Switch range so neither can run into the other. Each version family gets
+`0x01000000` (2,048 titles at the `0x2000` step) so a family never has to squeeze in beside the
+next one:
+
+| Family | Block start | Versions |
+|---|---|---|
+| Alpha | `0100C0A200000000` | a1.1.2 (`…00000000`), then `…00002000` ... |
+| Beta | `0100C0A201000000` | |
+| Release (1.0 - 1.21) | `0100C0A202000000` | |
+| Year versions (26.x) | `0100C0A203000000` | |
+| spare | `0100C0A204000000` - `0100C0A2FF000000` | 252 more blocks |
+
+Within a family, take the next free `0x2000` step, in the order versions are added. Assignments are
+append-only (see the rules at the end of this file), so a block is never re-used or renumbered.
+`tools/configure.py` rejects a Switch 2 ID that another manifest holds on either console.
+
 `tools/configure.py` refuses a malformed ID and one that another manifest already holds. Adding a
 version is a new `versions/<id>.json` with its own title ID and a `data/<id>/`; CI picks it up by
 itself. Every version currently shares `packaging/icon.jpg`. An NRO runs inside the Homebrew Menu's

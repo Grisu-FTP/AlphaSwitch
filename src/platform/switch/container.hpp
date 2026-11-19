@@ -63,11 +63,18 @@ struct ContainerInput {
     // `ContainerScreen::driveStick`.
     float pointerX = 0.0f, pointerY = 0.0f;
     float dt = 0.0f;
+    // **The right stick scrolls an oversized chest**, +1 is down, dead zone
+    // already applied. Held, it scrolls at a speed that follows the tilt.
+    float scrollY = 0.0f;
     bool touched = false;      // a new touch this frame
     // Where it landed, in the window's own pixels -- so the caller, which is
     // the only thing that knows where it drew the window, does the subtraction
     // and this does not have to learn about either screen's layout.
     int touchX = 0, touchY = 0;
+    // **A finger that is down**, wherever it has dragged to, in the same window
+    // pixels. The inventory's player follows it; it clicks nothing.
+    bool touchHeld = false;
+    int heldX = 0, heldY = 0;
 };
 
 class ContainerScreen {
@@ -141,6 +148,9 @@ public:
     // The middle of the slot the cursor is on, in window pixels, for the
     // inventory's player to look at. False when it is on no drawn slot.
     bool cursorCentre(int* x, int* y) const;
+    // Where the inventory's player should look: the stick's pointer while it
+    // is out, the last touch until the d-pad takes over, else the cursor's slot.
+    bool lookTarget(int* x, int* y) const;
     // **The pointer** the left stick moves, in window pixels -- the LCE
     // inventory's crosshair. It is only drawn once the stick has moved it, and
     // is put away again by a touch or the d-pad; `cursor_` is the slot it was
@@ -200,6 +210,9 @@ private:
     // Whether the crosshair is out: from the first stick movement until a
     // touch or the d-pad.
     bool pointerShown_ = false;
+    // The last touch is where the pointer sits until the d-pad moves the cursor.
+    bool touchLook_ = false;
+    float lookX_ = 0.0f, lookY_ = 0.0f;  // where the finger is, or last was
     // The stick's gesture so far: how hard and which way it went at its
     // hardest, how long it has been off centre, and the light-tilt repeat.
     bool stickActive_ = false;
@@ -208,6 +221,9 @@ private:
     // The top chest row the window shows. Zero on every screen that fits, which
     // is every screen but a cluster of three chests or more.
     int chestScroll_ = 0;
+    // The stick's fractional progress between two rows, in rows; the whole
+    // rows go through `scrollChest` and the scroll bar's thumb rides the rest.
+    float chestScrollFrac_ = 0.0f;
     u32 serial_ = 1;
     u32 drawnSerial_ = 0;
     std::vector<u8> terrain_, items_;

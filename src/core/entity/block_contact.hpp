@@ -2,9 +2,8 @@
 
 // **What the block an entity is standing in does to it** -- the loop in the
 // tail of `Entity`'s method (Entity.moveEntity) that runs just before the fire test
-// core/entity/fire_entry.hpp already ports, and out of the same method:
-//
-// The entity's box is floored on each axis and every cell from the low corner to the high corner, inclusive, is visited. For each real block there, the block's entity-collided hook runs with that cell and the entity.
+// core/entity/fire_entry.hpp already ports, and out of the same method. Every cell the
+// box overlaps is visited and its block told an entity touched it:
 //
 // **The bounds are plain floors of the box and the loops are inclusive**, with
 // none of the thousandth-of-a-block inset later versions add -- so an entity

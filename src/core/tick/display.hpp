@@ -10,8 +10,6 @@
 // because a1.1.2 throws **a thousand darts a tick** at a 33-block cube round
 // the player and asks whatever each one hits whether it would like a particle.
 //
-// Void fog: from the player's cell it takes 1000 samples, each offset on every axis by the difference of two draws below 16. If the sampled cell holds a real block, that block's random display tick runs for it, using a fresh random generator.
-//
 // **The offsets come out of the world's own generator and that is observable.**
 // `this.n` is the same `Random` the random block ticks draw from, so in a1.1.2
 // the display loop shifts the block-tick stream by 6,000 draws every tick. It

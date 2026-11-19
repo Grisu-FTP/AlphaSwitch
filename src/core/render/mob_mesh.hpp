@@ -52,13 +52,9 @@
 // coming out of the lightmap in the combiner. See `buildMobEyes`.
 //
 // **Where `RenderLiving` puts the model**, which is four transforms and an
-// eighth of a block that looks like a mistake and is not:
-//
-//     glTranslatef(x, y, z);                       // interpolated position
-//     glRotatef(180 - renderYawOffset, 0, 1, 0);   // the *body's* heading
-//     glRotatef(deathAngle, 0, 0, 1);              // a corpse falls over
-//     glScalef(-1, -1, 1);                         // model +y is down
-//     glTranslatef(0, -24 * 0.0625 - 0.0078125, 0);
+// eighth of a block that looks like a mistake and is not. In order: translate to the
+// interpolated position, turn by the body's heading, tip by the death angle, flip the
+// model so +y is down, and lift it by 24 model units plus 0.0078125.
 //
 // The 24 is the model's own height in model units and the 0.0078125 is an
 // eighth of a model unit of lift, which is what keeps the feet out of the floor.

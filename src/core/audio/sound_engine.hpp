@@ -54,24 +54,14 @@ namespace mc::audio {
 // backend or a console, and it is the half of the interface path that is easy
 // to get wrong.
 //
-//     if (volume > 1.0F) volume = 1.0F;
-//     volume = volume * 0.25F;
-//     SoundSystem.setVolume(src, volume * options.soundVolume);
-//
 // The 0.25f is the interface factor. Music does not have it and neither do
 // positional sounds; see the volume table in docs/audio-a1.1.2.md.
 float interfaceGain(float volume, float soundVolume);
 
 // `SoundManager`'s method's volume arithmetic -- the
 // *positional* path, which is a different sum from the interface one and not
-// only by a factor:
-//
-//     float range = 16.0F;
-//     if (volume > 1.0F) range = 16.0F * volume;
-//     sndSystem.newSource(..., x, y, z, ATTENUATION_LINEAR, range);
-//     sndSystem.setPitch(src, pitch);
-//     if (volume > 1.0F) volume = 1.0F;
-//     sndSystem.setVolume(src, volume * options.soundVolume);
+// only by a factor. The volume is clamped to 1, scaled by the sound volume option and
+// used as the source's gain; the range is 16 blocks, or 16 x volume when volume exceeds 1.
 //
 // **There is no 0.25f here**, which is why a footstep at `volume * 0.15` is
 // still audible; and a volume above 1 does not get louder, it gets *further* --
@@ -124,11 +114,8 @@ public:
 
     // `SoundManager`'s method -- playSoundFX, the interface path. The
     // entry is drawn uniformly among the ones sharing `key`, from the sound
-    // pool's own Random, and the gain is the original's arithmetic exactly:
-    //
-    //     if (volume > 1) volume = 1;
-    //     volume *= 0.25F;
-    //     setVolume(src, volume * options.soundVolume);
+    // pool's own Random, and the gain is the original's arithmetic exactly: volume clamped
+    // to 1, times 0.25, times the sound volume option.
     //
     // That 0.25f is the interface factor and it is audible; music has no such
     // thing, and positional sounds do not apply it either. See the volume table
@@ -166,9 +153,8 @@ public:
     void stopMusic();
 
     // `SoundManager`'s method -- **playStreaming**, which is what a jukebox does
-    // and the one sound in a1.1.2 that keeps going after the call:
-    //
-    // Streaming playback: nothing happens if the sound system is not loaded or the sound volume is zero. Any current streaming source is stopped first. With no name, it ends there. Otherwise an entry is picked from the streaming pool by name, and if there is one and the volume is above zero, any background music is stopped, a source with linear attenuation and a range of 64 is created, its volume is set to half the sound option, and it plays.
+    // and the one sound in a1.1.2 that keeps going after the call: it stops any music,
+    // starts a streaming source with a 64-block range and plays it at half the sound volume.
     //
     // **Three things about it are not the music path.** It is gated on
     // `soundVolume`, not `musicVolume`; its gain is a flat half of that rather

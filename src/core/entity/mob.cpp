@@ -1687,8 +1687,6 @@ void MobSystem::shove(Mob& mob, double otherX, double otherZ, double* otherMotio
 
 // **`EntityLiving`'s method's first block** -- the walk towards where the server last said.
 //
-// While interpolation steps remain, position moves 1/steps of the way towards the target on every axis (pitch too), yaw moves by the wrapped difference over the same count, the count drops by one, and the position and rotation are applied.
-//
 // The divisor is what is *left* on the clock, not what it started at, so the
 // gap is closed by a third, then a half, then wholly -- a body that hears
 // nothing more lands exactly on the last thing it was told and stops. Identical

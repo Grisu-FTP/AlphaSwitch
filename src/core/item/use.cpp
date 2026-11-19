@@ -363,8 +363,6 @@ BlockId farmlandBlock()
 // a method of another original class -- **ItemHoe.onItemUse**, the whole of what a hoe
 // is. There is no other method on the class.
 //
-// Using a hoe: the cell must be dirt, or grass with nothing solid above it. The tilled-field step sound plays at volume (v+1)/2 and pitch times 0.8, the cell becomes tilled field, and the hoe takes 1 damage. Only when the cell was grass, and a one-in-eight draw succeeds, does a seed item also appear, at a random point in the middle 70% of the cell horizontally and 1.2 up, with a pickup delay of 10 ticks.
-//
 // Five things in it are not what a reader would guess, and four of them are
 // visible in play:
 //
@@ -443,9 +441,8 @@ bool useHoe(tick::TickWorld& world, const entity::RayHit& hit, const Effects& ef
 // ------------------------------------------------------------------ the seeds
 
 // a method of another original class -- **ItemSeeds.onItemUse**, which is seven lines
-// and one of them is missing a test:
-//
-// Seeds are used only on the top face. If the clicked cell is tilled farmland, the crop block is placed in the cell above it with a neighbour notification, one item is consumed, and the click counts as used; otherwise it fails.
+// and one of them is missing a test: planting writes the crop one cell above the
+// farmland, and decrements the stack, with no check of what is already there.
 //
 // **It writes the crop over whatever is above the farmland.** There is no
 // `isAirBlock`, no `canBlockBePlacedAt` and no `canPlaceBlockAt` anywhere in
@@ -479,9 +476,8 @@ bool useSeeds(tick::TickWorld& world, BlockId crop, const entity::RayHit& hit)
 }
 
 // `ItemRecord`'s method -- **ItemRecord.onItemUse**, which is seven lines
-// and is the only way a disc gets into a jukebox:
-//
-// A disc is used on the clicked cell only if it is an empty jukebox (metadata zero). The jukebox's metadata becomes this disc's index relative to record 13 plus one, the disc's music starts, one item is consumed, and the click counts as used.
+// and is the only way a disc gets into a jukebox: an empty jukebox gets the record's id
+// as metadata and starts it playing, and the stack shrinks by one.
 //
 // **The struck cell, not the face's offset.** A disc is not placed past the
 // block it is clicked on; it goes *into* it, which is why this cannot be an
@@ -512,9 +508,8 @@ bool useRecord(tick::TickWorld& world, ItemId held, const char* track,
 JavaRandom itemRand{0};
 
 // `ItemFlintAndSteel`'s method -- **ItemFlintAndSteel.onItemUse**, and it is not
-// an `ItemBlock` at all. The whole method is:
-//
-// The clicked face is turned into an offset to the neighbouring cell. If that cell is empty, the ignite sound plays at its centre with a pitch of 0.8 to 1.2 and fire is placed with a neighbour notification. Either way the item takes 1 damage and the click counts as used.
+// an `ItemBlock` at all. The whole method: find the target cell from the face, and if it
+// is air play the ignite sound and set fire there; the tool is damaged either way.
 //
 // Three ways it differs from the placement path it used to be routed through,
 // and all three are audible or visible:

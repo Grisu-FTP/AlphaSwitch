@@ -26,9 +26,9 @@
 // metadata column: sand and gravel are the only two blocks that fall, and
 // neither uses its metadata.
 //
-// The tick, transcribed from a method of another original class:
-//
-// A falling block with no id dies at once. Each tick it remembers its position, adds to its fall time, gains -0.04 vertical speed, moves, and multiplies each speed component by 0.98; if its own cell still holds its block, that cell is cleared. On landing, horizontal speed is multiplied by 0.7 and vertical by -0.5 and the entity dies; it then tries to place the block in that cell (replacement allowed) and drops it as an item if that fails. If it is still in the air after 100 ticks it drops as an item and dies.
+// The tick, as read from a method of another original class. The cell it is in is cleared if it still holds the
+// block. On landing it damps its motion and dies, then re-places the block, or drops it
+// as an item if the cell refuses; airborne for more than 100 ticks it drops as an item.
 //
 // Three things in it are easy to miss:
 //

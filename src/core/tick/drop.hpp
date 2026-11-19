@@ -10,9 +10,9 @@
 // that returned. So a1.1.2's most ordinary consequence did not happen: knock a
 // block out from under a torch and the torch was simply deleted.
 //
-// The method itself is four lines:
-//
-// A drop: the block's quantity rule gives a count. Each item is skipped if a random float exceeds the drop chance (always 1.0 here) or if the drop rule yields no id. Otherwise the item appears at a random point inside the middle 70% of the cell on each axis, with a pickup delay of 10 ticks, and is added to the world.
+// The method itself is four lines: ask how many drops, then for each one roll the
+// chance, ask which id (skipping zero), pick an offset in the cell's middle 70 % and
+// spawn the item with a pickup delay of 10.
 //
 // Three things in it are load-bearing and none is obvious:
 //

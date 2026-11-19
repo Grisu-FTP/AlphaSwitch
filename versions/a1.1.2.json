@@ -17,6 +17,11 @@
     "iconBadge": "a1.1.2",
     "titleId": "0100C0A1F5A00000"
   },
+  "switch2": {
+    "$comment": "Overrides for the Switch 2 build (TARGET=switch2): its own title, so both consoles' builds install side by side.",
+    "appTitle": "AlphaSwitch2 a1.1.2",
+    "titleId": "0100C0A200000000"
+  },
   "constants": {
     "protocol": 2,
     "worldHeight": 128,

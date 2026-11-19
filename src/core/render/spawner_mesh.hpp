@@ -10,18 +10,9 @@
 // a miniature of whatever `EntityId` names, spinning, leaning back, and lit by
 // the cell it is in.
 //
-// **The whole renderer is nine calls**, and they compose to one `Placement`:
-//
-//     glTranslatef(x + 0.5F, y, z + 0.5F);
-//     entity = cache(EntityId) ?: EntityList.createEntityInWorld(EntityId, null);
-//     entity.setWorld(tile.worldObj);
-//     glTranslatef(0.0F, 0.4F, 0.0F);
-//     glRotatef((prevYaw + (yaw - prevYaw) * partial) * 10.0F, 0, 1, 0);
-//     glRotatef(-30.0F, 1, 0, 0);
-//     glTranslatef(0.0F, -0.4F, 0.0F);
-//     glScalef(0.4375F, 0.4375F, 0.4375F);
-//     entity.setLocationAndAngles(x, y, z, 0.0F, 0.0F);
-//     RenderManager.instance.renderEntityWithPosYaw(entity, 0, 0, 0, 0, partial);
+// **The whole renderer is nine calls**, and they compose to one `Placement`: move to the
+// block's centre, fetch or create the cached mob, lift 0.4, spin it by ten times the
+// accumulated angle, tip it 30 degrees, drop back, scale by 0.4375 and render it.
 //
 // **The factor of ten is the interesting number.** `TileEntityMobSpawner` accumulates
 // `1000 / (delay + 200)` degrees a tick and this multiplies it by ten on the

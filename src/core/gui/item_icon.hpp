@@ -88,10 +88,8 @@ bool itemDrawsAsCube(item::ItemId id);
 // indistinguishable from a new one until it broke in the player's hand.
 //
 // The jar's arithmetic exactly, and it is integer arithmetic rather than the
-// `Math.round` of later versions:
-//
-//     int j = 13 - damage * 13 / maxDamage;     // how much bar is left
-//     int k = 255 - damage * 255 / maxDamage;   // how green it still is
+// `Math.round` of later versions: the bar's lit width is `13 - damage * 13 / maxDamage`
+// and its green channel is `255 - damage * 255 / maxDamage`,
 //
 // then three quads over a 16-texel icon, all at (x + 2, y + 13): a black one 13
 // wide and 2 tall, a dark one 12 wide and 1 tall in `(255 - k) / 4 << 16 |

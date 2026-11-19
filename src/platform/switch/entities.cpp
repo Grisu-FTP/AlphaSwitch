@@ -1,5 +1,7 @@
 #include "platform/switch/entities.hpp"
 
+#include "core/diag/section_timer.hpp"
+
 #include "core/entity/player_body.hpp"
 #include "core/tick/behaviour.hpp"
 #include "core/tick/display.hpp"
@@ -219,9 +221,21 @@ void Entities::columnSaving(void* ctx, world::ChunkColumn& column)
     // blew up loses its. Then the two stores write over what they own, so a
     // cage the store never took keeps the mob the file gave it rather than
     // being reset to `TileEntityMobSpawner`'s default.
-    world::reconcileTileEntities(column);
-    world::writeSigns(self.signs_, column);
-    entity::writeMobSpawners(self.cages_, column);
+    // Timed apart, because this runs on the main thread for every column the
+    // autosave sweep and the drop path save, and the log could not say which
+    // of the three is the several milliseconds a column costs.
+    {
+        MC_SECTION("save.reconcile");
+        world::reconcileTileEntities(column);
+    }
+    {
+        MC_SECTION("save.signs");
+        world::writeSigns(self.signs_, column);
+    }
+    {
+        MC_SECTION("save.spawners");
+        entity::writeMobSpawners(self.cages_, column);
+    }
 }
 
 void Entities::columnDropped(void* ctx, i32 chunkX, i32 chunkZ)

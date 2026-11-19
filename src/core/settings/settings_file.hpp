@@ -125,6 +125,10 @@ struct GameSettings {
     // 854 x 480 panel. Like `tvBorder`, a key with no 3DS counterpart.
     int tvRenderHeight = 0;
 
+    // **"Alpha 1.1.2" in the top left of the overlay**, as the real game draws
+    // it. Off by default; a key with no 3DS counterpart.
+    bool showVersion = false;
+
     // **Which stick walks and which one turns** -- see
     // core/settings/control_scheme.hpp for the three pairings and why there
     // are three.

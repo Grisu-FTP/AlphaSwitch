@@ -184,10 +184,8 @@ public:
     // passes null, because it cannot be in the list in the first place.
     //
     // **The same list has a second entry per neighbour**, and it is the
-    // mover's own answer rather than the neighbour's:
-    //
-    //     AABB c = entity.getCollisionBox(e);   // kh.b_(kh), on the MOVER
-    //     if (c != null && c.intersectsWith(box)) list.add(c);
+    // mover's own answer rather than the neighbour's: asked of the mover about each
+    // neighbour, and added to the list when it overlaps the box.
     //
     // `Entity`'s field is null, so for a player, a mob, an item or a falling block this
     // branch adds nothing at all. `EntityBoat`'s method and `EntityMinecart`'s method are both

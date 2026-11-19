@@ -97,7 +97,9 @@ void Online::start(const std::string& serverUrl, bool hosting)
     port_ = address.port;
 
     std::string error;
-    if (!startNetwork(&error)) {
+    // No wait for the address here: this runs on the menu thread, and the
+    // `WaitingForAddress` stage below already polls for it without blocking.
+    if (!startNetwork(&error, 0)) {
         fail(error);
         return;
     }

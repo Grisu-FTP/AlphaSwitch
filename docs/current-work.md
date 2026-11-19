@@ -2,6 +2,25 @@
 
 Last verified: 2026-10-25. A compact handoff, not a substitute for inspecting the current diff.
 
+## Switch 2 build target (2026-11-19)
+
+`make TARGET=switch2` builds the same tree with libounce (`AlphaSwitch2-<ver>.nro`, own title ID from
+`versions/<id>.json` `switch2`); `make` is unchanged. CI builds every `versions/*.json` for both
+consoles (`AlphaSwitchR<n><ver>` and `AlphaSwitch2R<n><ver>` artifacts and release assets; NSPs for the Switch
+only, the Switch 2 is NRO only). The
+only Switch 2 source branch so far is `debug_stats.cpp` (`__SWITCH2__`). Setup: `toolchain-setup.md`.
+**Both build locally; the Switch 2 build and its CI job (installs libounce from the `[ounce]`
+repo) have not run on hardware / on GitHub yet.** Not started: 120 Hz (`vi2`), 4K, Nmouse (see
+`libounce/include/switch2/services/`).
+
+## Debug menu (2026-11-18)
+
+`-` + `Y` in a world opens `Menu::Screen::Debug` (a pause over the game): Show Coordinates, Show Entity Count,
+Show Performance Metrics. Rows stack one per line under the version string (`App::buildDebugRows`); all off at
+boot, never saved. `debug_stats.*` starts one idle-tick thread per core, the nvgpu load node and the RAM query
+only while the performance row is on screen, and stops them in menus. **Builds; not run on hardware.**
+`IdleTickCount` on core 3 and `/dev/nvhost-ctrl-gpu` may be refused for an application: those rows read n/a.
+
 ## Performance mod ideas (2026-11-10)
 
 Ideas from Sodium, Entity Culling, More Culling and Fast Noise that do not change gameplay.

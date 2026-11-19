@@ -1437,7 +1437,15 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
         // inverted culling** (from inside rock you see the caves), which is
         // how this was once "fixed" to CW and turned the world inside out.
         gfx::depth(true, true, gfx::Compare::Less);
-        gfx::cull(true);
+        // **Cutout cubes are drawn two-sided.** Leaves hide the faces between
+        // two leaf blocks (side_rule.hpp), so a canopy is only its outer
+        // skin, and with back faces culled you look through the holes of the
+        // near skin at nothing. Without culling the far side of the skin
+        // shows its inner face instead -- a canopy that reads as solid for
+        // no extra quads, only the fragments of faces that were already
+        // there. Glass and the spawner cage share the part and are
+        // unharmed: their back faces sit behind their own front ones.
+        gfx::cull(part != CubePart::Cutout);
         gfx::blendOff();
         // **The alpha test is on here too**, and switching it off was a bug
         // this pass looked immune to. A cube face is a full quad of the atlas,

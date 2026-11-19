@@ -2,9 +2,11 @@
 
 #include "core/diag/section_timer.hpp"
 #include "platform/switch/clock.hpp"
+#include "platform/switch/log.hpp"
 
 #include <pthread.h>
 
+#include <cerrno>
 #include <cstdio>
 
 namespace mc::nx {
@@ -43,6 +45,13 @@ void startSectionProfiling(const char* root)
         g_mainThread = pthread_self();
         g_profiling = true;
         diag::setClock(&sectionClock);
+        logPrintf("profile: section timer ON (found %s)", path);
+    } else {
+        // A build that has the timer but not the file: say which file, and why
+        // it would not open, since the name is the usual slip (a hidden
+        // extension, a folder where the file should be).
+        logPrintf("profile: this build has the timer but %s did not open (errno %d)", path,
+                  errno);
     }
 }
 

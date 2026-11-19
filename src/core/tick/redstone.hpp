@@ -66,8 +66,6 @@ void wireNeighbourChanged(TickWorld& world, i32 x, int y, i32 z, block::BlockId 
 // last way a1.1.2 lights TNT. The other three are a break, a fire and a blast;
 // this is the one that needed a subsystem, and the subsystem is here now.
 //
-// A block that can provide power but is itself being indirectly powered is broken as a player break would (metadata 0) and then removed with a neighbour notification.
-//
 // **The gate is the same one a door uses** -- only a block that can provide
 // power is worth re-reading the world for -- and it is why a block of TNT with
 // a wire running past it costs nothing until something on that wire changes.

@@ -342,11 +342,8 @@ int addSprite(int tile, const Transform& outer, u8 light, mesh::DetailVertex* ou
 }
 
 // **The player's own right arm** -- `RenderPlayer`'s method, which is
-// `RenderPlayer.drawFirstPersonHand`, and is three lines:
-//
-//     modelBipedMain.onGround = 0.0F;
-//     modelBipedMain.setRotationAngles(0, 0, 0, 0, 0, 0.0625F);
-//     modelBipedMain.bipedRightArm.render(0.0625F);
+// `RenderPlayer.drawFirstPersonHand`, and is three lines: reset the swing, pose the
+// model with every angle zero, and draw its right arm at 1/16 scale.
 //
 // So the only thing worth deriving is what `setRotationAngles` leaves the arm
 // at when every one of its arguments is zero, and the answer came out of `ModelBiped`

@@ -6,21 +6,9 @@
 // looked exactly like a mob that had not.
 //
 // **It is a stack of camera-facing sheets off the fire tile**, and the whole of
-// it is eight numbers out of the class file:
-//
-//     glDisable(GL_LIGHTING);
-//     int i = Block.fire.blockIndexInTexture;    // one tile, not two
-//     glTranslatef(x, y, z);
-//     float f5 = entity.width * 1.4F;
-//     glScalef(f5, f5, f5);
-//     float f9 = entity.height / entity.width;
-//     glRotatef(-playerViewY, 0, 1, 0);
-//     glTranslatef(0, 0, -0.4F + (int)f9 * 0.02F);
-//     while (f9 > 0) {                           // ceil(height / width) sheets
-//         quad x in [-0.5, f6 - 0.5], y in [-f8, 1.4 - f8]
-//         f9 -= 1; f8 -= 1; f6 *= 0.9F;
-//         glTranslatef(0, 0, -0.04F);
-//     }
+// it is eight numbers out of the class file: a camera-facing stack of unlit quads
+// of the fire tile, scaled by 1.4 x width, one sheet per width of height, each sheet
+// 0.04 behind the last and drawn 0.9 x as large.
 //
 // Four things in there are worth saying out loud, because each one is a
 // "surely that is a bug" that is not:

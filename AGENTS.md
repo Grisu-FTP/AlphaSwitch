@@ -43,6 +43,9 @@ session's actual shell (fish).
   player-supplied assets).
 - New source files start with a useful summary comment. New core logic needs host coverage.
   Hardware performance claims need hardware numbers.
+- **Two consoles, one tree.** Switch 2-only code goes behind `__SWITCH2__` (libounce defines it
+  together with `__SWITCH__`) or in a file only the Switch 2 target compiles; never in
+  `src/core`/`src/impl`. Both targets must keep building (CI builds both).
 - Commit messages carry no AI attribution trailers.
 
 ## Build and verify
@@ -51,6 +54,7 @@ session's actual shell (fish).
 make                 # NRO: build/a1.1.2/AlphaSwitch-a1.1.2.nro
 make host && make test   # host, ASan/UBSan; ./build-host/3dalpha_tests <substring>
 make nsp             # needs hacBrewPack + keys
+make TARGET=switch2  # Switch 2 (libounce): build/switch2-a1.1.2/AlphaSwitch2-a1.1.2.nro; also `nsp`
 python3 tools/gen_index.py [--check]
 ```
 

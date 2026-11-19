@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a version manifest into generated build inputs.
 
-    tools/configure.py <version-id> <output-dir>
+    tools/configure.py <version-id> <output-dir> [switch|switch2]
 
 Reads versions/<id>.json and writes, into <output-dir>:
 
@@ -35,7 +35,7 @@ def c_bool(value: bool) -> str:
     return "true" if value else "false"
 
 
-def check_title_id(manifest: dict, name: str) -> None:
+def check_title_id(manifest: dict, name: str, title_id: str | None = None, key: str = "packaging.titleId") -> None:
     """Refuse a title ID the console would misread, or one another version holds.
 
     An application's ID is 16 hex digits starting 01 with the low 13 bits clear:
@@ -43,20 +43,26 @@ def check_title_id(manifest: dict, name: str) -> None:
     up) from it. Two versions sharing one would install over each other, so a
     manifest copied without changing it stops here instead of on a console.
     """
-    title_id = manifest.get("packaging", {}).get("titleId", "")
+    if title_id is None:
+        title_id = manifest.get("packaging", {}).get("titleId", "")
     value = int(title_id, 16) if re.fullmatch("[0-9A-Fa-f]{16}", title_id) else 0
     if value >> 56 != 0x01 or value & 0x1FFF:
-        sys.exit(f"configure: {name}: packaging.titleId {title_id!r} is not an application ID "
+        sys.exit(f"configure: {name}: {key} {title_id!r} is not an application ID "
                  "(16 hex digits, starting 01, low 13 bits clear) -- see docs/build-versions.md")
+    # Every ID any manifest holds, on either console: the Switch 2 title of one
+    # version must not be the Switch 1 title of another either.
     for other in (REPO / "versions").glob("*.json"):
-        if other.name == name:
-            continue
-        theirs = json.loads(other.read_text()).get("packaging", {}).get("titleId", "")
-        if theirs.upper() == title_id.upper():
-            sys.exit(f"configure: {name} and {other.name} share title ID {title_id}")
+        doc = json.loads(other.read_text())
+        held = {"packaging.titleId": doc.get("packaging", {}).get("titleId", ""),
+                "switch2.titleId": doc.get("switch2", {}).get("titleId", "")}
+        for held_key, theirs in held.items():
+            if (other.name, held_key) == (name, key):
+                continue
+            if theirs and theirs.upper() == title_id.upper():
+                sys.exit(f"configure: {name} {key} and {other.name} {held_key} share title ID {title_id}")
 
 
-def load_manifest(version_id: str) -> dict:
+def load_manifest(version_id: str, target: str = "switch") -> dict:
     path = REPO / "versions" / f"{version_id}.json"
     if not path.is_file():
         available = sorted(p.stem for p in (REPO / "versions").glob("*.json"))
@@ -72,6 +78,17 @@ def load_manifest(version_id: str) -> dict:
         sys.exit(f"configure: {path.name} needs a \"resources\" folder name (e.g. \"p1.6Re\")")
 
     check_title_id(manifest, path.name)
+    if target == "switch2":
+        # The Switch 2 build is its own title with its own name, so both
+        # consoles' builds can be installed together. Anything the manifest's
+        # "switch2" block does not override stays the Switch 1 value.
+        override = manifest.get("switch2")
+        if not override or "titleId" not in override:
+            sys.exit(f"configure: {path.name} has no switch2.titleId -- a Switch 2 build needs its own title ID")
+        check_title_id(manifest, path.name, override["titleId"], "switch2.titleId")
+        manifest["appTitle"] = override.get("appTitle", manifest["appTitle"])
+        manifest["packaging"] = {**manifest["packaging"], **{k: v for k, v in override.items()
+                                                             if k in ("titleId", "shortName", "author", "iconBadge")}}
     return manifest
 
 
@@ -1011,13 +1028,14 @@ def write_recipes(out: Path, m: dict) -> bool:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ("switch", "switch2")):
         sys.exit(__doc__)
 
     version_id, out_dir = sys.argv[1], Path(sys.argv[2])
+    target = sys.argv[3] if len(sys.argv) == 4 else "switch"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    m = load_manifest(version_id)
+    m = load_manifest(version_id, target)
     write_version_config(out_dir, m)
     unfilled = write_version_slots(out_dir, m)
     write_cmake(out_dir, m)

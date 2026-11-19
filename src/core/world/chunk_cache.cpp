@@ -1,5 +1,7 @@
 #include "core/world/chunk_cache.hpp"
 
+#include "core/diag/section_timer.hpp"
+
 #include "core/util/memory.hpp"
 #include "core/util/worker.hpp"
 
@@ -231,11 +233,13 @@ bool ChunkCache::hasChunk(i32 x, i32 z)
 ChunkCache::Take ChunkCache::tryTake(i32 x, i32 z, std::unique_ptr<ChunkColumn>* out)
 {
     const i64 k = key(x, z);
+    // The copy is made after the lock is let go -- see `load` for why.
+    std::shared_ptr<const ChunkColumn> held;
     {
         std::lock_guard<std::mutex> guard(mutex_);
         Entry* entry = find(k);
         if (entry != nullptr && entry->column != nullptr) {
-            *out = std::make_unique<ChunkColumn>(entry->column->clone());
+            held = entry->column;
             ++stats_.hits;
             if (entry->prefetched) {
                 ++stats_.prefetchHits;
@@ -251,23 +255,26 @@ ChunkCache::Take ChunkCache::tryTake(i32 x, i32 z, std::unique_ptr<ChunkColumn>*
             } else {
                 entry->used = ++clock_;
             }
-            return Take::Took;
-        }
-        if (unreadable_.count(k) != 0) {
-            return Take::Missing;
-        }
-
-        if (workerRunning_) {
-            if (inFlight_.insert(k).second) {
-                // Counted here rather than on every frame the caller asks
-                // again, so the hit rate measures reads rather than retries.
-                ++stats_.misses;
-                readQueue_.push_back(k);
-                wake_.notify_one();
+        } else {
+            if (unreadable_.count(k) != 0) {
+                return Take::Missing;
             }
-            return Take::Pending;  // the render thread waits for nothing
+            if (workerRunning_) {
+                if (inFlight_.insert(k).second) {
+                    // Counted here rather than on every frame the caller asks
+                    // again, so the hit rate measures reads rather than retries.
+                    ++stats_.misses;
+                    readQueue_.push_back(k);
+                    wake_.notify_one();
+                }
+                return Take::Pending;  // the render thread waits for nothing
+            }
+            ++stats_.misses;
         }
-        ++stats_.misses;
+    }
+    if (held != nullptr) {
+        *out = std::make_unique<ChunkColumn>(held->clone());
+        return Take::Took;
     }
 
     // Unthreaded: read here. This is what the host harnesses and the tests run,
@@ -387,7 +394,11 @@ void ChunkCache::warmGroupLocked(i32 x, i32 z, bool urgent)
 bool ChunkCache::save(const ChunkColumn& column, SavePressure pressure)
 {
     const i64 k = key(column.x, column.z);
-    auto copy = std::make_shared<const ChunkColumn>(column.clone());
+    std::shared_ptr<const ChunkColumn> copy;
+    {
+        MC_SECTION("cache.save.clone");
+        copy = std::make_shared<const ChunkColumn>(column.clone());
+    }
 
     // **Stored, not queued.** A finished column becomes the cache's answer for
     // that chunk immediately -- which is what the generator reads back and what
@@ -407,6 +418,9 @@ bool ChunkCache::save(const ChunkColumn& column, SavePressure pressure)
     // the thing the interval is actually for.
     bool overCap = false;
     {
+        // The wait for `mutex_` is in this one: the I/O worker holds it while
+        // it picks and finishes jobs.
+        MC_SECTION("cache.save.install");
         std::lock_guard<std::mutex> guard(mutex_);
         installColumn(k, std::move(copy), true, false);
         noteExists(k);
@@ -438,6 +452,7 @@ bool ChunkCache::save(const ChunkColumn& column, SavePressure pressure)
         // frame. Sitting over the cap for a few frames costs nothing.
         bool farOver = false;
         {
+            MC_SECTION("cache.save.queueWrites");
             std::lock_guard<std::mutex> guard(mutex_);
             queueDirtyWritesLocked(dirtyCapLocked() / 2);
             if (workerRunning_) {
@@ -469,6 +484,9 @@ bool ChunkCache::save(const ChunkColumn& column, SavePressure pressure)
                 return true;  // everything owed is already in somebody else's hands
             }
         }
+        // The main thread paying for a write itself: a deflate and a card
+        // write. Timed on its own so the log shows whether it is reached.
+        MC_SECTION("cache.save.runJob");
         runJob(job);
         return true;
     }
@@ -775,23 +793,37 @@ void ChunkCache::pump()
 const ChunkColumn* ChunkCache::load(i32 x, i32 z, ChunkColumn* scratch)
 {
     const i64 k = key(x, z);
+    // **Held by reference under the lock, copied after it is let go.** The
+    // generator reads up to eight neighbours for every column it makes, and
+    // this used to copy each one -- 46 KB in some forty allocations, measured
+    // at several milliseconds on the console's heap -- with `mutex_` held. That
+    // is the lock the render thread takes for every save, drop and load, so a
+    // world being generated held it for tens of milliseconds at a stretch and
+    // the frame waited behind it (`cache.save.install`, up to three seconds in
+    // the log). A column here is a `shared_ptr<const>`: nothing can change it
+    // under the copy, and a write replaces the pointer rather than the column.
+    std::shared_ptr<const ChunkColumn> held;
     {
         std::lock_guard<std::mutex> guard(mutex_);
         Entry* entry = find(k);
         if (entry != nullptr && entry->column != nullptr) {
-            *scratch = entry->column->clone();
+            held = entry->column;
             entry->used = ++clock_;
             ++stats_.hits;
-            return scratch;
+        } else {
+            bool exists = false;
+            if (groupSays(k, &exists) && !exists) {
+                // The world genuinely does not have it, and the index says so
+                // without a file operation. This is the common answer at the
+                // frontier and it used to be a failed open.
+                return nullptr;
+            }
+            ++stats_.misses;
         }
-        bool exists = false;
-        if (groupSays(k, &exists) && !exists) {
-            // The world genuinely does not have it, and the index says so
-            // without a file operation. This is the common answer at the
-            // frontier and it used to be a failed open.
-            return nullptr;
-        }
-        ++stats_.misses;
+    }
+    if (held != nullptr) {
+        *scratch = held->clone();
+        return scratch;
     }
 
     // A miss reads here rather than waiting on the I/O thread. The generation

@@ -124,12 +124,14 @@ void ContainerScreen::openInventory()
 {
     session_.openInventory();
     chestScroll_ = 0;
+    chestScrollFrac_ = 0.0f;
     rebuildArt();
     // The first slot of the hand: where the player was already looking, and
     // the only part of this screen that was on the last one.
     cursor_ = session_.slotCount() - item::kHotbarSlots;
     snapPointer();
     pointerShown_ = false;
+    touchLook_ = false;
     stickActive_ = false;
     ++serial_;
     drawnSerial_ = 0;
@@ -160,6 +162,7 @@ bool ContainerScreen::openBlock(tick::TickWorld& world, tick::TickWorld::Contain
     // the caller is not told to redraw for it.
     session_.takeChanged();
     chestScroll_ = 0;
+    chestScrollFrac_ = 0.0f;
     rebuildArt();
     // **The first slot that takes a stack.** On a workbench that is the grid's
     // first cell and not slot 0, which is the take-only result; on a furnace and
@@ -185,6 +188,7 @@ bool ContainerScreen::openMinecartChest(entity::MinecartSystem& carts, u32 cartI
     }
     session_.takeChanged();
     chestScroll_ = 0;
+    chestScrollFrac_ = 0.0f;
     rebuildArt();
     cursor_ = 0;
     snapPointer();
@@ -353,6 +357,21 @@ bool ContainerScreen::cursorCentre(int* x, int* y) const
     return true;
 }
 
+bool ContainerScreen::lookTarget(int* x, int* y) const
+{
+    if (pointerShown_) {
+        *x = int(pointerX_);
+        *y = int(pointerY_);
+        return true;
+    }
+    if (touchLook_) {
+        *x = int(lookX_);
+        *y = int(lookY_);
+        return true;
+    }
+    return cursorCentre(x, y);
+}
+
 bool ContainerScreen::scrollAtChestEdge(int dy)
 {
     if (dy == 0 || art_.chestWindowRows <= 0 || art_.chestWindowRows >= art_.chestRows) {
@@ -401,18 +420,57 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     // **The pointer follows the stick, or the finger.** A touch or the d-pad
     // puts it away and works on the slot they name; the stick brings it back.
     // Whatever it is over is the cursor.
+    // **The right stick scrolls a tall chest smoothly**: rows per second follow
+    // the tilt, the remainder is kept between frames, and the thumb shows it.
+    if (input.scrollY != 0.0f && art_.chestWindowRows > 0
+        && art_.chestWindowRows < art_.chestRows) {
+        constexpr float kRowsPerSecond = 12.0f;
+        chestScrollFrac_ += input.scrollY * kRowsPerSecond * input.dt;
+        while (chestScrollFrac_ >= 1.0f) {
+            chestScrollFrac_ -= 1.0f;
+            if (!scrollChest(1)) {
+                chestScrollFrac_ = 0.0f;
+                break;
+            }
+        }
+        while (chestScrollFrac_ <= -1.0f) {
+            chestScrollFrac_ += 1.0f;
+            if (!scrollChest(-1)) {
+                chestScrollFrac_ = 0.0f;
+                break;
+            }
+        }
+        if ((chestScroll_ == 0 && chestScrollFrac_ < 0.0f)
+            || (chestScroll_ == art_.chestRows - art_.chestWindowRows
+                && chestScrollFrac_ > 0.0f)) {
+            chestScrollFrac_ = 0.0f;
+        }
+    } else {
+        chestScrollFrac_ = 0.0f;
+    }
     int stepDx = input.stepX, stepDy = input.stepY;
     if (input.touched) {
         pointerShown_ = false;
         stickActive_ = false;
+        touchLook_ = true;
         pointerX_ = float(input.touchX);
         pointerY_ = float(input.touchY);
         updateHover();
     } else if (stepDx != 0 || stepDy != 0) {
         pointerShown_ = false;
         stickActive_ = false;
+        touchLook_ = false;
     } else {
         driveStick(input);
+    }
+    if (input.touchHeld) {
+        // Only where the player looks: hover and the cursor stay with the press.
+        touchLook_ = true;
+        lookX_ = float(input.heldX);
+        lookY_ = float(input.heldY);
+    } else if (input.touched) {
+        lookX_ = pointerX_;
+        lookY_ = pointerY_;
     }
     if (pointerShown_) {
         updateHover();
@@ -616,7 +674,10 @@ void ContainerScreen::drawChestScrollBar(GuiDraw& gui, GuiDraw::List* list, int 
         thumb = kWidth;
     }
     const int span = rows - window;
-    const int offset = span <= 0 ? 0 : (height - thumb) * art_.chestFirstRow / span;
+    const int offset = span <= 0
+        ? 0
+        : int((height - thumb) * (float(art_.chestFirstRow) + chestScrollFrac_)
+              / float(span));
     gui.fill(list, x, top + offset, kWidth, thumb, kPanel);
     gui.fill(list, x, top + offset, kWidth, 1, kPanelLight);
     gui.fill(list, x, top + offset, 1, thumb, kPanelLight);

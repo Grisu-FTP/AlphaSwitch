@@ -55,6 +55,9 @@ namespace {
 const char* const kRoot = "sdmc:/alpha";
 
 // a1.1.2's "NORMAL", and what an unset render distance plays as.
+// The debug overlay's line pitch: an 8-pixel glyph and two of air.
+constexpr int kDebugRowPitch = 10;
+
 constexpr int kDefaultMeshDistance = 8;
 
 // Under the Homebrew Menu's album launch the process is a library applet: its
@@ -115,6 +118,7 @@ MemoryPlan App::memoryPlan(usize reclaimable) const
         total = total / 100 * kAppletHeapPercent;
     }
     const MemoryPlan plan = planMemory(free > total ? total : free, total, meshDistance());
+    livePlan_ = plan;
     logPrintf("memory: heap %u MB, %u MB free, distance %d -> meshes %u MB (x2), columns %u MB, "
               "cache %u+%u MB",
               unsigned(total >> 20), unsigned(free >> 20), meshDistance(),
@@ -179,6 +183,11 @@ bool App::init()
     tvAspect_ = float(tvWidth_) / float(tvHeight_);
 
     startSectionProfiling(kRoot);
+#ifndef MC_PROFILE
+    // Said here because a build without the timer never reaches the lines in
+    // `startSectionProfiling`, and silence reads the same as a missing file.
+    logPrintf("profile: this build has NO section timer (configure with -DPROFILE=ON)");
+#endif
 
     std::vector<u8> atlas;
     texture::buildDevArt(&atlas);
@@ -251,6 +260,7 @@ bool App::init()
     menu_ = std::make_unique<Menu>();
     menu_->init(fs_, std::string(kRoot) + "/saves", &settings_, settingsPath_);
     menu_->setSound(sound_.get());
+    menu_->setDebugOptions(&debugOptions_);
     // **After the menu, not before it**: the pack is what the menu's preview
     // paints its diorama and its Default skin with, and a pack applied to
     // nothing would have to be applied again the moment the menu appeared.
@@ -1281,6 +1291,14 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
     // walking: the window takes it from the player (see `gameInput`).
     in.pointerX = stickDeadzone(pad.leftStick.x);
     in.pointerY = -stickDeadzone(pad.leftStick.y);
+    in.scrollY = -stickDeadzone(pad.rightStick.y);
+    if (touchHeld_) {
+        int originX = 0, originY = 0;
+        containerOrigin(&originX, &originY);
+        in.touchHeld = true;
+        in.heldX = (touchX_ - list_.originX) / list_.scale - originX;
+        in.heldY = (touchY_ - list_.originY) / list_.scale - originY;
+    }
     in.dt = dt;
     if (touchNew_ && !touchTaken_) {
         touchTaken_ = true;
@@ -1967,7 +1985,17 @@ void App::frame(float dt)
     }
 
     if (mode_ == Mode::Playing) {
-        if ((pad.trigger & PAD_BUTTON_PLUS) != 0) {
+        // **- and Y together open the debug menu**: a pause screen over the
+        // world with the overlay's switches. Either button may land last.
+        constexpr u32 kDebugCombo = PAD_BUTTON_MINUS | PAD_BUTTON_Y;
+        if ((pad.hold & kDebugCombo) == kDebugCombo && (pad.trigger & kDebugCombo) != 0
+            && (pad.trigger & ~triggerTaken_ & kDebugCombo) != 0) {
+            closeInventory();
+            closeCreative();
+            triggerTaken_ |= kDebugCombo;
+            mode_ = Mode::Paused;
+            menu_->open(Menu::Screen::Debug);
+        } else if ((pad.trigger & PAD_BUTTON_PLUS) != 0) {
             closeInventory();
             closeCreative();
             mode_ = Mode::Paused;
@@ -2256,8 +2284,17 @@ void App::frame(float dt)
     renderer_->setCamera(camera, tvAspect_);
     const i32 cx = chunkOf(camera.x), cz = chunkOf(camera.z);
     int sectionY = int(std::floor(camera.y / 16.0));
-    sectionY = sectionY < 0 ? 0 : (sectionY > 7 ? 7 : sectionY);
-    chunks_->beginFrame(frame_, renderer_->frustum(), cx, sectionY, cz);
+    // Not clamped here: `buildVisibleSet` clamps for its start and, when the
+    // camera is outside the world's height, uses the raw value to seed every
+    // column instead of dying in the one section nearest the eye.
+    // **The eye is what turns the horizon culler on.** Without it
+    // `buildVisibleSet` falls back to the frustum and the air-connectivity
+    // masks, and over open ground the masks reach every section behind a hill
+    // through the sky above it. Measured from the camera chunk's corner on x
+    // and z and in absolute blocks on y, which is the frustum's own space.
+    const Vec3 eye{float(camera.x - double(cx) * 16.0), float(camera.y),
+                   float(camera.z - double(cz) * 16.0)};
+    chunks_->beginFrame(frame_, renderer_->frustum(), cx, sectionY, cz, &eye);
     render::WorldStreamer::Budget budget;
     budget.columnsPerFrame = 4;
     budget.generatedPerFrame = 2;
@@ -2404,12 +2441,12 @@ void App::drawInventoryPlayer()
     texture::skinOrigin(texture::EntitySkin::Player, &pageX, &pageY);
     MenuPreview::PlayerPose pose;
     pose.ageTicks = float(tickCount_) + partial_;
-    // **`lo`'s mouse-follow, with the selected slot as the mouse**: the offset
+    // **`lo`'s mouse-follow, with the pointer, the last touch or the selected slot as the mouse**: the offset
     // from (51, 25) -- the head -- goes through `atan(d / 40)`, and the body
     // turns 20 degrees of it towards the pointer while the head tips 20 degrees
     // of the vertical. (The window's own placement above is `lo`'s too.)
     int slotX = 0, slotY = 0;
-    if (container_->cursorCentre(&slotX, &slotY)) {
+    if (container_->lookTarget(&slotX, &slotY)) {
         constexpr float kToRadians = 3.14159265f / 180.0f;
         const float dx = float(slotX - kFootX);
         const float dy = float(slotY - (kFootY - 50));
@@ -2438,6 +2475,95 @@ void App::drawInventoryPlayer()
                       originX + kBoxX, originY + kBoxY, kBoxW, kBoxH, pose);
 }
 
+void App::buildDebugRows(GuiDraw::List* list, int top)
+{
+    constexpr u32 kWhite = 0xFFFFFFFFu;
+    char line[96];
+    int y = top;
+    const auto row = [&]() {
+        gui_->text(list, 2, y, line, kWhite);
+        y += kDebugRowPitch;
+    };
+
+    if (debugOptions_.coordinates) {
+        const Camera c = game_->camera(partial_);
+        std::snprintf(line, sizeof(line), "XYZ: %.2f / %.2f / %.2f", c.x, c.y, c.z);
+        row();
+    }
+    if (debugOptions_.entities) {
+        const EntityStats live = game_->entityStats();
+        std::snprintf(line, sizeof(line),
+                      "Entities: %d (%d animals, %d monsters, %d drops, %d vehicles) +%d particles",
+                      live.animals + live.monsters + live.drops + live.vehicles, live.animals,
+                      live.monsters, live.drops, live.vehicles, live.particles);
+        row();
+    }
+    if (debugOptions_.performance) {
+        debugStats_.update(monotonicNanos());
+        const DebugStats::Snapshot& s = debugStats_.snapshot();
+        if (s.fps >= 0.0f) {
+            std::snprintf(line, sizeof(line), "FPS: %.1f", double(s.fps));
+        } else {
+            std::snprintf(line, sizeof(line), "FPS: ...");
+        }
+        row();
+        for (int core = 0; core < DebugStats::kCores; ++core) {
+            if (s.cpu[core] >= 0) {
+                std::snprintf(line, sizeof(line), "CPU %d: %d%%", core, s.cpu[core]);
+            } else {
+                std::snprintf(line, sizeof(line), "CPU %d: n/a", core);
+            }
+            row();
+        }
+        if (s.ramTotal != 0) {
+            std::snprintf(line, sizeof(line), "RAM (heap): %u / %u MB (%u%%)",
+                          unsigned(s.ramUsed >> 20), unsigned(s.ramTotal >> 20),
+                          unsigned(u64(s.ramUsed) * 100 / s.ramTotal));
+        } else {
+            std::snprintf(line, sizeof(line), "RAM: n/a");
+        }
+        row();
+        // **The pools the heap is shared out into**, each against its cap.
+        constexpr double kMb = 1.0 / (1024.0 * 1024.0);
+        if (chunks_ != nullptr) {
+            const render::VboPool::Stats& pool = chunks_->pool().stats();
+            std::snprintf(line, sizeof(line),
+                          "  Meshes: %.1f used, %.1f held / %.1f MB budget (%d sections)",
+                          double(pool.resident) * kMb, double(pool.reserved) * kMb,
+                          double(livePlan_.meshBudgetBytes) * kMb, pool.residents);
+            row();
+            // **What the visibility walk did this frame**: how many sections it
+            // reached, how many the frustum and the horizon turned away, and
+            // how many were drawn. A hill that costs core 0 should show up as
+            // `drawn` jumping while `horizon` stays at zero.
+            const render::ChunkRenderer::FrameStats& walk = chunks_->frameStats();
+            std::snprintf(line, sizeof(line),
+                          "  Walk: %d reached, %d frustum, %d horizon, %d drawn",
+                          walk.sectionsVisited, walk.rejectedByFrustum, walk.rejectedByHorizon,
+                          walk.drawn);
+            row();
+        }
+        if (streamer_ != nullptr) {
+            const render::WorldStreamer::Stats& st = streamer_->stats();
+            std::snprintf(line, sizeof(line), "  Columns: %.1f / %.1f MB (%d resident)",
+                          double(st.blockBytes) * kMb, double(livePlan_.columnBudgetBytes) * kMb,
+                          st.columnsResident);
+            row();
+            std::snprintf(line, sizeof(line),
+                          "  Chunk cache: clean %.1f / %.1f MB, dirty %.1f / %.1f MB",
+                          double(st.io.cleanBytes) * kMb, double(livePlan_.cleanCacheBytes) * kMb,
+                          double(st.io.dirtyBytes) * kMb, double(st.io.dirtyCapBytes) * kMb);
+            row();
+        }
+        if (s.gpu >= 0) {
+            std::snprintf(line, sizeof(line), "GPU: %d%%", s.gpu);
+        } else {
+            std::snprintf(line, sizeof(line), "GPU: n/a");
+        }
+        row();
+    }
+}
+
 void App::draw()
 {
     perf_.stage(FrameProfiler::Stage::Build);
@@ -2452,6 +2578,10 @@ void App::draw()
     // hotbar, one of them stale as soon as a stack moved.
     const bool hudShown = worldShown && !screenShown && !paletteShown
                           && worldSettings_.gamemode != settings::Gamemode::Spectator;
+
+    // The sampler lives exactly as long as its row is on screen: off in the
+    // menus and with no world, so nothing of it runs for anyone not debugging.
+    debugStats_.setPerformance(hudShown && debugOptions_.performance);
 
     HudState hudState;
     if (hudShown) {
@@ -2479,6 +2609,17 @@ void App::draw()
     GuiDraw::List* list = &list_;
     if (hudShown) {
         hud_->build(*gui_, list, hudState);
+        // **The real game's version line**, top left, when the player asks.
+        int debugTop = 2;
+        if (settings_.showVersion) {
+            gui_->text(list, 2, 2, "Alpha 1.1.2", 0xFFFFFFFFu);
+            debugTop += kDebugRowPitch;
+        }
+        // **One row per line, under the version line when it is up**, so the
+        // two never overlap. Does nothing -- reads nothing -- with every row off.
+        if (debugOptions_.any()) {
+            buildDebugRows(list, debugTop);
+        }
     }
     // **The chat is drawn wherever the overlay is**, and while a container
     // screen is up too: a message that arrives while the player is in their

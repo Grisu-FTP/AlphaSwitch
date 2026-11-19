@@ -1,12 +1,37 @@
 # Toolchain setup
 
-AlphaSwitch builds two ways from one tree:
+AlphaSwitch builds for the Switch, the Switch 2 and the host from one tree:
 
 | Target | Command | What it is for |
 |---|---|---|
 | Switch | `make` | `build/<ver>/AlphaSwitch-<ver>.nro` — the game, for the Homebrew Menu |
 | Switch title | `make nsp` | `build/<ver>/nsp-out/<title id>.nsp` — the same binary, installable |
+| Switch 2 | `make TARGET=switch2` | `build/switch2-<ver>/AlphaSwitch2-<ver>.nro` — native Switch 2 build (libounce) |
+| Switch 2 title | `make TARGET=switch2 nsp` | `build/switch2-<ver>/nsp-out/<title id>.nsp` — its own title ID |
 | Host | `make host && make test` | core + tests under ASan/UBSan, the CLI harness |
+
+## The Switch 2 devkit (libounce)
+
+The Switch 2 target uses [libounce](https://github.com/ouncebrew/libounce) (libnx with Switch 2
+support) instead of libnx, from the `[ounce]` pacman repository
+([setup](https://github.com/ouncebrew/pacman)):
+
+```sh
+curl -fsSLO https://pkg.ouncebrew.org/ounce.gpg
+sudo dkp-pacman-key --add ounce.gpg
+sudo dkp-pacman-key --lsign-key DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29
+# add to /opt/devkitpro/pacman/etc/pacman.conf:  [ounce]  Server = https://pkg.ouncebrew.org
+sudo dkp-pacman -Sy libounce ouncevk libkaihen
+```
+
+`TARGET=switch2` uses `$DEVKITPRO/portlibs/switch2/bin/aarch64-none-elf-cmake` (libounce's
+`Switch2.cmake` toolchain). It defines `NINTENDO_SWITCH2` for CMake and `__SWITCH__` **and**
+`__SWITCH2__` for the compiler, so Switch code compiles unchanged and Switch 2-only code is guarded
+with `__SWITCH2__` (e.g. `debug_stats.cpp`: the Tegra X1 nvgpu PMU ioctl is Switch 1 only). The
+Switch 2 build is its own title: `versions/<id>.json` `switch2.titleId` / `switch2.appTitle` (ID blocks: `build-versions.md`),
+and every file is named `AlphaSwitch2-<ver>.*`. **Switch 2 builds link and are not run on hardware
+by CI**; CI packs no NSP for the Switch 2 (the NSP path is untested on a Switch 2, and it is not
+known that the Switch 1 keys and hacBrewPack apply), so its releases carry the NRO only.
 
 ## devkitPro for the Switch
 

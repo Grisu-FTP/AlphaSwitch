@@ -303,6 +303,41 @@ void buildVisibleSet(const SectionField& field, const Frustum& frustum,
             + static_cast<usize>(startY)] = visitStamp;
     queue.push_back(Step{cameraChunkX, cameraChunkZ, static_cast<i16>(startY), -1});
 
+    // **A camera above the build limit (or below bedrock) seeds every column.**
+    // The walk only expands through sections the frustum accepts, and the one
+    // it starts in is clamped to the top row -- which, with the eye 70 blocks
+    // higher, is almost straight down. Its neighbours fall outside the view
+    // cone, the walk ends on the spot and the whole world is culled at once.
+    // A ray from out there really does enter each column through its top
+    // face, so the top row of every column in range is a start of its own,
+    // entered from the open side, nearest ring first to keep the draw order
+    // near-to-far. The usual walk then goes down from each; the monotone rule
+    // still holds because every seed is on a line from the eye.
+    if (cameraSectionY < 0 || cameraSectionY >= SectionField::kSectionsY) {
+        const i16 entry = static_cast<i16>(cameraSectionY < 0 ? mesh::kFaceNegY : mesh::kFacePosY);
+        const int half = edge / 2;
+        for (int r = 1; r <= half; ++r) {
+            for (int dz = -r; dz <= r; ++dz) {
+                const int stride = (dz == -r || dz == r) ? 1 : 2 * r;
+                for (int dx = -r; dx <= r; dx += stride) {
+                    const i32 nx = cameraChunkX + dx;
+                    const i32 nz = cameraChunkZ + dz;
+                    const int cell = field.cellOf(nx, nz);
+                    if (cell < 0) {
+                        continue;
+                    }
+                    u16& stamp = visited[static_cast<usize>(cell) * SectionField::kSectionsY
+                                         + static_cast<usize>(startY)];
+                    if (stamp == visitStamp) {
+                        continue;
+                    }
+                    stamp = visitStamp;
+                    queue.push_back(Step{nx, nz, static_cast<i16>(startY), entry});
+                }
+            }
+        }
+    }
+
     for (usize head = 0; head < queue.size(); ++head) {
         const Step step = queue[head];
         const bool isCamera = head == 0;

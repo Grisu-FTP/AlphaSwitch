@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that a finished Switch build carries what a console will look for.
 
-    tools/check_switch_build.py <build dir> <version> [--nsp file.nsp]
+    tools/check_switch_build.py <build dir> <version> [--target switch|switch2] [--nsp file.nsp]
 
 An NRO that lost its icon or an NSP with another version's title ID both build
 without a word and only show up on a console, so CI reads them back here:
@@ -107,13 +107,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=pathlib.Path, help="the version's build directory")
     parser.add_argument("version", help="version id, e.g. a1.1.2")
+    parser.add_argument("--target", choices=("switch", "switch2"), default="switch",
+                        help="which console's build this is (names, title ID)")
     parser.add_argument("--nsp", type=pathlib.Path, help="the packed title, if there is one")
     args = parser.parse_args()
 
     manifest = json.loads((REPO / "versions" / f"{args.version}.json").read_text())
-    title_id = int(manifest["packaging"]["titleId"], 16)
+    name = "AlphaSwitch"
+    if args.target == "switch2":
+        # The same overrides tools/configure.py applies.
+        override = manifest["switch2"]
+        manifest = {**manifest, "appTitle": override.get("appTitle", manifest["appTitle"])}
+        title_id = int(override["titleId"], 16)
+        name = "AlphaSwitch2"
+    else:
+        title_id = int(manifest["packaging"]["titleId"], 16)
 
-    check_nro(args.build / f"AlphaSwitch-{args.version}.nro", manifest, title_id)
+    check_nro(args.build / f"{name}-{args.version}.nro", manifest, title_id)
     check_npdm(args.build / ".dkp-generated" / "alphaswitch_exefs" / "main.npdm", title_id)
     if args.nsp is not None:
         check_nsp(args.nsp)

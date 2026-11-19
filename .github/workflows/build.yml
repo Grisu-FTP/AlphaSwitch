@@ -6,7 +6,12 @@
 # at all. That is deliberate -- an artifact that boots but silently broke shared
 # world or entity code for another version is worse than no artifact.
 #
-# Artifacts are named AlphaSwitchR<n><version>, e.g. AlphaSwitchR1a1.1.2.nro --
+# Every version is built twice: for the Switch (libnx, devkitPro) and for the
+# Switch 2 (libounce, the ounce devkit). Switch 2 files are named AlphaSwitch2...
+#
+# Artifacts are named AlphaSwitchR<n><version>, e.g. AlphaSwitchR1a1.1.2.nro,
+# and AlphaSwitch2R<n><version> for the Switch 2 (an NRO only: no NSP is packed
+# for the Switch 2) --
 # <n> is this workflow's run number, which increments on every push. Nothing else
 # in the build carries it: the title and the title ID stay per-version, so
 # different Minecraft versions install side by side and every build of one
@@ -114,6 +119,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   build:
+    name: build (${{ matrix.target }}, ${{ matrix.version }})
     needs: [versions, test]
     runs-on: ubuntu-latest
     # devkitA64, libnx, switch-tools, switch-cmake and the Switch portlibs all
@@ -126,6 +132,13 @@ jobs:
       fail-fast: false
       matrix:
         version: ${{ fromJSON(needs.versions.outputs.matrix) }}
+        # switch: libnx. switch2: libounce, same sources, its own title.
+        target: [switch, switch2]
+        include:
+          - target: switch
+            bin: AlphaSwitch
+          - target: switch2
+            bin: AlphaSwitch2
 
     steps:
       - uses: actions/checkout@v4
@@ -138,6 +151,7 @@ jobs:
       # devkitPro does not ship hacBrewPack and the original repository is gone,
       # so it is built from the mirror at a pinned tag. It takes seconds.
       - name: Build hacBrewPack
+        if: matrix.target == 'switch'
         run: |
           git clone --depth 1 --branch v3.05 \
             https://github.com/rlaphoenix/hacBrewPack.git /tmp/hacbrewpack
@@ -151,6 +165,7 @@ jobs:
       # pkg.devkitpro.org answers Actions runners with a 403 often enough that
       # an unconditional `dkp-pacman -Sy` fails builds that had everything.
       - name: Ensure the libraries are present
+        if: matrix.target == 'switch'
         run: |
           libs="$DEVKITPRO/portlibs/switch/lib"
           needed="libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a libz.a libvorbisidec.a libogg.a"
@@ -162,25 +177,67 @@ jobs:
           done
           for lib in $needed; do test -f "$libs/$lib"; done
 
+      # The Switch 2 toolchain is not in devkitPro's own repositories: libounce,
+      # OunceVK (EGL/GLES) and libkaihen come from the [ounce] repository
+      # (https://github.com/ouncebrew/pacman). The repository's signing key is
+      # imported and locally signed, as its README describes. The Switch 1
+      # portlibs (zlib, Vorbis) are found as a fallback, so they are installed
+      # too. This installs the repository's *current* packages: the build is
+      # only as reproducible as that repository is, and the version that was
+      # used is printed so a break can be traced to it.
+      - name: Install the Switch 2 devkit (libounce)
+        if: matrix.target == 'switch2'
+        run: |
+          grep -q '^\[ounce\]' /opt/devkitpro/pacman/etc/pacman.conf || \
+            printf '\n[ounce]\nServer = https://pkg.ouncebrew.org\n' >> /opt/devkitpro/pacman/etc/pacman.conf
+          curl -fsSLO https://pkg.ouncebrew.org/ounce.gpg
+          dkp-pacman-key --add ounce.gpg
+          dkp-pacman-key --lsign-key DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29
+          dkp-pacman -Sy --noconfirm --needed libounce ouncevk libkaihen \
+            switch-zlib switch-libvorbisidec
+          dkp-pacman -Q libounce ouncevk libkaihen
+          # The same assertion as the Switch 1 step: a missing library would
+          # otherwise be a silent build, or a link error far from its cause.
+          for lib in libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a; do
+            test -f "$DEVKITPRO/portlibs/switch2/lib/$lib"
+          done
+          for lib in libz.a libvorbisidec.a libogg.a; do
+            test -f "$DEVKITPRO/portlibs/switch/lib/$lib"
+          done
+          test -x "$DEVKITPRO/portlibs/switch2/bin/aarch64-none-elf-cmake"
+
+      # The only difference between the two consoles is which wrapper (and so
+      # which toolchain file) configures the build.
       - name: Configure
         run: |
-          "$DEVKITPRO/portlibs/switch/bin/aarch64-none-elf-cmake" \
-            -S . -B "build-ci/${{ matrix.version }}" \
+          if [ "${{ matrix.target }}" = "switch2" ]; then
+            cmake_nx="$DEVKITPRO/portlibs/switch2/bin/aarch64-none-elf-cmake"
+          else
+            cmake_nx="$DEVKITPRO/portlibs/switch/bin/aarch64-none-elf-cmake"
+          fi
+          "$cmake_nx" \
+            -S . -B "build-ci/${{ matrix.target }}/${{ matrix.version }}" \
             -DMCVER="${{ matrix.version }}" -DCMAKE_BUILD_TYPE=Release
 
       # The default target makes the NRO and the ExeFS the NSP is packed from.
       - name: Build NRO
-        run: cmake --build "build-ci/${{ matrix.version }}" -j"$(nproc)"
+        run: cmake --build "build-ci/${{ matrix.target }}/${{ matrix.version }}" -j"$(nproc)"
 
       # The keys exist only inside this step. `secrets` cannot be read from a
       # step's `if`, so whether there are any is decided in the shell.
+      #
+      # Switch 1 only. Nothing shows that hacBrewPack's NCAs, or these keys, make
+      # an installable title on a Switch 2, so its builds ship the NRO alone.
+      # The steps below read `steps.nsp.outputs.built`, which is empty (not
+      # "true") when this one is skipped.
       - name: Pack the NSP
         id: nsp
+        if: matrix.target == 'switch'
         env:
           KEYS_B64: ${{ secrets.SWITCH_PROD_KEYS_B64 }}
         run: |
           if [ -z "$KEYS_B64" ]; then
-            echo "::warning title=No NSP::The SWITCH_PROD_KEYS_B64 secret is not set, so ${{ matrix.version }} has an NRO and no NSP. See docs/toolchain-setup.md."
+            echo "::warning title=No NSP::The SWITCH_PROD_KEYS_B64 secret is not set, so ${{ matrix.version }} has an NRO and no NSP for ${{ matrix.target }}. See docs/toolchain-setup.md."
             echo "built=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -188,29 +245,29 @@ jobs:
           export KEYS
           trap 'rm -f "$KEYS"' EXIT
           printf '%s' "$KEYS_B64" | base64 -d > "$KEYS"
-          tools/make_nsp.sh "build-ci/${{ matrix.version }}" "${{ matrix.version }}"
+          tools/make_nsp.sh "build-ci/${{ matrix.target }}/${{ matrix.version }}" "${{ matrix.version }}" "${{ matrix.bin }}"
           echo "built=true" >> "$GITHUB_OUTPUT"
 
       # The icon, the title and the title ID are what a build can lose silently:
       # it still installs and runs. Better found here than on a console.
       - name: Check the NRO and the NSP
         run: |
-          base="build-ci/${{ matrix.version }}"
+          base="build-ci/${{ matrix.target }}/${{ matrix.version }}"
           nsp=()
           if [ "${{ steps.nsp.outputs.built }}" = "true" ]; then
             nsp=(--nsp "$base"/nsp-out/*.nsp)
           fi
-          python3 tools/check_switch_build.py "$base" "${{ matrix.version }}" "${nsp[@]}"
+          python3 tools/check_switch_build.py "$base" "${{ matrix.version }}" --target "${{ matrix.target }}" "${nsp[@]}"
 
       # docs/build-versions.md asks for this: cross-version code growth should
       # be a number in the build log, not a surprise on a console.
       - name: Report code size
         run: |
           {
-            echo "### ${{ matrix.version }} sections"
+            echo "### ${{ matrix.target }} ${{ matrix.version }} sections"
             echo '```'
             "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-size" -A -d \
-              "build-ci/${{ matrix.version }}/AlphaSwitch-${{ matrix.version }}.elf" \
+              "build-ci/${{ matrix.target }}/${{ matrix.version }}/${{ matrix.bin }}-${{ matrix.version }}.elf" \
               | grep -E "^(section|\.text|\.rodata|\.data|\.bss|Total)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -218,10 +275,10 @@ jobs:
       - name: Name the build
         id: name
         run: |
-          name="AlphaSwitchR${{ github.run_number }}${{ matrix.version }}"
-          base="build-ci/${{ matrix.version }}"
+          name="${{ matrix.bin }}R${{ github.run_number }}${{ matrix.version }}"
+          base="build-ci/${{ matrix.target }}/${{ matrix.version }}"
           mkdir -p dist
-          cp "$base/AlphaSwitch-${{ matrix.version }}.nro" "dist/$name.nro"
+          cp "$base/${{ matrix.bin }}-${{ matrix.version }}.nro" "dist/$name.nro"
           if [ "${{ steps.nsp.outputs.built }}" = "true" ]; then
             cp "$base"/nsp-out/*.nsp "dist/$name.nsp"
           fi
@@ -256,13 +313,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Every version's build, flattened into one directory. The build job
-      # uploads one artifact per version, all named AlphaSwitchR<n><version>.
+      # Every version's build for both consoles, flattened into one directory.
+      # The build job uploads one artifact per version and console, named
+      # AlphaSwitchR<n><version> or AlphaSwitch2R<n><version>.
       - name: Collect every version's binaries
         uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: AlphaSwitchR${{ github.run_number }}*
+          pattern: AlphaSwitch*R${{ github.run_number }}*
           merge-multiple: true
 
       - name: Write the release notes

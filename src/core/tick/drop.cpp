@@ -120,9 +120,8 @@ void blockDestroyedByPlayer(TickWorld& world, i32 x, int y, i32 z, block::BlockI
         return;
     }
 
-    // `BlockCrops`'s method:
-    //
-    // Three seed attempts per break. Each is skipped when a draw below 15 exceeds the level value; otherwise a seed item appears at a random point in the middle 70% of the cell, with a pickup delay of 10 ticks.
+    // `BlockCrops`'s method: three passes, each succeeding on `nextInt(15) <= metadata`, each
+    // spawning one seed item at a random offset inside the cell with a pickup delay of 10.
     //
     // **The roll is `nextInt(15) <= metadata`**, so each of the three passes
     // succeeds (stage + 1) times in fifteen: one in fifteen for a crop planted

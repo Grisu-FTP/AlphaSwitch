@@ -48,7 +48,9 @@
 #include "core/texture/pack_list.hpp"
 #include "core/texture/skin_list.hpp"
 #include "core/world/format/converter.hpp"
+#include "core/world/size_scan.hpp"
 #include "core/world/world_list.hpp"
+#include "platform/switch/debug_stats.hpp"
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
 #include "platform/switch/menu_preview.hpp"
@@ -118,6 +120,8 @@ public:
         WorldSettings,
         ExtraSettings,
         Options,
+        // Settings that fit nowhere else. See `kMiscVersion`.
+        MiscSettings,
         TexturePacks,
         PickJar,
         Skins,
@@ -148,6 +152,8 @@ public:
         // status line, a code where there is one, and a way out.
         Transfer,
         Pause,
+        // The debug overlay's switches, opened over the world with - and Y.
+        Debug,
         GameOver,
         Loading,
     };
@@ -176,7 +182,12 @@ public:
     // Settings with the result said.
     using ConvertFrame = void (*)(void* context, const char* stage, u32 done, u32 total);
     void runConvert(ConvertFrame frame, void* context);
-    bool inGameScreen() const { return screen_ == Screen::Pause || screen_ == Screen::GameOver; }
+    bool inGameScreen() const
+    {
+        return screen_ == Screen::Pause || screen_ == Screen::Debug || screen_ == Screen::GameOver;
+    }
+    // The three debug switches the Debug screen edits; owned by the caller.
+    void setDebugOptions(DebugOptions* options) { debug_ = options; }
 
     // ---------------------------------------------------------------------
     // Multiplayer.
@@ -295,7 +306,7 @@ public:
     // with what was typed.
     enum class Edit {
         None, Name, Seed, ServerName, ServerAddress, ServerPort, Chat, ServerUrl, JoinCode,
-        ImportWorldName, TransferCode
+        ImportWorldName, TransferCode, RenameWorld
     };
     Edit pendingEdit() const { return edit_; }
     std::string editInitial() const;
@@ -390,6 +401,7 @@ private:
     void layoutRows(const std::vector<Row>& list, int width, int height, int* top, int* pitch,
                     int* gap, int* first, int* visible) const;
 
+    DebugOptions* debug_ = nullptr;
     io::FileSystem* fs_ = nullptr;
     std::string savesDir_;
     settings::GameSettings* settings_ = nullptr;
@@ -422,6 +434,8 @@ private:
     world::WorldFormat convertTarget_ = world::WorldFormat::Unknown;
     world::format::ConvertEstimate convertEstimate_;
     void beginConvert();
+    // Measures the chosen world off the frame, for the World Settings row.
+    world::SizeScan sizeScan_;
     std::vector<world::WorldEntry> worlds_;
     std::vector<net::ServerEntry> servers_;
     // The row `EditServer` is changing, -1 for one being added, and its

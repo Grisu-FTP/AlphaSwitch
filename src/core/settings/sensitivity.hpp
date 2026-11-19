@@ -3,11 +3,8 @@
 // How fast the view turns, as a1.1.2's own slider.
 //
 // **The curve is the jar's, read off `EntityRenderer`'s method** -- `EntityRenderer`'s camera
-// update, where the mouse delta is scaled before it reaches the player:
-//
-//     float f  = settings.c * 0.6F + 0.2F;   // fr.c, the Sensitivity slider
-//     float f1 = f * f * f * 8.0F;
-//     turn(mouse.dx * f1, mouse.dy * f1);
+// update, where the mouse delta is scaled before it reaches the player: the slider value
+// maps to `f = c * 0.6 + 0.2`, and the delta is multiplied by `f^3 * 8`.
 //
 // a field of another original class is 0..1 and defaults to **0.5**, and the label `fr` prints for it is
 // the slider value times 200, truncated with a `%` -- so the slider a player

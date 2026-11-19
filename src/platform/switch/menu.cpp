@@ -9,6 +9,7 @@
 #include "core/util/seed_text.hpp"
 #include "core/world/level_data.hpp"
 #include "platform/switch/network.hpp"
+#include "platform/switch/perf.hpp"
 #include "version_slots.hpp"
 
 #include "platform/switch/log.hpp"
@@ -69,6 +70,9 @@ enum : int {
     kWsInfo = 400,
     kWsGamemode,
     kWsDifficulty,
+    kWsSize,
+    kWsStorage,
+    kWsConvert,
     kWsDelete,
     kWsExtra,
     kWsExport,
@@ -97,6 +101,15 @@ enum : int {
     kOptProfile,
     kOptInfo,
     kOptBack,
+    kOptMisc,
+
+    kMiscVersion = 1700,
+    kMiscBack,
+
+    kDebugCoords = 750,
+    kDebugEntities,
+    kDebugPerf,
+    kDebugResume,
 
     kPauseResume = 700,
     kPauseWorld,
@@ -359,6 +372,9 @@ void Menu::open(Screen screen)
     if (screen == Screen::Worlds) {
         refreshWorlds();
     }
+    if (screen == Screen::WorldSettings && !editingLive_ && !selectedDir_.empty()) {
+        sizeScan_.start(*fs_, selectedDir_);
+    }
     if (screen == Screen::TexturePacks) {
         refreshPacks();
     }
@@ -488,18 +504,38 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
     case Screen::WorldSettings: {
         const settings::WorldSettings* world = target();
         const bool have = world != nullptr;
-        value(kWsInfo, "World", editingLive_ ? liveName_ : selectedName_, false, 0);
-        value(kWsGamemode, "Gamemode",
-              have ? settings::gamemodeLabel(world->gamemode) : std::string("-"), have, 1);
+        value(kWsInfo, "World Name", editingLive_ ? liveName_ : selectedName_, !editingLive_, 0);
         value(kWsDifficulty, "Difficulty",
-              have ? settings::difficultyLabel(world->difficulty) : std::string("-"), have, 1);
+              have ? settings::difficultyLabel(world->difficulty) : std::string("-"), have, 0);
+        value(kWsGamemode, "Gamemode",
+              have ? settings::gamemodeLabel(world->gamemode) : std::string("-"), have, 0);
+        {
+            // **Measured on a thread** (see size_scan.hpp); the row says so
+            // until the walk answers.
+            std::string size = "-";
+            world::WorldSize measured;
+            if (!editingLive_ && sizeScan_.result(&measured)) {
+                char text[32];
+                formatBytes(measured.onDiskBytes, text, sizeof(text));
+                size = text;
+            } else if (!editingLive_ && sizeScan_.running()) {
+                size = "loading...";
+            }
+            value(kWsSize, "Storage Size", size, false, 1);
+        }
+        const bool known = !editingLive_
+            && (chosenFormat_ == world::WorldFormat::Folder
+                || chosenFormat_ == world::WorldFormat::Packed);
+        const bool packed = chosenFormat_ == world::WorldFormat::Packed;
+        value(kWsStorage, "Storage Type", known ? (packed ? "Packed" : "Folder") : "-", false, 1);
+        button(kWsConvert, packed ? "Convert to Folder..." : "Convert to Packed...", known, 1);
+        button(kWsExtra, "Extra Settings...", have, 2);
+        button(kWsExport, "Export over the Internet...", have && !editingLive_, 2);
         // **Not the world that is streaming.** A world being played cannot be
         // deleted from under itself, which is 3DAlpha's rule as well, and the
         // same reason Export reads this world off the card on a worker rather
         // than while it is open.
-        button(kWsDelete, "Delete World...", !editingLive_, 2);
-        button(kWsExtra, "Extra Settings...", have, 3);
-        button(kWsExport, "Export over the Internet...", have && !editingLive_, 3);
+        button(kWsDelete, "Delete World...", !editingLive_, 3);
         button(kWsBack, "Back", true, 4);
         break;
     }
@@ -520,16 +556,6 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
                                                           : "No",
                   true, 0);
         }
-        // **The world's storage shape, and the way to change it** -- only for a
-        // world on the card that is not being played, because a conversion
-        // rewrites every file in it.
-        if (!creating_ && !editingLive_
-            && (chosenFormat_ == world::WorldFormat::Folder
-                || chosenFormat_ == world::WorldFormat::Packed)) {
-            const bool packed = chosenFormat_ == world::WorldFormat::Packed;
-            value(kExFormat, "Storage", packed ? "Packed" : "Folder", false, 1);
-            button(kExConvert, packed ? "Convert to Folder..." : "Convert to Packed...", true, 1);
-        }
         value(kExPack, "Texture pack", "Default", false, 1);
         value(kExPanorama, "Panorama", "Spawn", false, 1);
         button(kExBack, "Back", true, 2);
@@ -539,32 +565,38 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
     case Screen::Options:
         value(kOptDistance, "Render distance",
               std::to_string(clampDistance(settings_->renderDistance)) + " chunks");
+        value(kOptTvRenderHeight, "3D resolution", tvRenderHeightLabel());
+        value(kOptTvBorder, "Screen border", tvBorderLabel());
+        value(kOptPack, "Texture pack", packLabel(), true, 1);
+        value(kOptSkin, "Skin", skinLabel(), true, 1);
         {
             char label[24] = {};
             const int percent = settings_->lookSensitivity < 0 ? settings::kDefaultSensitivity
                                                               : settings_->lookSensitivity;
             settings::sensitivityLabel(percent, label, sizeof(label));
-            value(kOptSensitivity, "Sensitivity", label);
+            value(kOptSensitivity, "Sensitivity", label, true, 2);
         }
-        value(kOptControls, "Controls", settings_->swapSticks ? "Swapped" : "Default");
-        value(kOptTvBorder, "Screen border", tvBorderLabel());
-        value(kOptTvRenderHeight, "3D resolution", tvRenderHeightLabel());
-        value(kOptPack, "Texture pack", packLabel());
-        value(kOptSkin, "Skin", skinLabel());
-        value(kOptAudio, "Audio", settings_->audio == 0 ? "OFF" : "ON", true, 1);
+        value(kOptControls, "Controls", settings_->swapSticks ? "Swapped" : "Default", true, 2);
+        value(kOptAudio, "Audio", settings_->audio == 0 ? "OFF" : "ON", true, 3);
         value(kOptMusic, "Music", percentLabel(settings_->musicVolume, 100),
-              settings_->audio != 0, 1);
+              settings_->audio != 0, 3);
         value(kOptSound, "Sound", percentLabel(settings_->soundVolume, 100),
-              settings_->audio != 0, 1);
+              settings_->audio != 0, 3);
         value(kOptAutosave, "Autosave",
               settings_->autosaveSeconds == 0
                   ? std::string("OFF")
                   : std::to_string(settings_->autosaveSeconds < 0 ? 30 : settings_->autosaveSeconds)
                         + "s",
-              true, 2);
-        value(kOptProfile, "Profile", profileAccountText(), true, 3);
+              true, 4);
+        value(kOptProfile, "Profile", profileAccountText(), true, 4);
         button(kOptInfo, "Info", true, 4);
+        button(kOptMisc, "Misc. Settings", true, 4);
         button(kOptBack, "Back", true, 5);
+        break;
+
+    case Screen::MiscSettings:
+        value(kMiscVersion, "Version String", settings_->showVersion ? "ON" : "OFF");
+        button(kMiscBack, "Back", true, 1);
         break;
 
     case Screen::TexturePacks: {
@@ -764,6 +796,15 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         button(kPauseExit, multiplayer_ ? "Disconnect" : "Exit World");
         break;
 
+    case Screen::Debug:
+        if (debug_ != nullptr) {
+            value(kDebugCoords, "Show Coordinates", debug_->coordinates ? "ON" : "OFF");
+            value(kDebugEntities, "Show Entity Count", debug_->entities ? "ON" : "OFF");
+            value(kDebugPerf, "Show Performance Metrics", debug_->performance ? "ON" : "OFF");
+        }
+        button(kDebugResume, "Resume", true, 1);
+        break;
+
     case Screen::GameOver:
         button(kOverRespawn, "Respawn");
         button(kOverTitle, "Title menu");
@@ -934,8 +975,15 @@ std::string Menu::explainRow(int id) const
     case kProfLink:
         return "Asks the server for a code to type on the website,\n\xC2\xA7\x37"
                "which ties this console to your account.";
+    case kMiscVersion:
+        return "Shows \"Alpha 1.1.2\" in the top left of the screen\n\xC2\xA7\x37"
+               "while playing, as the real game does.";
+    case kOptMisc:
+        return "Settings that fit nowhere else.";
     case kOptInfo:
         return "Version, licence and the notices this build owes.";
+    case kWsInfo:
+        return "Renames the world's folder.\n\xC2\xA7\x37" "A opens the keyboard.";
     case kNewName:
         return "The folder the world is written to.\n\xC2\xA7\x37" "A opens the keyboard.";
     case kNewSeed:
@@ -958,7 +1006,7 @@ std::string Menu::explainRow(int id) const
                "Folder: one file per chunk, like the original.\n\xC2\xA7\x37"
                "Packed: region files, far fewer files on the card.\n\xC2\xA7\x37"
                "Either can be converted later in Extra Settings.";
-    case kExConvert:
+    case kWsConvert:
         return "Rewrites the world in the other shape,\nlosing nothing. The original is kept until\n"
                "the copy is checked.";
     case kWsGamemode:
@@ -980,6 +1028,12 @@ std::string Menu::explainRow(int id) const
     case kExPack:
     case kExPanorama:
         return "Comes with texture packs.";
+    case kDebugCoords:
+        return "Your position, in blocks.";
+    case kDebugEntities:
+        return "How many animals, monsters, drops and vehicles are alive.";
+    case kDebugPerf:
+        return "Per-core CPU, RAM and GPU load. Costs nothing while off.";
     case kPauseResume:
         return "Back to the world.";
     case kPauseWorld:
@@ -996,6 +1050,8 @@ std::string Menu::editInitial() const
     switch (edit_) {
     case Edit::Name:
         return newWorld_.name;
+    case Edit::RenameWorld:
+        return selectedName_;
     case Edit::ServerName:
         return editing_.name;
     case Edit::ServerAddress:
@@ -1027,6 +1083,7 @@ std::string Menu::editInitial() const
 int Menu::editMaxLength() const
 {
     switch (edit_) {
+    case Edit::RenameWorld:
     case Edit::Name:
         // A world is a folder on a FAT card, so its name is kept short.
         return 24;
@@ -1068,6 +1125,26 @@ void Menu::applyEdit(const std::string& text)
         const std::string name = sanitizeWorldName(text);
         if (!name.empty()) {
             newWorld_.name = name;
+        }
+    } else if (edit_ == Edit::RenameWorld) {
+        const std::string name = sanitizeWorldName(text);
+        const std::string target = world::worldPath(savesDir_, name);
+        if (!name.empty() && name != selectedName_ && !fs_->exists(target.c_str())) {
+            sizeScan_.cancel();
+            quiescePreview(selectedDir_);
+            if (preview_ != nullptr) {
+                preview_->forgetWorld(selectedDir_);
+            }
+            if (fs_->rename(selectedDir_.c_str(), target.c_str())) {
+                selectedName_ = chosenName_ = name;
+                selectedDir_ = chosenPath_ = target;
+                refreshWorlds();
+            } else {
+                message_ = "Could not rename the world.";
+            }
+            sizeScan_.start(*fs_, selectedDir_);
+        } else if (!name.empty() && name != selectedName_) {
+            message_ = "A world with that name exists.";
         }
     } else if (edit_ == Edit::ImportWorldName) {
         const std::string name = sanitizeWorldName(text);
@@ -1709,6 +1786,9 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::None;
     }
 
+    case kWsInfo:
+        edit_ = Edit::RenameWorld;
+        return MenuResult::EditText;
     case kNewName:
         edit_ = Edit::Name;
         return MenuResult::EditText;
@@ -1890,6 +1970,16 @@ MenuResult Menu::activate(int id, int step)
     case kOptInfo:
         open(Screen::Info);
         return MenuResult::None;
+    case kOptMisc:
+        open(Screen::MiscSettings);
+        return MenuResult::None;
+    case kMiscVersion:
+        settings_->showVersion = !settings_->showVersion;
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    case kMiscBack:
+        open(Screen::Options);
+        return MenuResult::None;
 
     case kPackDevArt:
         settings_->texturePack.clear();
@@ -1923,6 +2013,7 @@ MenuResult Menu::activate(int id, int step)
         if (preview_ != nullptr) {
             preview_->forgetWorld(chosenPath_);
         }
+        sizeScan_.cancel();
         world::deleteWorld(*fs_, chosenPath_);
         open(Screen::Worlds);
         return MenuResult::None;
@@ -1930,7 +2021,7 @@ MenuResult Menu::activate(int id, int step)
         open(Screen::WorldSettings);
         return MenuResult::None;
 
-    case kExConvert:
+    case kWsConvert:
         beginConvert();
         return MenuResult::None;
     case kConvertYes:
@@ -2050,6 +2141,19 @@ MenuResult Menu::activate(int id, int step)
         edit_ = Edit::Chat;
         return MenuResult::EditText;
 
+    case kDebugCoords:
+    case kDebugEntities:
+    case kDebugPerf:
+        if (debug_ != nullptr) {
+            bool& flag = id == kDebugCoords     ? debug_->coordinates
+                         : id == kDebugEntities ? debug_->entities
+                                                : debug_->performance;
+            flag = !flag;
+        }
+        return MenuResult::SettingsChanged;
+    case kDebugResume:
+        return MenuResult::Resume;
+
     case kPauseResume:
         return MenuResult::Resume;
     case kPauseWorld:
@@ -2165,25 +2269,46 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
     (void)width;
     // How many rows fit under the heading, and where the window starts.
     const int room = height - *top - 12;
-    int fits = 0, used = 0;
-    for (usize i = 0; i < list.size(); ++i) {
-        // **A right half costs no line of its own**: it sits beside the left
-        // half that has already been counted. It still counts as a row here,
-        // so that `first` and `visible` stay indices into `list` and every
-        // caller keeps working in rows rather than in lines.
-        const bool rightHalf = i > 0 && list[i - 1].half;
-        if (!rightHalf) {
-            used += *pitch + (i > 0 && list[i].group != list[i - 1].group ? *gap : 0);
+    // **Counted from the row the window starts at**, not from the top of the
+    // list: the groups' gaps and the paired lines differ from one stretch of
+    // the list to the next, so the number of rows that fit does too. Counting
+    // from the top let a scrolled window believe in rows that were drawn off
+    // the bottom of the screen.
+    const int total = int(list.size());
+    const auto fitsFrom = [&](int from) {
+        int fits = 0, used = 0;
+        for (int i = from; i < total; ++i) {
+            // **A right half costs no line of its own**: it sits beside the
+            // left half that has already been counted. It still counts as a
+            // row here, so that `first` and `visible` stay indices into `list`.
+            const bool rightHalf = i > 0 && list[usize(i - 1)].half;
+            if (!rightHalf) {
+                used += *pitch + (i > from && list[usize(i)].group != list[usize(i - 1)].group
+                                      ? *gap : 0);
+            }
+            if (used > room) {
+                break;
+            }
+            ++fits;
         }
-        if (used > room) {
-            break;
-        }
-        ++fits;
+        return fits < 1 ? 1 : fits;
+    };
+    int start = scroll_ < 0 ? 0 : (scroll_ > total - 1 ? total - 1 : scroll_);
+    if (start < 0) {
+        start = 0;
     }
-    *visible = fits < 1 ? 1 : fits;
-    int start = scroll_;
-    start = start > int(list.size()) - *visible ? int(list.size()) - *visible : start;
-    *first = start < 0 ? 0 : start;
+    // Never leave blank room under the last row while rows are hidden above.
+    if (start + fitsFrom(start) >= total) {
+        while (start > 0 && start - 1 + fitsFrom(start - 1) >= total) {
+            --start;
+        }
+    }
+    // A window does not open on the right half of a pair.
+    if (start > 0 && list[usize(start - 1)].half) {
+        --start;
+    }
+    *visible = fitsFrom(start);
+    *first = start;
 }
 
 int Menu::rowAt(int x, int y, const std::vector<Row>& list, int width, int height) const
@@ -2254,6 +2379,16 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
                 scroll_ = index;
             } else if (index >= first + visible) {
                 scroll_ = index - visible + 1;
+                // The window's size depends on where it starts, so step on
+                // until the row really is inside it.
+                for (int guard = 0; guard < int(list.size()); ++guard) {
+                    layoutRows(list, listWidth_, listHeight_, &top, &pitch, &gap, &first,
+                               &visible);
+                    if (index < first + visible) {
+                        break;
+                    }
+                    ++scroll_;
+                }
             }
             return;
         }
@@ -2399,6 +2534,7 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
             break;
         case Screen::TexturePacks:
         case Screen::Skins:
+        case Screen::MiscSettings:
             open(Screen::Options);
             break;
         case Screen::PickJar:
@@ -2436,6 +2572,7 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
             }
             break;
         case Screen::Pause:
+        case Screen::Debug:
             return MenuResult::Resume;
         default:
             break;
@@ -2495,10 +2632,33 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
 
     // Headings, 3DAlpha's for each screen.
     switch (screen_) {
-    case Screen::Title:
+    case Screen::Title: {
         gui.centredText(list, w / 2, 30, "AlphaSwitch", kInk, true, 3);
         gui.centredText(list, w / 2, 72, mcver::kDisplay, kInkDim);
+        // **Bottom right says DEBUG while the section timer is really running**:
+        // a -DPROFILE=ON build *and* `sdmc:/alpha/debug/profile` found at
+        // startup. `sectionProfiling()` is a constant false in any other build,
+        // so the label can only mean both held -- which is what the missing
+        // `spike sections` lines could not tell you.
+        // Three states, so a run without a breakdown can be told apart on the
+        // spot: red DEBUG = running; amber = the build has the timer but the
+        // file was not found; nothing = the build has no timer at all.
+        const char* debugLabel = nullptr;
+        u32 debugColour = 0xFFFF5555u;
+        if (sectionProfiling()) {
+            debugLabel = "DEBUG";
+        }
+#ifdef MC_PROFILE
+        else {
+            debugLabel = "PROFILE BUILD - no sdmc:/alpha/debug/profile";
+            debugColour = 0xFFFFAA00u;
+        }
+#endif
+        if (debugLabel != nullptr) {
+            gui.text(list, w - gui.textWidth(debugLabel) - 4, h - 12, debugLabel, debugColour);
+        }
         break;
+    }
     case Screen::Worlds:
         gui.centredText(list, w / 2, 16, "Select World", kInk);
         break;
@@ -2513,6 +2673,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         break;
     case Screen::Options:
         gui.centredText(list, w / 2, 16, "Options", kInk);
+        break;
+    case Screen::MiscSettings:
+        gui.centredText(list, w / 2, 16, "Misc. Settings", kInk);
         break;
     case Screen::TexturePacks:
         gui.centredText(list, w / 2, 16, "Texture Packs", kInk);
@@ -2584,6 +2747,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         gui.centredText(list, w / 2, 16, "Delete World", kInk);
         gui.centredText(list, w / 2, h / 2 - 40, "'" + chosenName_ + "' will be lost forever!",
                         kInkWarn);
+        break;
+    case Screen::Debug:
+        gui.centredText(list, w / 2, 16, "Debug Menu", kInk);
         break;
     case Screen::Pause:
         gui.centredText(list, w / 2, 30, "Game menu", kInk);
@@ -2949,6 +3115,7 @@ void Menu::drawPlayer(const PreviewView& view, const Texture& sheet, const Textu
 // very world; a conversion rewrites it.
 void Menu::beginConvert()
 {
+    sizeScan_.cancel();
     quiescePreview(chosenPath_);
     if (preview_ != nullptr) {
         preview_->forgetWorld(chosenPath_);

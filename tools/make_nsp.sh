@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packs the installable title (.nsp) from a finished build.
 #
-#   tools/make_nsp.sh build/a1.1.2 a1.1.2
+#   tools/make_nsp.sh build/a1.1.2 a1.1.2 [AlphaSwitch|AlphaSwitch2]
 #
 # An NSP is a PFS0 of NCAs, and NCAs are encrypted with keys that come out of
 # *your* console, so this repository neither contains nor makes them. What it
@@ -21,6 +21,8 @@ set -euo pipefail
 
 build="${1:?usage: make_nsp.sh <build dir> <version>}"
 version="${2:?usage: make_nsp.sh <build dir> <version>}"
+# The binary's name prefix: AlphaSwitch, or AlphaSwitch2 for the Switch 2 build.
+name="${3:-AlphaSwitch}"
 # The ID this build's NACP and NPDM were made with: the manifest's, as
 # tools/configure.py wrote it. Every version has its own.
 title_id="$(sed -n 's/^set(MCVER_TITLE_ID "\(.*\)")$/\1/p' "$build/gen/version.cmake")"
@@ -39,7 +41,7 @@ if ! command -v hacbrewpack >/dev/null 2>&1; then
     echo "  Get it from https://github.com/rlaphoenix/hacBrewPack (mirror of the deleted The-4n original), build it, and put it on PATH." >&2
     echo "  The ExeFS and NACP it packs are already built:" >&2
     echo "    $build/.dkp-generated/alphaswitch_exefs/{main,main.npdm}" >&2
-    echo "    $build/AlphaSwitch-$version.nacp" >&2
+    echo "    $build/$name-$version.nacp" >&2
     exit 2
 fi
 if [ ! -f "$keys" ]; then
@@ -52,7 +54,7 @@ rm -rf "$work"
 mkdir -p "$work/exefs" "$work/control" "$work/romfs" "$work/logo"
 
 cp "$build/.dkp-generated/alphaswitch_exefs/main" "$build/.dkp-generated/alphaswitch_exefs/main.npdm" "$work/exefs/"
-cp "$build/AlphaSwitch-$version.nacp" "$work/control/control.nacp"
+cp "$build/$name-$version.nacp" "$work/control/control.nacp"
 cp "$root/packaging/icon.jpg" "$work/control/icon_AmericanEnglish.dat"
 # hacBrewPack's own logos are the ones a title must carry; it ships them next to
 # its binary.

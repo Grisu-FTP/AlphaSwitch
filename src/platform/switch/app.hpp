@@ -45,6 +45,7 @@
 #include "core/audio/sound_engine.hpp"
 #include "platform/switch/audio.hpp"
 #include "platform/switch/creative.hpp"
+#include "platform/switch/debug_stats.hpp"
 #include "platform/switch/container.hpp"
 #include "platform/switch/game.hpp"
 #include "platform/switch/gpu.hpp"
@@ -171,6 +172,9 @@ private:
     // does the same with `RenderPlayer`. Nothing when the window is not showing
     // the inventory.
     void drawInventoryPlayer();
+    // The debug rows, stacked down the left under the version line. Reads
+    // nothing from the game for a row that is off.
+    void buildDebugRows(GuiDraw::List* list, int top);
     // Where the container window goes: a1.1.2's own centring over the darkened
     // world.
     void containerOrigin(int* x, int* y) const;
@@ -212,6 +216,13 @@ private:
     i32 signEditZ_ = 0;
     GlVboAllocator allocator_{0};
     FrameProfiler perf_;
+    // The debug overlay (- + Y): which rows are on, and the performance sampler
+    // that exists only while its row is. Never saved.
+    DebugOptions debugOptions_;
+    DebugStats debugStats_;
+    // The budgets of the last `memoryPlan`, so the debug rows can show each pool
+    // against its cap.
+    mutable MemoryPlan livePlan_;
 
     // The open world, if any.
     std::unique_ptr<render::ChunkRenderer> chunks_;

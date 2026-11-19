@@ -13,12 +13,6 @@ constexpr float kPi = 3.1415927f;  // the jar's own literal, not M_PI
 
 // cn.<clinit>: 16 entries, ambient 0.05, built once.
 //
-//   float f = 0.05f;
-//   for (int j = 0; j <= 15; ++j) {
-//       float f1 = 1.0f - j / 15.0f;
-//       table[j] = (1.0f - f1) / (f1 * 3.0f + 1.0f) * (1.0f - f) + f;
-//   }
-//
 // Spelled out rather than computed at startup so it is inspectable, and
 // pinned against that loop by tests/daylight_test.cpp.
 constexpr float kBrightness[16] = {
@@ -28,11 +22,8 @@ constexpr float kBrightness[16] = {
     0.52499998f, 0.63809526f, 0.78888887f, 1.00000000f,
 };
 
-// The one expression all three colours share:
-//
-//     float f = MathHelper.cos(celestialAngle * PI * 2) * 2 + 0.5;
-//     if (f < 0) f = 0;
-//     if (f > 1) f = 1;
+// The one expression all three colours share: the cosine of the celestial angle times
+// 2, plus 0.5, clamped to 0..1.
 //
 // **MathHelper.cos and not std::cos**, unlike skyLightSubtracted above, and the
 // difference between the two calls is the point. That one feeds the truncated
@@ -63,13 +54,6 @@ constexpr i32 kFogBase = 12638463;  // 0xC0D8FF
 
 // cn.c(F)F
 //
-//   int i = (int)(time % 24000L);
-//   float f = ((float)i + partialTicks) / 24000.0f - 0.25f;
-//   if (f < 0.0f) f += 1.0f;
-//   if (f > 1.0f) f -= 1.0f;
-//   float f1 = f;
-//   f = 1.0f - (float)((Math.cos(f * Math.PI) + 1.0) / 2.0);
-//   return f1 + (f - f1) / 3.0f;
 float celestialAngle(i64 timeTicks, float partialTicks)
 {
     // Java's % keeps the sign of the dividend and so does C++'s, so a negative
@@ -93,12 +77,6 @@ float celestialAngle(i64 timeTicks, float partialTicks)
 }
 
 // cn.a(F)I
-//
-//   float f = getCelestialAngle(partialTicks);
-//   float f1 = 1.0f - (MathHelper.cos(f * PI * 2.0f) * 2.0f + 0.5f);
-//   if (f1 < 0.0f) f1 = 0.0f;
-//   if (f1 > 1.0f) f1 = 1.0f;
-//   return (int)(f1 * 11.0f);
 //
 // MathHelper.cos is a 65536-entry sine table (eo.<clinit>), so the original is
 // slightly quantised where this is exact. The difference is under 1e-4 and the
@@ -125,10 +103,6 @@ float lightBrightness(int level)
 
 // cn.b(F)Laj
 //
-//   float f1 = MathHelper.cos(getCelestialAngle(f) * PI * 2) * 2 + 0.5;  clamped
-//   float f2 = (skyColor >> 16 & 255) / 255F;   ... and the same for g and b
-//   f2 *= f1; f3 *= f1; f4 *= f1;
-//   return Vec3D.createVector(f2, f3, f4);
 SkyColour skyColour(i64 timeTicks, float partialTicks)
 {
     const float f = daylightFraction(timeTicks, partialTicks);
@@ -167,13 +141,8 @@ float starBrightness(i64 timeTicks, float partialTicks)
 }
 
 // iq.h(F)V, the part of updateFogColor that is not water, lava or the blindness
-// this version does not have:
-//
-//   float f1 = 1.0F / (float)(4 - mc.gameSettings.renderDistance);
-//   f1 = 1.0F - (float)Math.pow(f1, 0.25D);
-//   Vec3D vec3d = world.getSkyColor(f);
-//   Vec3D vec3d1 = world.getFogColor(f);
-//   fogColorRed   = vec3d1.xCoord + (vec3d.xCoord - vec3d1.xCoord) * f1;   ...
+// this version does not have: the fog colour is the sky colour lerped toward the fog
+// colour by `1 - (1/(4 - renderDistance))^0.25`.
 //
 // **Two transcendentals, and neither of them has to match Java bit for bit.**
 // The pow is the original's own `Math.pow`, which is a platform call on the JVM

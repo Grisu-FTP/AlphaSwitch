@@ -20,9 +20,23 @@ set(MCVER "a1.1.2" CACHE STRING "Minecraft version to build")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+# Which console. libounce's Switch2.cmake toolchain defines __SWITCH2__ and
+# sets NINTENDO_SWITCH2, but only in its Platform file, which loads at
+# project() -- after this point -- so the toolchain itself is recognised here
+# (it sets OUNCE_PORTLIBS and is named Switch2.cmake). The libnx toolchain sets
+# neither. The Switch 2 build is its own title (versions/*.json "switch2") and
+# its files are named AlphaSwitch2-<version>.*.
+if(NINTENDO_SWITCH2 OR DEFINED OUNCE_PORTLIBS OR CMAKE_TOOLCHAIN_FILE MATCHES "Switch2\\.cmake$")
+	set(MC_TARGET "switch2")
+	set(MC_BIN_NAME "AlphaSwitch2")
+else()
+	set(MC_TARGET "switch")
+	set(MC_BIN_NAME "AlphaSwitch")
+endif()
+
 set(GEN_DIR "${CMAKE_BINARY_DIR}/gen")
 execute_process(
-	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/configure.py" "${MCVER}" "${GEN_DIR}"
+	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/configure.py" "${MCVER}" "${GEN_DIR}" "${MC_TARGET}"
 	RESULT_VARIABLE configure_result
 	OUTPUT_VARIABLE configure_output
 	ERROR_VARIABLE  configure_output
@@ -284,7 +298,7 @@ if(NINTENDO_SWITCH)
 	target_link_libraries(alphaswitch PRIVATE 3dalpha_core fonts
 		EGL GLESv2 glapi drm_nouveau nx m)
 	target_link_options(alphaswitch PRIVATE -Wl,--gc-sections)
-	set_target_properties(alphaswitch PROPERTIES OUTPUT_NAME "AlphaSwitch-${MCVER}")
+	set_target_properties(alphaswitch PROPERTIES OUTPUT_NAME "${MC_BIN_NAME}-${MCVER}")
 	if(MC_IPO)
 		set_property(TARGET alphaswitch PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
 	endif()
@@ -294,7 +308,7 @@ if(NINTENDO_SWITCH)
 	# what lets the same binary mount a per-user save when it is installed as a
 	# title -- see platform/switch/user.hpp. No `0x` on the title ID: nacptool
 	# keeps only the first 16 characters, so a prefix costs the last two digits.
-	set(NACP_FILE "${CMAKE_BINARY_DIR}/AlphaSwitch-${MCVER}.nacp")
+	set(NACP_FILE "${CMAKE_BINARY_DIR}/${MC_BIN_NAME}-${MCVER}.nacp")
 	add_custom_command(
 		OUTPUT "${NACP_FILE}"
 		COMMAND "${NX_NACPTOOL_EXE}" --create "${MCVER_APP_TITLE}" "${MCVER_AUTHOR}"
@@ -315,6 +329,6 @@ if(NINTENDO_SWITCH)
 	configure_file("${CMAKE_SOURCE_DIR}/packaging/switch/application.json"
 		"${CMAKE_BINARY_DIR}/application.json" @ONLY)
 	nx_create_exefs(alphaswitch_exefs TARGET alphaswitch
-		OUTPUT "${CMAKE_BINARY_DIR}/AlphaSwitch-${MCVER}.exefs.pfs0"
+		OUTPUT "${CMAKE_BINARY_DIR}/${MC_BIN_NAME}-${MCVER}.exefs.pfs0"
 		CONFIG "${CMAKE_BINARY_DIR}/application.json")
 endif()

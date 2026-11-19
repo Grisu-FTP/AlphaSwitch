@@ -80,7 +80,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/assets.md`
 
-484 lines, ~8,082 tokens.
+488 lines, ~8,149 tokens.
 
 - **7-29** What the player has to supply: nothing
 - **30-68** What "an a1.1.2 texture pack" actually is
@@ -90,15 +90,15 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **142-184** What a pack actually changes today
   - **185-199** Dev Art
 - **200-226** Where the code is
-- **227-260** Sounds
-- **261-293** SD card layout
-- **294-323** What the import pipeline turned out to be
-- **324-338** HD packs and the VRAM budget
-- **339-354** Tinting
-- **355-386** Fonts
-- **387-400** Audio
-- **401-417** Licensing rules
-  - **418-484** Provenance of the generated tables
+- **227-264** Sounds
+- **265-297** SD card layout
+- **298-327** What the import pipeline turned out to be
+- **328-342** HD packs and the VRAM budget
+- **343-358** Tinting
+- **359-390** Fonts
+- **391-404** Audio
+- **405-421** Licensing rules
+  - **422-488** Provenance of the generated tables
 
 ## `docs/audio-a1.1.2.md`
 
@@ -127,44 +127,46 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/build-versions.md`
 
-378 lines, ~4,246 tokens.
+399 lines, ~4,512 tokens.
 
 - **14-30** Why not `#if MC_VERSION >= ...`
 - **31-32** Three tiers, matched to the size of the delta
   - **33-51** Tier 1 — Data (the large majority of differences)
   - **52-82** Tier 2 — Feature constants and `if constexpr`
   - **83-115** Tier 3 — Swappable modules
-- **116-156** The version manifest
-- **157-198** How the build wires up
-  - **199-211** Slot binding convention
-- **212-213** Installing several versions at once
-  - **214-232** On the Switch
-  - **233-258** Title IDs
-  - **259-274** RSF fields that differ per version
-  - **275-288** 3DSX needs none of this — and that is a hazard, not just a convenience
-- **289-309** SD card layout
-- **310-348** CI
-- **349-369** Releases
-- **370-378** Rules
+- **116-157** The version manifest
+- **158-199** How the build wires up
+  - **200-212** Slot binding convention
+- **213-214** Installing several versions at once
+  - **215-253** On the Switch
+  - **254-279** Title IDs
+  - **280-295** RSF fields that differ per version
+  - **296-309** 3DSX needs none of this — and that is a hazard, not just a convenience
+- **310-330** SD card layout
+- **331-369** CI
+- **370-390** Releases
+- **391-399** Rules
 
 ## `docs/current-work.md`
 
-275 lines, ~5,383 tokens.
+294 lines, ~5,706 tokens.
 
-- **5-25** Performance mod ideas (2026-11-10)
-- **26-40** First Switch port (2026-10-25)
-- **41-50** Container pointer (2026-10-28)
-- **51-62** F5 views (2026-10-28)
-- **63-76** GitHub builds (2026-11-09)
-- **77-84** The first guest's nametag vanished against the sky (2026-11-09)
-- **85-92** Docking and undocking left the window part-filled (2026-11-09)
-- **93-111** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **112-136** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **137-173** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **174-213** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **214-256** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **257-264** Entity sync between consoles (2026-10-31)
-- **265-275** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **5-15** Switch 2 build target (2026-11-19)
+- **16-23** Debug menu (2026-11-18)
+- **24-44** Performance mod ideas (2026-11-10)
+- **45-59** First Switch port (2026-10-25)
+- **60-69** Container pointer (2026-10-28)
+- **70-81** F5 views (2026-10-28)
+- **82-95** GitHub builds (2026-11-09)
+- **96-103** The first guest's nametag vanished against the sky (2026-11-09)
+- **104-111** Docking and undocking left the window part-filled (2026-11-09)
+- **112-130** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **131-155** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **156-192** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **193-232** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **233-275** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **276-283** Entity sync between consoles (2026-10-31)
+- **284-294** Joining failed with "Lost the connection to the server." (2026-10-31)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -734,14 +736,15 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/toolchain-setup.md`
 
-75 lines, ~837 tokens.
+100 lines, ~1,240 tokens.
 
-- **11-31** devkitPro for the Switch
-- **32-36** Shaders
-- **37-42** The NRO
-- **43-50** The NSP
-- **51-70** GitHub builds
-- **71-75** Seeing the log
+- **13-35** The Switch 2 devkit (libounce)
+- **36-56** devkitPro for the Switch
+- **57-61** Shaders
+- **62-67** The NRO
+- **68-75** The NSP
+- **76-95** GitHub builds
+- **96-100** Seeing the log
 
 ## `docs/working-guide.md`
 

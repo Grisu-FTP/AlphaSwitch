@@ -138,9 +138,8 @@ bool blockActivated(TickWorld& world, i32 x, int y, i32 z);
 // before the block itself drops -- see core/tick/drop.hpp).
 //
 // Its four steps in the original's order, which matters because three of them
-// take draws off the **world's** random and the fourth stops a sound:
-//
-// Ejecting a disc: the music is stopped first, the jukebox's metadata is reset to zero (empty), and the disc item (record 13's id plus the metadata minus one) appears at a random point in the middle of the cell, raised by 0.6, with a pickup delay of 10 ticks.
+// take draws off the **world's** random and the fourth stops a sound. The disc item id is
+// `record13 + metadata - 1`, it spawns with a pickup delay of 10, and the offsets are the usual middle 70 % of the cell.
 //
 // **The y offset is not the other two.** `EntityItem` and `dz` are the usual middle
 // 70 % of the cell; `dy` is `nextFloat() * 0.7 + 0.3 * 0.2 + 0.6`, so a disc

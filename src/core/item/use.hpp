@@ -189,9 +189,8 @@ ItemUse useItem(tick::TickWorld& world, ItemId held, double eyeX, double eyeY, d
 void playBowSound(const Effects& effects, double x, double y, double z);
 
 // a method of another original class -- **PlayerController.onPlayerDestroyBlock**, and its three
-// steps are in an order that cannot be shuffled:
-//
-// Breaking a block: the break particles are spawned first, while the block is still there; the block is then read and removed with a neighbour notification. If there was a block and the removal worked, its break sound plays at the cell centre at volume (v+1)/2 and pitch times 0.8, and the block's destroyed-by-player hook runs with the old metadata.
+// steps are in an order that cannot be shuffled: particles, the block removed, then the
+// break sound and `onBlockDestroyedByPlayer`.
 //
 // The particles come first because they need the block's texture and the cell
 // is about to be air; the sound comes last because it is only played if the

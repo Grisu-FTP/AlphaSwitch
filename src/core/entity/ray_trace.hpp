@@ -88,9 +88,8 @@ RayHit rayTrace(const tick::TickWorld& world, double eyeX, double eyeY, double e
 // ---------------------------------------------------------------------------
 //
 // After the block ray, `getMouseOver` casts a second, shorter segment for
-// entities, and an entity it finds *replaces* the block as `objectMouseOver`:
-//
-// Targeting: the distance is that to the block hit, or the reach (4.0) if none, and is capped at 3.0 for entity picking. The ray runs that far from the eye. Each entity that can be collided with has its box grown by 0.1 and intercepted with the ray; the nearest hit wins, and a best distance of exactly zero counts as unset.
+// entities, and an entity it finds *replaces* the block as `objectMouseOver`. Each
+// candidate's box is grown by 0.1, tested against the eye-to-end segment, and the nearest hit wins.
 //
 // So an entity is only under the crosshair when it is **within three blocks
 // and nearer than the block** -- one behind a wall, or at the end of a

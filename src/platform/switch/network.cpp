@@ -46,7 +46,7 @@ bool gReady = false;
 
 }  // namespace
 
-bool startNetwork(std::string* error)
+bool startNetwork(std::string* error, u32 waitMs)
 {
     if (gReady) {
         return true;
@@ -76,7 +76,7 @@ bool startNetwork(std::string* error)
     // Five seconds is longer than an association and a DHCP lease take on a
     // console that is already on its access point, and short enough that a
     // console with its Wi-Fi off says so rather than appearing to hang.
-    constexpr u32 kConnectMs = 5000;
+    const u32 kConnectMs = waitMs;
     const bool addressed = waitForAddress(kConnectMs);
     gReady = true;
     const u32 address = localAddress();

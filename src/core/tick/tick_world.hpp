@@ -679,6 +679,23 @@ public:
     // `kChunkTickRadius`.
     void tick(const Centre* centres, int centreCount, int radius);
 
+    // ---- the ambient cave sound ------------------------------------------
+    //
+    // `cn.getClosestPlayer(x, y, z, 8.0)` -- the one question the cave sound
+    // asks about a player, answered from a position the frame loop hands in
+    // before each `tick` (the tick does not own entities). `y` is the **eye**,
+    // because `posY` is the eye in a1.1.2, and `getDistance` reads it.
+    // Unset means nobody is near enough, so the sound never plays -- but every
+    // draw it would have made is still made, as with the other seams.
+    void setListener(double x, double y, double z)
+    {
+        listenerX_ = x;
+        listenerY_ = y;
+        listenerZ_ = z;
+        listenerSet_ = true;
+    }
+    void clearListener() { listenerSet_ = false; }
+
     // a1.1.2's `World`'s method collects a 19x19 square of chunk coordinates around
     // every player. Ours cannot exceed what the streamer holds, so the caller
     // passes the smaller of this and its load radius.
@@ -736,6 +753,14 @@ private:
 
     EntityQuery entityQuery_ = nullptr;
     void* entityQueryCtx_ = nullptr;
+
+    // `World`'s field -- soundCounter. Ticks until the next ambient cave sample is
+    // allowed; `rand.nextInt(12000)` at construction, 6000..17999 after a play.
+    i32 soundCounter_ = 0;
+    double listenerX_ = 0.0;
+    double listenerY_ = 0.0;
+    double listenerZ_ = 0.0;
+    bool listenerSet_ = false;
 
     SolidBoxQuery solidBoxQuery_ = nullptr;
     void* solidBoxQueryCtx_ = nullptr;
@@ -839,6 +864,7 @@ private:
     // `scheduleBlockUpdate` would refuse them.
     void runPendingAdds(world::ChunkColumn& column);
     void snowAndIce(world::ChunkColumn& column);
+    void ambientCave(world::ChunkColumn& column);
 
     // a method of another original class for every tile entity in the column that ticks -- the furnace;
     // the spawner has its own store. See core/tick/furnace.hpp.

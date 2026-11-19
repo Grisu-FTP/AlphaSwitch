@@ -409,8 +409,16 @@ an oversight:
 | Sound | Blocked on |
 |---|---|
 | Everything not preloaded | A decode queue on the audio worker — see *Effects are loaded before they are asked for*. The list is `audio::preloadEffects` and it is **measured**, not estimated: `--audio-list` against a real resources folder decodes **110 samples / 6.9 MB** since the display tick landed (108 / 6.6 MB after the monsters, 72 / 3.4 MB before them), and `ctr::kMaxSamples` is 128 |
-| Ambient cave | Reachable now; the `soundCounter` is transcribed in [tick-a1.1.2.md](tick-a1.1.2.md) but not implemented |
 | Positional panning | A listener orientation the backend seam does not carry. Distance attenuation is transcribed; the stereo placement paulscode does around it is not |
+
+**The ambient cave row left on 2026-11-19.** `TickWorld::ambientCave` is `World`'s method's first block:
+`soundCounter` starts at `nextInt(12000)` (from the LCG seed's generator, so the world's Random stream is not shifted), falls one a tick, and at zero each ticked chunk samples
+one cell off the update LCG. It plays `ambient.cave.cave` (`cave1..cave13`, volume 0.7, pitch
+`0.8 + r·0.2`, at the cell's centre) when the cell is air, `getBlockLightValue <= nextInt(8)`, its
+saved sky light is 0, and the closest player within 8 is **more than 4** away; the counter then
+becomes `nextInt(12000) + 6000`. The world's Random is drawn in the original's order (the `nextInt(8)`
+only for air). The player comes through `TickWorld::setListener` (the eye, as `posY` is in a1.1.2),
+set by `Game::tick`; a guest's body is not a candidate yet.
 
 **Three more rows left this table when the particles landed** (status.md 29), all through the
 same door: `randomDisplayTick` is a real path now (`core/tick/display.cpp`), so the water

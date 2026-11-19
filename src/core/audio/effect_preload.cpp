@@ -38,6 +38,11 @@ usize preloadEffects(SoundEngine& engine)
     loaded += engine.preloadSound("liquid.water");
     loaded += engine.preloadSound("fire.fire");
 
+    // **The ambient cave sound**, `World`'s method's first block -- `ambient.cave.cave`
+    // is `cave1..cave13`, thirteen samples, so this one key is the largest
+    // single line in the list. Played from `TickWorld::ambientCave`.
+    loaded += engine.preloadSound("ambient.cave.cave");
+
     // **What an entity plays.**
     //
     //   * `random.pop` -- a dropped item picked up, `EntityItem`'s method.

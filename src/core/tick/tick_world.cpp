@@ -6,6 +6,8 @@
 #include "core/tick/redstone.hpp"
 #include "core/world/daylight.hpp"
 
+#include <cmath>
+
 namespace mc::tick {
 
 namespace {
@@ -45,6 +47,13 @@ TickWorld::TickWorld(TickAccess access, i64 seed, usize schedulerCapacity)
     JavaRandom lcgSeed(seed ^ 0x5DEECE66DLL);
     updateLcg_ = u32(lcgSeed.nextInt());
     skyDarken_ = world::skyLightSubtracted(time_);
+    // `World`'s constructor: the sound counter set to a draw below 12000. Drawn from
+    // the LCG
+    // seed's own generator and **not** from `random_`: the original's `rand` is
+    // wall-clock seeded, so no stream is lost, but taking it from ours would
+    // shift every later draw (a lever's face, a torch's burnout...) for no
+    // fidelity gain.
+    soundCounter_ = lcgSeed.nextInt(12000);
 
     // Once, here, so the deferred queue never allocates while a tick is running.
     deferredNotify_.reserve(kDeferredNotifyCapacity);
@@ -456,6 +465,45 @@ void TickWorld::randomTickChunk(world::ChunkColumn& column)
     }
 }
 
+void TickWorld::ambientCave(world::ChunkColumn& column)
+{
+    // `World`'s method's first block, once per chunk and only while `soundCounter` is
+    // zero. One position is sampled from the update LCG -- the same stream the
+    // random ticks use, advanced here first -- and it plays when it is air, dark
+    // (block-or-sky light no more than a roll of 0..7), under no open sky at
+    // all, and more than 4 blocks from a player within 8 of it.
+    //
+    // **The order of the draws is the original's**: `nextInt(8)` is only drawn
+    // for an air cell, and the closest-player test comes last, so a cell that
+    // fails an earlier test costs the world's Random nothing further.
+    if (soundCounter_ != 0) return;
+
+    const i32 r = nextLcg();
+    const int lx = r & 15;
+    const int lz = (r >> 8) & 15;
+    const int y = (r >> 16) & (kHeight - 1);
+    const i32 x = column.x * 16 + lx;
+    const i32 z = column.z * 16 + lz;
+
+    if (column.block(lx, y, lz) != block::kAir) return;
+    if (lightValue(x, y, z) > random_.nextInt(8)) return;
+    if (skyLightAt(x, y, z) > 0) return;
+
+    const double cx = double(x) + 0.5;
+    const double cy = double(y) + 0.5;
+    const double cz = double(z) + 0.5;
+    if (!listenerSet_) return;
+    const double dx = listenerX_ - cx;
+    const double dy = listenerY_ - cy;
+    const double dz = listenerZ_ - cz;
+    const double distSq = dx * dx + dy * dy + dz * dz;
+    if (!(distSq < 8.0 * 8.0)) return;
+    if (!(std::sqrt(distSq) > 4.0)) return;
+
+    playSoundAt("ambient.cave.cave", cx, cy, cz, 0.7f, 0.8f + random_.nextFloat() * 0.2f);
+    soundCounter_ = random_.nextInt(12000) + 6000;
+}
+
 void TickWorld::snowAndIce(world::ChunkColumn& column)
 {
     // `World`'s method, the block between the cave sound and the random ticks. One
@@ -589,6 +637,9 @@ void TickWorld::tick(const Centre* centres, int centreCount, int radius)
     // square per centre and relies on the caller passing one centre, which is
     // every case a1.1.2 singleplayer has; a second centre would double-tick
     // the overlap and that is a bug to fix when there is a second player.
+    // the counter decrement when it is above zero, once, before the chunks.
+    if (soundCounter_ > 0) --soundCounter_;
+
     for (int c = 0; c < centreCount; ++c) {
         for (i32 dz = -radius; dz <= radius; ++dz) {
             for (i32 dx = -radius; dx <= radius; ++dx) {
@@ -597,6 +648,7 @@ void TickWorld::tick(const Centre* centres, int centreCount, int radius)
                 if (column == nullptr) continue;
                 ++stats_.chunksTicked;
                 if (!column->pendingAdds.empty()) runPendingAdds(*column);
+                ambientCave(*column);
                 {
                     MC_SECTION("tick.snowIce");
                     snowAndIce(*column);

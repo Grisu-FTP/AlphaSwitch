@@ -14,7 +14,9 @@
 #include "core/tick/tick_timer.hpp"
 #include "core/tick/tick_world.hpp"
 #include "framework.hpp"
+#include "sound_catcher.hpp"
 
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -1768,5 +1770,78 @@ TEST(what_placement_allows_the_next_tick_does_not_delete)
             t.w().setBlockWithNotify(0, kPlaceY, 0, bid(plant));
             CHECK_EQ(int(t.get(0, kPlaceY, 0)), int(plant));
         }
+    }
+}
+
+// ---- the ambient cave sound -------------------------------------------
+
+namespace {
+
+// Chunk 0,0 with no light of either kind anywhere, so every air cell is a
+// candidate and the only gates left are the player's distance and the counter.
+void darkenChunkZero(TestWorld& t)
+{
+    for (i32 x = 0; x < 16; ++x) {
+        for (i32 z = 0; z < 16; ++z) {
+            for (int y = 0; y < world::ChunkColumn::kHeight; ++y) t.setSkyLight(x, y, z, 0);
+        }
+    }
+}
+
+}  // namespace
+
+TEST(a_dark_cave_cell_near_a_player_plays_the_ambient_sound_once_per_counter)
+{
+    test::SoundCatcher catcher;
+    TestWorld t;
+    catcher.watch(t.w());
+    darkenChunkZero(t);
+    t.w().setListener(8.0, 64.0, 8.0);
+
+    const TickWorld::Centre centre{0, 0};
+    int firstAt = -1;
+    int ticks = 0;
+    // The counter starts under 12000 and every sample is one position of
+    // 32768, about one in seventeen of them inside the 4..8 ring.
+    for (; ticks < 20000 && catcher.countOf("ambient.cave.cave") == 0; ++ticks) {
+        t.w().tick(&centre, 1, 0);
+    }
+    firstAt = ticks;
+    CHECK(firstAt < 20000);
+    const test::Sound* s = catcher.first("ambient.cave.cave");
+    CHECK(s != nullptr);
+    if (s == nullptr) return;
+    CHECK_EQ(s->volume, 0.7f);
+    CHECK(s->pitch >= 0.8f && s->pitch < 1.0f);
+    const double dx = s->x - 8.0, dy = s->y - 64.0, dz = s->z - 8.0;
+    const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    CHECK(d > 4.0 && d < 8.0);
+    // Centred on a cell, as `x + 0.5`.
+    CHECK_EQ(s->x - std::floor(s->x), 0.5);
+
+    // **A play resets the counter to 6000..17999**, so nothing more for 6000.
+    for (int i = 0; i < 5990; ++i) t.w().tick(&centre, 1, 0);
+    CHECK_EQ(catcher.countOf("ambient.cave.cave"), 1);
+}
+
+TEST(the_ambient_sound_needs_darkness_and_a_listener)
+{
+    {
+        test::SoundCatcher catcher;
+        TestWorld t;  // full sky light: open air, not a cave
+        catcher.watch(t.w());
+        t.w().setListener(8.0, 64.0, 8.0);
+        const TickWorld::Centre centre{0, 0};
+        for (int i = 0; i < 20000; ++i) t.w().tick(&centre, 1, 0);
+        CHECK_EQ(catcher.countOf("ambient.cave.cave"), 0);
+    }
+    {
+        test::SoundCatcher catcher;
+        TestWorld t;  // dark, but nobody in earshot
+        catcher.watch(t.w());
+        darkenChunkZero(t);
+        const TickWorld::Centre centre{0, 0};
+        for (int i = 0; i < 20000; ++i) t.w().tick(&centre, 1, 0);
+        CHECK_EQ(catcher.countOf("ambient.cave.cave"), 0);
     }
 }

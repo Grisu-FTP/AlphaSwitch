@@ -1378,6 +1378,7 @@ void Game::tick(const GameInput& input, int ticks)
     // invulnerable body that `begin` explains.
     vitals_.invulnerable = creative_ || (remote() && !net_->vehiclesShared());
     if (spectator_) {
+        tick->setListener(flyX_, flyY_, flyZ_);
         streamer_.stepTicks(chunks_, ticks);
         // **The world's entities still run.** Spectator has no body, so nothing
         // can shove it, hunt it or hit it -- `hasBody` false is the whole of
@@ -1597,6 +1598,7 @@ void Game::tick(const GameInput& input, int ticks)
         }
     }
 
+    tick->setListener(body_.x, body_.eyeY(), body_.z);
     streamer_.stepTicks(chunks_, ticks);
 
     // **Only once the host has said it shares them** does this console leave

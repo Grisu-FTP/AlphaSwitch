@@ -28,6 +28,11 @@ uniform vec4 uOrigin;
 // the max below picks it up exclusively. See core/world/view_fog.hpp and
 // Renderer::setFog.
 uniform vec4 uFog;
+// The eye in the same frame as uOrigin, with w = 1 to measure fog by distance
+// from the eye rather than depth along the view axis. The loaded chunks are a
+// square, so by depth its edge is visible at a diagonal glance; by distance the
+// fog is complete before any edge. w = 0 (unset) keeps the depth measure.
+uniform vec4 uEye;
 
 out vec2 vUv;
 out vec2 vLight;
@@ -44,7 +49,8 @@ void main()
     float block = aColour.w - sky * 16.0;
     vLight = (vec2(block, sky) + 0.5) * (1.0 / 16.0);
 
-    float linearFog = gl_Position.w * uFog.x + uFog.y;
-    float expFog = 1.0 - exp2(-gl_Position.w * uFog.z);
+    float fogDistance = uEye.w > 0.5 ? length(p.xyz - uEye.xyz) : gl_Position.w;
+    float linearFog = fogDistance * uFog.x + uFog.y;
+    float expFog = 1.0 - exp2(-fogDistance * uFog.z);
     vColour = vec4(aColour.rgb * (1.0 / 255.0), clamp(max(linearFog, expFog), 0.0, 1.0));
 }

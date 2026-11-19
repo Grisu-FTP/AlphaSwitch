@@ -302,7 +302,7 @@ private:
         // uMvp is the view-projection on the world and detail pipelines and
         // the whole matrix on sky and outline, which draw once a frame.
         GLint uMvp = -1, uOrigin = -1, uFog = -1, uSeam = -1, uSeamDir = -1;
-        GLint uFogColour = -1, uColour = -1, uAlphaRef = -1;
+        GLint uFogColour = -1, uColour = -1, uAlphaRef = -1, uEye = -1;
         // Texture units the program samples, or -1 for none.
         int sAtlas = -1, sLightmap = -1;
     };
@@ -420,6 +420,8 @@ private:
     Mat4 viewProjection_;
     Mat4 skyViewProjection_;
     Frustum frustum_;
+    // The eye relative to the origin chunk, w = 1: the fog's distance origin.
+    float eyeFog_[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     i32 originChunkX_ = 0;
     i32 originChunkZ_ = 0;
     // The viewport's width over its height, as `setCamera` was given it. The

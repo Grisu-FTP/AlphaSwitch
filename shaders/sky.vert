@@ -13,6 +13,10 @@ out float vFog;
 void main()
 {
     vec4 p = vec4(aPos.xyz * (1.0 / 64.0), 1.0);
-    gl_Position = vec4(dot(uMvp[0], p), dot(uMvp[1], p), dot(uMvp[2], p), dot(uMvp[3], p));
-    vFog = clamp(gl_Position.w * uFog.x + uFog.y, 0.0, 1.0);
+    vec4 clip = vec4(dot(uMvp[0], p), dot(uMvp[1], p), dot(uMvp[2], p), dot(uMvp[3], p));
+    // Pinned to the far plane (depth exactly 1.0) so the sky can be drawn after
+    // the opaque terrain with a LEQUAL depth test and only touch the pixels the
+    // terrain left empty, instead of being drawn first and overdrawn.
+    gl_Position = vec4(clip.xy, clip.w, clip.w);
+    vFog = clamp(clip.w * uFog.x + uFog.y, 0.0, 1.0);
 }

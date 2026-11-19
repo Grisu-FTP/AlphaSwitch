@@ -169,6 +169,7 @@ bool Renderer::loadPipeline(Pipeline* pipeline, const char* vertex, const char* 
     }
     pipeline->uOrigin = uniformOf(program, "uOrigin");
     pipeline->uFog = uniformOf(program, "uFog");
+    pipeline->uEye = uniformOf(program, "uEye");
     pipeline->uSeam = uniformOf(program, "uSeam");
     pipeline->uSeamDir = uniformOf(program, "uSeamDir");
     pipeline->uFogColour = uniformOf(program, "uFogColour");
@@ -1259,7 +1260,14 @@ void Renderer::setCamera(const Camera& camera, float aspect)
     originChunkZ_ = i32(std::floor(camera.z / 16.0));
     const Vec3 eye{float(camera.x - double(originChunkX_) * 16.0), float(camera.y),
                    float(camera.z - double(originChunkZ_) * 16.0)};
-    const float farPlane = float(config_.meshDistance + 1) * 16.0f;
+    eyeFog_[0] = eye.x;
+    eyeFog_[1] = eye.y;
+    eyeFog_[2] = eye.z;
+    // **Far enough to clip nothing that is loaded.** The far plane cuts by depth
+    // along the view axis, but the loaded chunks are a square whose corners lie
+    // up to sqrt(2) times further than its edges, so at a diagonal glance a
+    // plane at the edge distance sliced through terrain, even mid-polygon.
+    const float farPlane = float(config_.meshDistance + 1) * 16.0f * 1.4143f;
     const Mat4 projection = perspective(config_.fovDegrees, aspect, kNearPlane, farPlane);
     // The lean goes between the projection and the view, which is where GL put
     // it -- outside the camera's own rotation, inside the projection.
@@ -1306,6 +1314,9 @@ void Renderer::setFog(const Pipeline& pipeline, float start, float end)
         }
         gfx::uniform4(pipeline.uFog, fog, 1);
     }
+    if (pipeline.uEye >= 0) {
+        gfx::uniform4(pipeline.uEye, eyeFog_, 1);
+    }
     if (pipeline.uFogColour >= 0) {
         gfx::uniform4(pipeline.uFogColour, fogColour_, 1);
     }
@@ -1343,7 +1354,9 @@ void Renderer::drawSky()
         return;
     }
     bind(sky_);
-    gfx::depth(false, false, gfx::Compare::Always);
+    // Depth is pinned to 1.0 by sky.vert: test against what the opaque passes
+    // wrote, never write, so only uncovered pixels are shaded.
+    gfx::depth(true, false, gfx::Compare::LessEqual);
     gfx::cull(false);
     gfx::blendOff();
     setAlphaTest(false);
@@ -1813,12 +1826,15 @@ void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& dis
     stats_.worldHeight = worldHeight_;
 
     gpuMarkReset();
-    drawSky();
-    MC_GPU_MARK("sky");
     drawPass(chunks, Pass::Cube);
     MC_GPU_MARK("cube");
     drawPass(chunks, Pass::Detail);
     MC_GPU_MARK("detail");
+    // **The sky goes after the opaque terrain**, depth-tested at the far plane,
+    // so it shades only the pixels nothing opaque covered. It must still come
+    // before the translucent pass, which writes no depth.
+    drawSky();
+    MC_GPU_MARK("sky");
     // **The entities go between the opaque terrain and the translucent pass**,
     // which is where `RenderGlobal` puts them and where the dropped items were
     // not: drawn after the water, an item behind it showed through it, because

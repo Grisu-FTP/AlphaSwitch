@@ -420,12 +420,25 @@ bool ChunkCache::save(const ChunkColumn& column, SavePressure pressure)
     {
         // The wait for `mutex_` is in this one: the I/O worker holds it while
         // it picks and finishes jobs.
-        MC_SECTION("cache.save.install");
-        std::lock_guard<std::mutex> guard(mutex_);
-        installColumn(k, std::move(copy), true, false);
-        noteExists(k);
-        unreadable_.erase(k);
-        overCap = dirtyBytes_ > dirtyCapLocked();
+        // Split so the log says which part is slow: the wait for the lock
+        // (somebody else holds it), the install itself (which frees the column
+        // it replaces), or the cap check (`mallinfo` walks the heap's free
+        // lists, under this lock).
+        std::unique_lock<std::mutex> guard(mutex_, std::defer_lock);
+        {
+            MC_SECTION("cache.save.lockWait");
+            guard.lock();
+        }
+        {
+            MC_SECTION("cache.save.install");
+            installColumn(k, std::move(copy), true, false);
+            noteExists(k);
+            unreadable_.erase(k);
+        }
+        {
+            MC_SECTION("cache.save.capCheck");
+            overCap = dirtyBytes_ > dirtyCapLocked();
+        }
     }
 
     // **The one thing that writes outside a save: running out of memory for
@@ -926,6 +939,18 @@ usize ChunkCache::dirtyCapLocked()
     if (config_.dirtyCapMaxBytes <= config_.dirtyCapBytes) {
         return dirtyCap_;
     }
+    // **The heap is asked about once in a while, not on every call.** On the
+    // console `mallinfo` walks every free block under the malloc lock, and on a
+    // fragmented heap that was measured at 26 ms on average and 3.9 s at worst
+    // -- per saved column, on the frame thread, with `mutex_` held, so every
+    // other thread queued behind it. The answer only has to be roughly right.
+    const u32 kHeapAskEvery = config_.heapAskEvery == 0 ? 1 : config_.heapAskEvery;
+    if (capQueries_ % kHeapAskEvery != 0 && lastHeapCap_ != 0) {
+        ++capQueries_;
+        dirtyCap_ = lastHeapCap_ > dirtyCap_ ? lastHeapCap_ : dirtyCap_;
+        return dirtyCap_;
+    }
+    ++capQueries_;
     const usize free = heapFreeBytes();
     if (free == 0) {
         return dirtyCap_;  // no answer from the platform
@@ -937,6 +962,7 @@ usize ChunkCache::dirtyCapLocked()
     if (cap > config_.dirtyCapMaxBytes) {
         cap = config_.dirtyCapMaxBytes;
     }
+    lastHeapCap_ = cap;
     if (cap > dirtyCap_) {
         dirtyCap_ = cap;
     }

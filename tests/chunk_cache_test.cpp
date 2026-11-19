@@ -870,6 +870,7 @@ TEST(the_dirty_cap_follows_the_free_heap_between_its_floor_and_its_ceiling)
     ChunkCache::Config config;
     config.dirtyCapBytes = 4u << 20;
     config.dirtyCapMaxBytes = 16u << 20;
+    config.heapAskEvery = 1;  // the rows change the heap between saves
     cache.configure(config);
     CHECK(cache.open(dir.c_str(), kNow) == OpenResult::Ok);
 

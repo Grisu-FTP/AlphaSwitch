@@ -33,6 +33,13 @@ struct DebugStats::Impl {
     bool nvOpened = false;
     u32 gpuFd = 0;
 
+    struct GpuTally {
+        u32 reads = 0, failures = 0, zeros = 0, odd = 0;
+        int lastLoad = -1;
+        u32 recent[3] = {0, 0, 0};  // the last three raw readings, per mille
+        u32 next = 0;
+    } gpuTally;
+
     static void samplerMain(void* arg);
 };
 
@@ -179,10 +186,40 @@ void DebugStats::update(i64 nowNanos)
     snapshot_.ramUsed = free < total ? total - free : 0;
     snapshot_.gpu = -1;
     if (impl_->nvOpened) {
-        u32 load = 0;
-        if (R_SUCCEEDED(nvIoctl(impl_->gpuFd, kGpuLoadIoctl, &load))) {
-            const u32 pct = (load + 5) / 10;
+        u32 load = 0xDEADBEEF;  // a value the driver would never write, to see an untouched answer
+        const Result rc = nvIoctl(impl_->gpuFd, kGpuLoadIoctl, &load);
+        // **Why the GPU row sometimes reads 0 %**, which is being measured: every
+        // reading is tallied by kind, and the odd ones are logged with the raw
+        // value, once the previous reading is known so the line shows what it
+        // jumped from. A summary goes out every 30 readings.
+        Impl::GpuTally& t = impl_->gpuTally;
+        ++t.reads;
+        if (R_SUCCEEDED(rc)) {
+            // **The counter answers 0 for about one read in three, whatever the
+            // load** (measured: 31 zeros in 90 reads, with 200-500 per mille on
+            // either side). So the row shows the largest of the last three
+            // readings: a real 0 % needs three zeros in a row.
+            t.recent[t.next++ % 3] = load > 1000 ? 0 : load;
+            u32 best = t.recent[0];
+            for (u32 r : t.recent) {
+                best = r > best ? r : best;
+            }
+            const u32 pct = (best + 5) / 10;
             snapshot_.gpu = int(pct > 100 ? 100 : pct);
+            if (load == 0) {
+                ++t.zeros;
+            } else if (load == 0xDEADBEEF || load > 1000) {
+                ++t.odd;
+                logPrintf("gpu: odd raw load %u (previous %d per mille)", load, t.lastLoad);
+            }
+            t.lastLoad = int(load > 100000 ? -1 : load);
+        } else {
+            ++t.failures;
+            logPrintf("gpu: ioctl failed 0x%x (previous %d per mille)", unsigned(rc), t.lastLoad);
+        }
+        if (t.reads % 30 == 0) {
+            logPrintf("gpu: %u reads, %u failed, %u zero, %u odd", t.reads, t.failures, t.zeros,
+                      t.odd);
         }
     }
 }

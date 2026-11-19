@@ -566,8 +566,11 @@ constexpr u32 kMaxQuads = 1u << 16;
 // handheld screen; a 60 Hz TV stays at 60); 60 presents every 60 Hz refresh.
 void applyFrameLimit()
 {
-    const bool fast = gFrameLimit >= 120;
-    const Result result = nwindowSetFrameRates(nwindowGetDefault(), u32(fast ? 120 : 60), 60u, fast);
+    // 90 and 120 need the 120 Hz mode (90 paces evenly only with VRR); 30 and 60
+    // divide 60 and stay on the 60 Hz mode. A 60 Hz TV is capped at 60 either way.
+    const bool fast = gFrameLimit > 60;
+    const u32 at60 = gFrameLimit == 30 ? 30u : 60u;
+    const Result result = nwindowSetFrameRates(nwindowGetDefault(), u32(gFrameLimit), at60, fast);
     if (R_FAILED(result)) {
         logPrintf("gpu: frame rate %d refused (0x%x)", gFrameLimit, unsigned(result));
     }
@@ -770,7 +773,7 @@ bool pollSize()
 
 void setFrameLimit(int fps)
 {
-    gFrameLimit = fps >= 120 ? 120 : 60;
+    gFrameLimit = fps >= 120 ? 120 : (fps >= 90 ? 90 : (fps == 30 ? 30 : 60));
 #ifdef __SWITCH2__
     if (gSurface != EGL_NO_SURFACE) {
         applyFrameLimit();

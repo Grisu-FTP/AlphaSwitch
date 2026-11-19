@@ -207,7 +207,7 @@ inline constexpr bool isTvRenderHeight(int lines)
 // a hand-edited file holds reads as the default, 60.
 inline constexpr bool isFpsLimit(int fps)
 {
-    return fps == 60 || fps == 120;
+    return fps == 30 || fps == 60 || fps == 90 || fps == 120;
 }
 
 // False when there is no file, which is the ordinary first-boot state; *out is

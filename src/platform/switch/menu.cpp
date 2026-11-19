@@ -193,7 +193,11 @@ enum : int {
 // (16, 8, 4, 2); this console can go further in both directions, so the row is
 // the number itself and steps one chunk at a time.
 constexpr int kMinDistance = 2;
+#ifdef __SWITCH2__
+constexpr int kMaxDistance = 64;
+#else
 constexpr int kMaxDistance = 32;
+#endif
 
 int clampDistance(int chunks)
 {
@@ -345,7 +349,7 @@ std::string Menu::tvRenderHeightLabel() const
 
 std::string Menu::fpsLimitLabel() const
 {
-    return settings_ != nullptr && settings_->fpsLimit == 120 ? "120" : "60";
+    return std::to_string(settings_ != nullptr && settings_->fpsLimit > 0 ? settings_->fpsLimit : 60);
 }
 
 std::string Menu::packLabel() const
@@ -1960,7 +1964,14 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::SettingsChanged;
     }
     case kOptFpsLimit:
-        settings_->fpsLimit = settings_->fpsLimit == 120 ? 60 : 120;
+        {
+        constexpr int kLimits[] = {30, 60, 90, 120};
+        int index = 1;
+        for (int i = 0; i < 4; ++i) {
+            index = kLimits[i] == settings_->fpsLimit ? i : index;
+        }
+        settings_->fpsLimit = kLimits[(index + forward + 4) % 4];
+        }
         saveSettings();
         return MenuResult::SettingsChanged;
     case kOptAutosave: {

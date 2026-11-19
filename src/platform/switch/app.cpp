@@ -1281,6 +1281,7 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
     in.close = (trigger & PAD_BUTTON_B) != 0;
     in.click = (trigger & PAD_BUTTON_A) != 0;
     in.rightClick = (trigger & PAD_BUTTON_Y) != 0;
+    in.clickHeld = buttons && (pad.hold & PAD_BUTTON_A) != 0;
     in.rightHeld = buttons && (pad.hold & PAD_BUTTON_Y) != 0;
     in.quickMove = (trigger & (PAD_BUTTON_X | PAD_BUTTON_ZR)) != 0;
     in.quickMoveHeld = buttons && (pad.hold & (PAD_BUTTON_X | PAD_BUTTON_ZR)) != 0;

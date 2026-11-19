@@ -47,6 +47,9 @@ struct ContainerInput {
     bool close = false;        // B, which backs out of every screen here
     bool click = false;        // A pressed, or a touch
     bool rightClick = false;   // Y pressed
+    // A held: with a stack on the cursor, dragging over slots selects them and
+    // letting go splits the stack evenly between them. Y held drops one in each.
+    bool clickHeld = false;
     bool rightHeld = false;    // Y held: makes a touch the right click
     // **X is the shift-click** -- `quickMove`, the whole stack straight to the
     // other half of the screen. X opened this screen and B closes it, so while
@@ -207,6 +210,21 @@ private:
     float pointerX_ = 0.0f, pointerY_ = 0.0f;
     bool hovering_ = false;
     item::ItemStack thrown_;
+    // **Drag-placing.** Y held drops one item in every slot the cursor enters
+    // (re-entering a slot drops another); A held collects slots and splits the
+    // cursor's stack evenly between them on release.
+    static constexpr int kMaxDragSlots = 256;
+    bool dragA_ = false;
+    bool dragTouch_ = false;   // dragA_ is driven by a finger, not A
+    bool touchRight_ = false;  // a right-click finger is dropping one per slot
+    bool fingerOff_ = false;   // the finger is down over no slot
+    int dragLast_ = -1;
+    int dragCount_ = 0;
+    int dragSlots_[kMaxDragSlots] = {};
+    int dragPlaced_[kMaxDragSlots] = {};  // what the drag has put in each slot
+    item::ItemStack dragProto_;           // the item being spread
+    int dragTotal_ = 0;                   // how many the cursor held at the start
+    void rebalanceDrag(tick::TickWorld* world, item::Inventory& inventory);
     // Whether the crosshair is out: from the first stick movement until a
     // touch or the d-pad.
     bool pointerShown_ = false;

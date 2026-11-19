@@ -399,6 +399,10 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
                              item::Inventory& inventory)
 {
     if (!session_.isOpen()) {
+        dragA_ = false;
+        dragTouch_ = false;
+        touchRight_ = false;
+        dragLast_ = -1;
         return false;
     }
     // A screen whose block has gone closes, which is the only answer that
@@ -481,6 +485,15 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     // modifiers, Y and X, are a *hold* for a finger and a *press* for the pad:
     // taking the hold for the pad too would fire every frame the button was
     // down, which empties a stack one item per frame.
+    // **A finger that is down moves the cursor with it**, so the highlight and
+    // any drag follow it; off every slot it marks none.
+    fingerOff_ = false;
+    if (input.touchHeld && !input.touched && !pointerShown_) {
+        pointerX_ = float(input.heldX);
+        pointerY_ = float(input.heldY);
+        updateHover();
+        fingerOff_ = !hovering_;
+    }
     const bool aimed = input.touched ? hovering_ : (!pointerShown_ || hovering_);
     int clicked = -1;
     int button = 0;
@@ -509,9 +522,84 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         }
     }
 
+    // **Drag-placing**, by pad or finger. Y held (or a right-click touch) drops
+    // one item in each slot entered, and entering a slot again drops another.
+    // A held (or a plain touch) selects slots and, on release, splits the stack
+    // on the cursor evenly between them. A lone slot is the ordinary click.
+    {
+        const int here = (aimed && cursor_ >= 0 && cursor_ < art_.slots) ? cursor_ : -1;
+        if (session_.cursor().empty() && !dragA_) {
+            dragLast_ = -1;
+            touchRight_ = false;
+        }
+        if (input.touched && input.rightHeld && clicked >= 0 && button == 1 && !quick
+            && !session_.cursor().empty()) {
+            touchRight_ = true;  // the press itself already dropped the first one
+            dragLast_ = clicked;
+        } else if (touchRight_) {
+            if (!input.touchHeld) {
+                touchRight_ = false;
+                dragLast_ = -1;
+            } else if (here >= 0 && here != dragLast_ && !session_.cursor().empty()) {
+                if (session_.takesOne(inventory, here)
+                    && session_.click(world, inventory, here, 1).changed) {
+                    ++serial_;
+                    drawnSerial_ = 0;
+                }
+                dragLast_ = here;
+            } else if (here < 0) {
+                dragLast_ = -1;
+            }
+        }
+        if (!input.touched && !touchRight_ && !dragTouch_) {
+            if (input.rightHeld && !input.rightClick && here >= 0 && here != dragLast_
+                && stepDx == 0 && stepDy == 0 && !session_.cursor().empty()) {
+                if (session_.takesOne(inventory, here)
+                    && session_.click(world, inventory, here, 1).changed) {
+                    ++serial_;
+                    drawnSerial_ = 0;
+                }
+            }
+            if (input.rightHeld) {
+                dragLast_ = here;
+            } else if (!dragA_) {
+                dragLast_ = -1;
+            }
+        }
+        if ((input.click || (input.touched && !input.rightHeld)) && !quick && clicked >= 0
+            && button == 0 && !session_.cursor().empty()
+            && session_.takesOne(inventory, clicked)) {
+            dragA_ = true;
+            dragTouch_ = input.touched;
+            dragCount_ = 1;
+            dragSlots_[0] = clicked;
+            dragPlaced_[0] = 0;
+            dragProto_ = session_.cursor();
+            dragTotal_ = session_.cursor().count;
+            clicked = -1;  // placed live below
+            rebalanceDrag(world, inventory);
+        } else if (dragA_) {
+            const bool held = dragTouch_ ? input.touchHeld : input.clickHeld;
+            if (!held) {
+                dragA_ = false;
+                dragTouch_ = false;
+            } else if (here >= 0 && dragCount_ < kMaxDragSlots) {
+                bool seen = false;
+                for (int i = 0; i < dragCount_; ++i) {
+                    seen = seen || dragSlots_[i] == here;
+                }
+                if (!seen && session_.accepts(inventory, here, dragProto_)) {
+                    dragPlaced_[dragCount_] = 0;
+                    dragSlots_[dragCount_++] = here;
+                    rebalanceDrag(world, inventory);
+                }
+            }
+        }
+    }
+
     // **A press on free space throws the stack on the cursor** -- A the whole
     // of it, Y one -- `clickOutside`'s two buttons. The caller spills it.
-    if (!aimed && !(stepDx != 0 || stepDy != 0) && thrown_.empty()) {
+    if (!aimed && !(stepDx != 0 || stepDy != 0) && thrown_.empty() && !dragA_) {
         int throwButton = -1;
         if (input.touched) {
             throwButton = input.rightHeld ? 1 : 0;
@@ -540,6 +628,35 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         drawnSerial_ = 0;
     }
     return false;
+}
+
+// **The live split**: every selected slot should hold `dragTotal_ / n` of what
+// the drag carries, the remainder staying on the cursor. Slots give back first
+// so the cursor has the items to hand out.
+void ContainerScreen::rebalanceDrag(tick::TickWorld* world, item::Inventory& inventory)
+{
+    const int n = dragCount_;
+    if (n <= 0) {
+        return;
+    }
+    const int each = dragTotal_ / n;
+    bool any = false;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < n; ++i) {
+            const int delta = each - dragPlaced_[i];
+            if ((pass == 0) != (delta < 0) || delta == 0) {
+                continue;
+            }
+            const int moved =
+                session_.adjustDrag(world, inventory, dragSlots_[i], dragProto_, delta);
+            dragPlaced_[i] += moved;
+            any = any || moved != 0;
+        }
+    }
+    if (any) {
+        ++serial_;
+        drawnSerial_ = 0;
+    }
 }
 
 void ContainerScreen::redrawIcons(const item::Inventory& inventory)
@@ -766,10 +883,19 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
     // after `a(mm)` and before the next slot -- so the highlight is on top of
     // the stack it is highlighting. With the pointer away it marks the d-pad's
     // slot instead.
-    const bool marked = !pointerShown_ || hovering_;
+    const bool marked = (!pointerShown_ || hovering_) && !fingerOff_;
     if (marked && cursor_ >= 0 && cursor_ < art_.slots && art_.rect[cursor_].w > 0) {
         const gui::SlotRect& r = art_.rect[cursor_];
         gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
+    }
+    if (dragA_) {
+        for (int i = 0; i < dragCount_; ++i) {
+            const int s = dragSlots_[i];
+            if (s >= 0 && s < art_.slots && art_.rect[s].w > 0) {
+                const gui::SlotRect& r = art_.rect[s];
+                gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
+            }
+        }
     }
 
     // **The stack on the cursor hangs from the pointer**, centred on it as the

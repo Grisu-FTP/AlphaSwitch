@@ -8,7 +8,7 @@ Last verified: 2026-10-25. A compact handoff, not a substitute for inspecting th
 `versions/<id>.json` `switch2`); `make` is unchanged. CI builds every `versions/*.json` for both
 consoles (`AlphaSwitchR<n><ver>` and `AlphaSwitch2R<n><ver>` artifacts and release assets; NSPs for the Switch
 only, the Switch 2 is NRO only). The
-Switch 2 branches (`__SWITCH2__`): `debug_stats.cpp`, and a field of another original class (window sizes via
+Switch 2 branches (`__SWITCH2__`): `debug_stats.cpp` (six cores; no GPU load counter in libounce, so GPU reads n/a), `memory.cpp` (heap via libounce's mimalloc queries), `worker.cpp` (one core per role, 0-5), and a field of another original class (window sizes via
 `nwindowSetModeDimensions`: 1920x1080 handheld, docked 0x0 = the TV's output size, so 4K at 4K; frame rate via
 `nwindowSetFrameRates`, no `eglSwapInterval`). Options has an "FPS limit" 60/120 row (`fps_limit` in
 `settings.ini`, `menu.cpp`) on the Switch 2 only. Setup: `toolchain-setup.md`.

@@ -47,13 +47,24 @@ void trampoline(void* record)
     worker->entry(worker->arg);
 }
 
-// An application owns cores 0-2. The main thread stays on 0, where it starts.
-// cpuid -2 would be "the process's default core", i.e. 0 again, and the
+// Switch 1: an application owns cores 0-2. The main thread stays on 0, where it
+// starts. cpuid -2 would be "the process's default core", i.e. 0 again, and the
 // scheduler seldom migrates, so every worker used to queue up behind the main
 // thread while cores 1 and 2 idled. Each role therefore names its core.
+// Switch 2: games get six cores (0-5), so every role has a core of its own.
 constexpr int kCoreMain = 0;
 constexpr int kCoreGeneration = 1;  // pure CPU: its own core
-constexpr int kCoreService = 2;     // audio, chunk I/O, net: mostly blocked, audio outranks the rest
+constexpr int kCoreMesh = 2;
+#ifdef __SWITCH2__
+constexpr int kCoreAudio = 3;
+constexpr int kCoreIo = 4;
+constexpr int kCoreNet = 5;
+#else
+// Mesh, audio, chunk I/O and net share core 2: mostly blocked, audio outranks the rest.
+constexpr int kCoreAudio = 2;
+constexpr int kCoreIo = 2;
+constexpr int kCoreNet = 2;
+#endif
 static_assert(kCoreMain != kCoreGeneration, "generation must not share the main thread's core");
 
 Placement placementFor(WorkerRole role)
@@ -72,15 +83,15 @@ Placement placementFor(WorkerRole role)
         // one, so on a new world with a long column queue the mesher never ran
         // and nothing was visible until generation drained. Audio, I/O and net
         // spend their lives blocked, so this core has the slack.
-        return {kMainPriority + 3, kCoreService, "AlphaSwitch mesh"};
+        return {kMainPriority + 3, kCoreMesh, "AlphaSwitch mesh"};
     case WorkerRole::Audio:
-        return {kMainPriority - 1, kCoreService, "AlphaSwitch audio"};
+        return {kMainPriority - 1, kCoreAudio, "AlphaSwitch audio"};
     case WorkerRole::Io:
-        return {kMainPriority + 2, kCoreService, "AlphaSwitch chunk I/O"};
+        return {kMainPriority + 2, kCoreIo, "AlphaSwitch chunk I/O"};
     case WorkerRole::Net:
-        return {kMainPriority + 2, kCoreService, "AlphaSwitch net"};
+        return {kMainPriority + 2, kCoreNet, "AlphaSwitch net"};
     }
-    return {kMainPriority, kCoreService, "AlphaSwitch worker"};
+    return {kMainPriority, kCoreMesh, "AlphaSwitch worker"};
 }
 
 void* spawn(void (*entry)(void*), void* arg, WorkerRole role)

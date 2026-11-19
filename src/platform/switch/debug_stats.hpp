@@ -20,7 +20,9 @@
 //   RAM             the game's heap: total less what malloc can still give out
 //                   (`memory.hpp`). Not the kernel's per-process figure, which
 //                   counts the whole mapped heap as used.
-//   GPU             the nvgpu PMU's load counter, per mille, through
+//                   (Switch 2: its six cores, 0-5.)
+//   GPU             Switch 1 only. libounce has no GPU load counter, so the
+//                   Switch 2 row reads "n/a". The nvgpu PMU's load counter, per mille, through
 //                   `/dev/nvhost-ctrl-gpu`; "n/a" if the node will not open.
 
 #include "core/util/types.hpp"
@@ -37,13 +39,23 @@ struct DebugOptions {
 
 class DebugStats {
 public:
+#ifdef __SWITCH2__
+    static constexpr int kCores = 6;  // a Switch 2 game owns cores 0-5
+#else
     static constexpr int kCores = 3;  // an application owns cores 0-2; 3 is the system's
+#endif
 
     struct Snapshot {
-        int cpu[kCores] = {-1, -1, -1};  // percent, or -1: not available
+        int cpu[kCores];  // percent, or -1: not available
         usize ramUsed = 0;
         usize ramTotal = 0;
         int gpu = -1;  // percent, or -1
+        Snapshot()
+        {
+            for (int& c : cpu) {
+                c = -1;
+            }
+        }
         // Frames per second over the last sample window, or -1 before the
         // first window has closed. Counted from `update`'s own calls, so it is
         // the rate the overlay is drawn at -- which is the rate frames are.

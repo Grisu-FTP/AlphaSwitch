@@ -4,6 +4,9 @@
 
 #include <malloc.h>
 #include <switch.h>
+#ifdef __SWITCH2__
+#include <switch2/memory/heap.h>
+#endif
 
 #include <cstddef>
 
@@ -17,6 +20,18 @@ void* sbrk(std::ptrdiff_t increment);
 
 namespace mc::nx {
 
+#ifdef __SWITCH2__
+// libounce links mimalloc, which newlib's heap variables and mallinfo do not describe.
+usize heapTotalBytes()
+{
+    return usize(heapGetTotalSize());
+}
+
+usize heapFreeBytes()
+{
+    return usize(heapGetFreeSize());
+}
+#else
 usize heapTotalBytes()
 {
     return fake_heap_end > fake_heap_start ? usize(fake_heap_end - fake_heap_start) : 0;
@@ -30,6 +45,7 @@ usize heapFreeBytes()
     const struct mallinfo info = ::mallinfo();
     return unbroken + usize(unsigned(info.fordblks));
 }
+#endif
 
 bool isAppletMode()
 {

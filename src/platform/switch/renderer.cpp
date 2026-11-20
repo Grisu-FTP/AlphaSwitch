@@ -1032,7 +1032,7 @@ void Renderer::beginEntityPass(float unitScale)
     double ox = 0.0, oy = 0.0, oz = 0.0;
     entityOrigin(&ox, &oy, &oz);
     bind(detail_);
-    const float fogEnd = float(config_.meshDistance) * 16.0f;
+    const float fogEnd = fogEndBlocks();
     setFog(detail_, fogEnd * 0.25f, fogEnd);
     setMvp(detail_, viewProjection_);
     setOrigin(detail_, float(ox - double(originChunkX_) * 16.0), float(oy),
@@ -1176,7 +1176,7 @@ void Renderer::drawBreak()
         return;
     }
     bind(detail_);
-    const float fogEnd = float(config_.meshDistance) * 16.0f;
+    const float fogEnd = fogEndBlocks();
     setFog(detail_, fogEnd * 0.25f, fogEnd);
     const float tx = float(double(breakX_) - double(originChunkX_) * 16.0);
     const float tz = float(double(breakZ_) - double(originChunkZ_) * 16.0);
@@ -1361,7 +1361,7 @@ void Renderer::drawSky()
     gfx::blendOff();
     setAlphaTest(false);
 
-    const float fogEnd = float(config_.meshDistance) * 16.0f;
+    const float fogEnd = fogEndBlocks();
     setFog(sky_, fogEnd * render::kSkyFogStartScale, fogEnd * render::kSkyFogEndScale);
     setMvp(sky_, skyViewProjection_);
 
@@ -1401,7 +1401,7 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
 {
     bind(pipeline);
 
-    const float fogEnd = float(config_.meshDistance) * 16.0f;
+    const float fogEnd = fogEndBlocks();
     setFog(pipeline, fogEnd * 0.25f, fogEnd);
     // Once for the pass; only uOrigin moves per section.
     setMvp(pipeline, viewProjection_);

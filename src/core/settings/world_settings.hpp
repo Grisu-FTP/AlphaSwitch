@@ -171,6 +171,19 @@ struct WorldSettings {
     // `canBlockStay`, so nothing already standing is affected either way.
     bool improvedFencePlacement = false;
 
+    // a1.1.2 only has bottom slabs: `oi` writes metadata 0 whichever face or
+    // half was clicked, and a slab put on top of another one is merged by
+    // `onBlockAdded` looking down a cell. True places the way later versions
+    // do -- the underside of a block or the upper half of a wall gives a top
+    // slab (metadata bit 8), and the top of a bottom slab or the underside of a
+    // top slab joins it into a double slab in the same cell.
+    //
+    // Placement only, and applied the moment it changes: a top slab already
+    // standing keeps its shape whichever way this is set, because the shape
+    // lives in the block's metadata. A guest's click carries no height inside
+    // the block, so a side click from one always gives a bottom slab.
+    bool improvedSlabPlacement = false;
+
     // The pack this world is drawn with, overriding the console's choice.
     // Empty -- the ordinary state -- means "follow the console", which is what
     // the menu draws as Default; `kWorldPackDevArt` means the built-in art;

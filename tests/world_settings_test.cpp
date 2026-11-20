@@ -213,6 +213,7 @@ TEST(the_extra_settings_round_trip_and_default_to_vanilla)
     CHECK(!fresh.fixOreGeneration);
     CHECK(!fresh.fixBedrockHole);
     CHECK(!fresh.improvedFencePlacement);
+    CHECK(!fresh.improvedSlabPlacement);
     CHECK(fresh.texturePack.empty());
     CHECK_EQ(int(fresh.panoramaTileX), 0);
     CHECK_EQ(int(fresh.panoramaTileZ), 0);
@@ -222,6 +223,7 @@ TEST(the_extra_settings_round_trip_and_default_to_vanilla)
     written.fixOreGeneration = true;
     written.fixBedrockHole = true;
     written.improvedFencePlacement = true;
+    written.improvedSlabPlacement = true;
     written.texturePack = "Faithful.zip";
     written.panoramaTileX = -7;
     written.panoramaTileZ = 13;
@@ -233,6 +235,7 @@ TEST(the_extra_settings_round_trip_and_default_to_vanilla)
     CHECK(read.fixOreGeneration);
     CHECK(read.fixBedrockHole);
     CHECK(read.improvedFencePlacement);
+    CHECK(read.improvedSlabPlacement);
     CHECK_EQ(read.texturePack, std::string("Faithful.zip"));
     CHECK_EQ(int(read.panoramaTileX), -7);
     CHECK_EQ(int(read.panoramaTileZ), 13);
@@ -261,6 +264,7 @@ TEST(a_settings_file_without_the_extra_keys_reads_as_vanilla)
     CHECK(!read.fixOreGeneration);
     CHECK(!read.fixBedrockHole);
     CHECK(!read.improvedFencePlacement);
+    CHECK(!read.improvedSlabPlacement);
     CHECK(read.texturePack.empty());
     CHECK_EQ(int(read.panoramaTileX), 0);
     CHECK_EQ(int(read.panoramaTileZ), 0);

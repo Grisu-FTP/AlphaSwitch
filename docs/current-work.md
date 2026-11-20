@@ -294,3 +294,23 @@ twice and the login failed on the spot. Fixed in core (`ac::Client::advanceClock
 list still filters by `switch`, so Wii U sessions are joined by code only.
 
 AlphaComputer needs the `switch:` namespace -- see [switch-identity.md](switch-identity.md).
+
+## Guest fog follows the ground that has arrived (2026-11-20)
+
+A guest used to fog at its render-distance setting although the host sends only `WorldServer::kViewDistance` (6)
+chunks, nearest first, one column per frame. `WorldStreamer::completeRadius(limit)` (core; test
+`a_multiplayer_world_reports_the_largest_complete_ring_of_columns`) is the largest ring with every column present;
+`App::frame` eases the fog end to it (one ring less, since meshes need the ring beyond; the full
+`min(meshDistance, serverViewRadius)` once that is complete) and hands it to `Renderer::setFogChunks`. 0 means the
+setting, which is every non-remote world. The sky colour still follows the setting. Not tried on consoles. Not done:
+raising `kViewDistance` -- `rebuildView` builds the whole owed list with a linear `holds` search per entry, so it
+wants a ring-by-ring owed list first; the guest assumes the same constant, so both ends need the same build.
+
+## Improved slabs, an Extra Setting (2026-11-20)
+
+`WorldSettings::improvedSlabPlacement` (`improved_slab_placement=` in the world's settings file, row "Improved slabs"
+next to "Improved fences"). On: `item::useSlabImproved` picks the half from the struck face / aimed height, a top slab
+is metadata bit 8 (`block::kSlabTopBit`, read by `collisionBoxes` and `selectionBox`), and the other half of a single
+slab completes it to a double slab in the same cell; a1.1.2's look-down merge (`slabPlaced`) is off while it is on.
+A guest's click has no height in protocol 2, so its side clicks always give a bottom slab. A top slab keeps its shape
+if the setting is switched off. Host tests cover it; **the NRO build and the menu row are not tried** (no devkitPro here).

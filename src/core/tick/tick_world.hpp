@@ -725,6 +725,11 @@ public:
     void setImprovedFencePlacement(bool v) { improvedFencePlacement_ = v; }
     bool improvedFencePlacement() const { return improvedFencePlacement_; }
 
+    // The Extra Setting `improvedSlabPlacement`: top slabs (metadata bit 8) and
+    // merging into a double slab in one cell. Off is a1.1.2's `oi` behaviour.
+    void setImprovedSlabPlacement(bool v) { improvedSlabPlacement_ = v; }
+    bool improvedSlabPlacement() const { return improvedSlabPlacement_; }
+
     // The column cache holds a raw pointer into whatever owns the chunks, and
     // that owner may evict between ticks. Anything that moves or frees a
     // column must say so; `tick()` does it itself.
@@ -800,6 +805,7 @@ private:
     int skyDarken_ = 0;
     bool snowCovered_ = false;
     bool improvedFencePlacement_ = false;
+    bool improvedSlabPlacement_ = false;
     bool wiresProvidePower_ = true;
 
     struct TorchToggle {

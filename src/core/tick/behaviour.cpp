@@ -948,6 +948,12 @@ namespace {
 // and is measurable in a running client. Ours does the same.
 void slabPlaced(TickWorld& world, i32 x, int y, i32 z)
 {
+    // The Extra Setting merges two slabs in one cell at placement time, so the
+    // look-down merge would collapse a slab standing on a bottom slab -- which
+    // is two half-blocks with a gap between them, not a double slab.
+    if (world.improvedSlabPlacement()) {
+        return;
+    }
     if (y <= 0) {
         return;
     }

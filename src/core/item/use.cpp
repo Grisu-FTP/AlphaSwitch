@@ -210,11 +210,85 @@ bool useSign(tick::TickWorld& world, const entity::RayHit& hit, float yawDegrees
     return true;
 }
 
+// Whether the player's box overlaps a full cube at the cell -- the clearance
+// test for turning a single slab into a double one, where the cell is not air.
+bool cellBlockedByPlayer(i32 x, int y, i32 z, const AABB& playerBox)
+{
+    return AABB{0.0, 0.0, 0.0, 1.0, 1.0, 1.0}
+        .offset(double(x), double(y), double(z))
+        .intersects(playerBox);
+}
+
+// The Extra Setting `improvedSlabPlacement`, which replaces `ItemBlock`'s path for a
+// slab: the half comes from where the block was struck, and the opposite half
+// of a single slab fills in to a double slab in the same cell.
+//
+// Returns false when nothing was placed. A snow layer is left to the ordinary
+// path, which already puts the block into the snow's own cell.
+bool useSlabImproved(tick::TickWorld& world, BlockId placed, const entity::RayHit& hit,
+                     const AABB& playerBox, const Effects& effects)
+{
+    const BlockId slab = BlockId(mcver::Block::Slab);
+    const BlockId doubleSlab = BlockId(mcver::Block::DoubleSlab);
+    const int face = int(hit.face);
+
+    const auto merge = [&](i32 x, int y, i32 z) {
+        if (cellBlockedByPlayer(x, y, z, playerBox)) {
+            return false;
+        }
+        world.setBlockAndDataWithNotify(x, y, z, doubleSlab, 0);
+        playAt(effects, audio::placeCue(placed), x, y, z);
+        return true;
+    };
+    const auto isTop = [&](i32 x, int y, i32 z) {
+        return (world.dataAt(x, y, z) & block::kSlabTopBit) != 0;
+    };
+
+    // The top of a bottom slab, or the underside of a top one, completes it.
+    if (world.blockAt(hit.x, hit.y, hit.z) == slab) {
+        const bool top = isTop(hit.x, hit.y, hit.z);
+        if ((face == int(mesh::kFacePosY) && !top) || (face == int(mesh::kFaceNegY) && top)) {
+            return merge(hit.x, hit.y, hit.z);
+        }
+    }
+
+    const i32 x = hit.placeX();
+    const int y = hit.placeY();
+    const i32 z = hit.placeZ();
+
+    // The underside of something is the top half of the cell below it, the top
+    // of something the bottom half, and a side is whichever half was aimed at.
+    // `>` and not `>=`: a guest's click carries no height and arrives as
+    // exactly the middle, which has to read as the lower half.
+    const bool top = face == int(mesh::kFaceNegY)
+                         ? true
+                         : face == int(mesh::kFacePosY) ? false
+                                                        : hit.hitY - double(hit.y) > 0.5;
+
+    // Aimed past the edge of a single slab into the half it leaves empty.
+    if (world.blockAt(x, y, z) == slab && isTop(x, y, z) != top) {
+        return merge(x, y, z);
+    }
+
+    const u8 metadata = top ? block::kSlabTopBit : 0;
+    if (!canBePlacedAt(world, placed, metadata, x, y, z, playerBox)) {
+        return false;
+    }
+    world.setBlockAndDataWithNotify(x, y, z, placed, metadata);
+    playAt(effects, audio::placeCue(placed), x, y, z);
+    return true;
+}
+
 // `ItemBlock`'s method -- ItemBlock.onItemUse, which every ordinary item
 // in the hand goes through.
 bool useBlock(tick::TickWorld& world, BlockId placed, const entity::RayHit& hit,
               const AABB& playerBox, const Effects& effects)
 {
+    if (placed == BlockId(mcver::Block::Slab) && world.improvedSlabPlacement()
+        && block::def(world.blockAt(hit.x, hit.y, hit.z)).tick != TickBehaviour::SnowLayer) {
+        return useSlabImproved(world, placed, hit, playerBox, effects);
+    }
+
     i32 x = hit.x;
     int y = hit.y;
     i32 z = hit.z;

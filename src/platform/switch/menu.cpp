@@ -81,6 +81,7 @@ enum : int {
     kExOre = 500,
     kExBedrock,
     kExFence,
+    kExSlab,
     kExFormat,
     kExConvert,
     kExPack,
@@ -556,6 +557,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kExOre, "Fix ore generation", have ? onOff(w->fixOreGeneration) : "-", have, 0);
         value(kExBedrock, "Fix bedrock holes", have ? onOff(w->fixBedrockHole) : "-", have, 0);
         value(kExFence, "Improved fences", have ? onOff(w->improvedFencePlacement) : "-", have, 0);
+        value(kExSlab, "Improved slabs", have ? onOff(w->improvedSlabPlacement) : "-", have, 0);
         if (creating_) {
             // a1.1.2 rolls one world in four snow-covered. It belongs to the
             // world and is written into level.dat when it is made, so the row
@@ -1042,6 +1044,8 @@ std::string Menu::explainRow(int id) const
                "through.";
     case kExFence:
         return "Fences connect the way later versions make them.";
+    case kExSlab:
+        return "Slabs can go on the top half of a block and\nmerge into a double slab like later versions.";
     case kExPack:
     case kExPanorama:
         return "Comes with texture packs.";
@@ -1885,14 +1889,16 @@ MenuResult Menu::activate(int id, int step)
 
     case kExOre:
     case kExBedrock:
-    case kExFence: {
+    case kExFence:
+    case kExSlab: {
         settings::WorldSettings* w = target();
         if (w == nullptr) {
             return MenuResult::None;
         }
         bool* flag = id == kExOre       ? &w->fixOreGeneration
                      : id == kExBedrock ? &w->fixBedrockHole
-                                        : &w->improvedFencePlacement;
+                     : id == kExFence   ? &w->improvedFencePlacement
+                                        : &w->improvedSlabPlacement;
         *flag = !*flag;
         if (!creating_) {
             saveSettings();

@@ -715,6 +715,13 @@ bool RemoteEntities::apply(const Packet& packet, tick::TickWorld* world)
         if (RemotePlayer* player = findPlayer(i32(packet.integer(0)))) {
             if (int(packet.integer(1)) == entity::kStatusHurt) {
                 player->hurtTime = kHurtTicks;
+                // `handleHealthUpdate(2)` plays the hurt noise too (`EntityPlayer`
+                // answers both), so a struck player is audible to everyone.
+                if (world != nullptr && !player->dead) {
+                    const float pitch = (rand_.nextFloat() - rand_.nextFloat()) * 0.2f + 1.0f;
+                    world->playSoundAt("random.hurt", player->x, player->y, player->z, 1.0f,
+                                       pitch);
+                }
             }
             if (int(packet.integer(1)) == entity::kStatusDead && !player->dead) {
                 player->dead = true;

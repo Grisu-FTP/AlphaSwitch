@@ -130,6 +130,7 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
         settings::WorldSettings worldSettings;
         settings::loadWorldSettings(fs_, worldDir, &worldSettings);
         tick_->setImprovedFencePlacement(worldSettings.improvedFencePlacement);
+        tick_->setImprovedSlabPlacement(worldSettings.improvedSlabPlacement);
     }
     tickDirtyCells_ = 0;
     served_.clear();
@@ -1832,6 +1833,30 @@ bool WorldStreamer::openRemote(int meshDistance)
     builder_.reserveQuads(4096);
     startMeshPool();
     return true;
+}
+
+int WorldStreamer::completeRadius(int limit) const
+{
+    if (!open_ || !centreSet_) {
+        return -1;
+    }
+    const auto loaded = [this](i32 x, i32 z) {
+        const Cell* cell = find(x, z);
+        return cell != nullptr && cell->state == CellState::Loaded;
+    };
+    int radius = -1;
+    for (int r = 0; r <= limit; ++r) {
+        bool full = true;
+        for (int d = -r; d <= r && full; ++d) {
+            full = loaded(centreX_ + d, centreZ_ - r) && loaded(centreX_ + d, centreZ_ + r)
+                   && loaded(centreX_ - r, centreZ_ + d) && loaded(centreX_ + r, centreZ_ + d);
+        }
+        if (!full) {
+            break;
+        }
+        radius = r;
+    }
+    return radius;
 }
 
 void WorldStreamer::supplyColumn(std::unique_ptr<world::ChunkColumn> column)

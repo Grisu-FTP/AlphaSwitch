@@ -37,6 +37,7 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cinttypes>
 #include <cmath>
@@ -689,6 +690,7 @@ void App::applyWorldRules()
     }
     if (tick::TickWorld* tick = streamer_->worldTick()) {
         tick->setImprovedFencePlacement(worldSettings_.improvedFencePlacement);
+        tick->setImprovedSlabPlacement(worldSettings_.improvedSlabPlacement);
     }
     // **A screen the new mode does not have goes away with it.** Spectator has
     // no inventory and only Creative has a palette, so the window loses the
@@ -2310,6 +2312,27 @@ void App::frame(float dt)
         budget.clockNanos = &monotonicNanos;
     }
     streamer_->update(*chunks_, cx, cz, budget);
+    // **A guest's fog ends where the ground it has been sent does.** The host
+    // sends nearest-first at the pace its link allows, so the fog follows the
+    // largest complete ring instead of the render distance setting: it opens up
+    // as columns arrive and closes in if the player outruns them. A ring's
+    // meshes need the ring beyond it, hence one less -- unless that is as far as
+    // the server sends at all. Eased, because the ring grows in whole chunks.
+    if (streamer_->remote()) {
+        const int limit = std::min(meshDistance(), streamer_->serverViewRadius());
+        const int complete = streamer_->completeRadius(limit);
+        const float target = complete >= limit ? float(limit) : float(std::max(complete - 1, 2));
+        if (fogChunks_ <= 0.0f) {
+            fogChunks_ = target;  // a world just opened: no fade from nothing
+        } else {
+            const float rate = target > fogChunks_ ? 1.5f : 4.0f;  // chunks/s per chunk of gap
+            fogChunks_ += (target - fogChunks_) * std::min(1.0f, dt * rate);
+        }
+        renderer_->setFogChunks(fogChunks_);
+    } else if (fogChunks_ != 0.0f) {
+        fogChunks_ = 0.0f;
+        renderer_->setFogChunks(0.0f);
+    }
     // **The Autosave option's timer, which nothing here ever ticked.** The
     // interval was set at world open and the menu row changed it, but without
     // this call every edit of a session waited for Exit World, which is the

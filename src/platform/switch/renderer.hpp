@@ -210,6 +210,15 @@ public:
 
     // The render distance in chunks, which places the fog and the far plane.
     void setMeshDistance(int chunks) { config_.meshDistance = chunks; }
+    // **Where the fog ends, in chunks, when that is nearer than the render
+    // distance** -- a guest whose host has not sent the far ground yet. 0 (the
+    // default, and what every world that is not a remote one uses) means the
+    // render distance. The sky colour still follows the setting.
+    void setFogChunks(float chunks) { fogChunks_ = chunks; }
+    float fogEndBlocks() const
+    {
+        return (fogChunks_ > 0.0f ? fogChunks_ : float(config_.meshDistance)) * 16.0f;
+    }
     // The window's height in lines, which sizes the seam growth; follows the
     // console between docked and handheld.
     void setViewportHeight(int lines) { config_.viewportHeight = lines; }
@@ -379,6 +388,7 @@ private:
     void entityOrigin(double* x, double* y, double* z) const;
 
     Config config_;
+    float fogChunks_ = 0.0f;  // see setFogChunks
     Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_;
     // The pipeline `bind` last made current: the alpha test and the draws read it.
     const Pipeline* current_ = nullptr;

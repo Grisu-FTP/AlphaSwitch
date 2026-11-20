@@ -242,6 +242,17 @@ public:
         serverViewRadius_ = chunks > 0 ? chunks : kServerViewRadius;
     }
 
+    int serverViewRadius() const { return serverViewRadius_; }
+
+    // **How far out the ground is complete**, in chunks: the largest r, at most
+    // `limit`, for which every column within r of the camera's chunk has
+    // arrived. A server sends nearest-first and as slowly as its link needs, so
+    // this is the honest edge of the world on a client -- the number a fog that
+    // should hide the unsent ground wants, rather than the render distance
+    // setting. Counts ring 0 (the camera's own column) as r = 0; -1 when even
+    // that is missing. Cheap: the walk stops at the first gap.
+    int completeRadius(int limit) const;
+
     // A whole column from a Map Chunk. Taken into the grid inside the next
     // `update()`, or held until the grid has a cell for it.
     void supplyColumn(std::unique_ptr<world::ChunkColumn> column);

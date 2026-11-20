@@ -474,3 +474,75 @@ TEST(a_fence_needs_solid_ground_that_is_not_a_fence_unless_placement_is_improved
     // The cell itself still has to be free.
     CHECK(!tick::canPlaceAt(w, fence, kCx, kCy, kCz));
 }
+
+// The Extra Setting `improvedSlabPlacement`: the half comes from where the
+// block was struck, and the other half of a single slab completes it in the
+// same cell. Off, the slab is a1.1.2's -- always the bottom half, and merged
+// by looking down a cell.
+TEST(improved_slab_placement_chooses_the_half_and_merges_in_one_cell)
+{
+    test::SceneWorld scene(0, 0);
+    resetScene(scene);
+    tick::TickWorld& w = scene.w();
+    const BlockId slab = BlockId(mcver::Block::Slab);
+    const BlockId dbl = BlockId(mcver::Block::DoubleSlab);
+    const item::ItemId item = item::ItemId(mcver::Block::Slab);
+
+    // Off: the underside of the stone gives a plain slab below it.
+    CHECK(item::rightClick(w, item, hitOn(kCx, kCy, kCz, mesh::kFaceNegY), kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx, kCy - 1, kCz)), int(slab));
+    CHECK_EQ(int(w.dataAt(kCx, kCy - 1, kCz)), 0);
+    w.setBlockWithNotify(kCx, kCy - 1, kCz, block::kAir);
+
+    w.setImprovedSlabPlacement(true);
+
+    // The underside of the stone: a top slab.
+    CHECK(item::rightClick(w, item, hitOn(kCx, kCy, kCz, mesh::kFaceNegY), kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx, kCy - 1, kCz)), int(slab));
+    CHECK_EQ(int(w.dataAt(kCx, kCy - 1, kCz)), int(block::kSlabTopBit));
+    const AABB top = block::selectionBox(slab, block::kSlabTopBit);
+    CHECK_EQ(top.minY, 0.5);
+    CHECK_EQ(top.maxY, 1.0);
+
+    // Its underside completes it, without a second cell being used.
+    CHECK(item::rightClick(w, item, hitOn(kCx, kCy - 1, kCz, mesh::kFaceNegY), kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx, kCy - 1, kCz)), int(dbl));
+    CHECK_EQ(int(w.blockAt(kCx, kCy - 2, kCz)), int(block::kAir));
+    w.setBlockWithNotify(kCx, kCy - 1, kCz, block::kAir);
+
+    // The top of the stone: a bottom slab, and its top completes it.
+    CHECK(item::rightClick(w, item, hitOn(kCx, kCy, kCz, mesh::kFacePosY), kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx, kCy + 1, kCz)), int(slab));
+    CHECK_EQ(int(w.dataAt(kCx, kCy + 1, kCz)), 0);
+    CHECK(item::rightClick(w, item, hitOn(kCx, kCy + 1, kCz, mesh::kFacePosY), kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx, kCy + 1, kCz)), int(dbl));
+    CHECK_EQ(int(w.blockAt(kCx, kCy + 2, kCz)), int(block::kAir));
+
+    // A side click picks the half that was aimed at.
+    entity::RayHit side = hitOn(kCx, kCy, kCz, mesh::kFacePosX);
+    side.hitY = double(kCy) + 0.75;
+    CHECK(item::rightClick(w, item, side, kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.dataAt(kCx + 1, kCy, kCz)), int(block::kSlabTopBit));
+    // And the lower half of the same cell fills it in.
+    side.hitY = double(kCy) + 0.25;
+    side.x = kCx + 2;
+    scene.place(kCx + 2, kCy, kCz, BlockId(mcver::Block::Stone), 0);
+    side.face = mesh::kFaceNegX;
+    CHECK(item::rightClick(w, item, side, kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx + 1, kCy, kCz)), int(dbl));
+}
+
+// Two slabs in different cells keep their gap with the setting on; a1.1.2's
+// look-down merge would have collapsed them.
+TEST(improved_slab_placement_leaves_a_slab_standing_on_a_slab_alone)
+{
+    test::SceneWorld scene(0, 0);
+    resetScene(scene);
+    tick::TickWorld& w = scene.w();
+    w.setImprovedSlabPlacement(true);
+    const BlockId slab = BlockId(mcver::Block::Slab);
+    scene.place(kCx + 1, kCy, kCz, slab, 0);
+    w.setBlockAndDataWithNotify(kCx + 1, kCy + 1, kCz, slab, 0);
+    CHECK_EQ(int(w.blockAt(kCx + 1, kCy, kCz)), int(slab));
+    CHECK_EQ(int(w.blockAt(kCx + 1, kCy + 1, kCz)), int(slab));
+}

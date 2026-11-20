@@ -82,6 +82,7 @@ enum : int {
     kExBedrock,
     kExFence,
     kExSlab,
+    kExBridge,
     kExFormat,
     kExConvert,
     kExPack,
@@ -558,6 +559,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kExBedrock, "Fix bedrock holes", have ? onOff(w->fixBedrockHole) : "-", have, 0);
         value(kExFence, "Improved fences", have ? onOff(w->improvedFencePlacement) : "-", have, 0);
         value(kExSlab, "Improved slabs", have ? onOff(w->improvedSlabPlacement) : "-", have, 0);
+        value(kExBridge, "Bedrock-Style Bridging", have ? onOff(w->bedrockBridging) : "-", have, 0);
         if (creating_) {
             // a1.1.2 rolls one world in four snow-covered. It belongs to the
             // world and is written into level.dat when it is made, so the row
@@ -1044,6 +1046,8 @@ std::string Menu::explainRow(int id) const
                "through.";
     case kExFence:
         return "Fences connect the way later versions make them.";
+    case kExBridge:
+        return "Place blocks in the air at your feet to bridge\nlike Bedrock Edition, without sneaking to the edge.";
     case kExSlab:
         return "Slabs can go on the top half of a block and\nmerge into a double slab like later versions.";
     case kExPack:
@@ -1890,7 +1894,8 @@ MenuResult Menu::activate(int id, int step)
     case kExOre:
     case kExBedrock:
     case kExFence:
-    case kExSlab: {
+    case kExSlab:
+    case kExBridge: {
         settings::WorldSettings* w = target();
         if (w == nullptr) {
             return MenuResult::None;
@@ -1898,7 +1903,8 @@ MenuResult Menu::activate(int id, int step)
         bool* flag = id == kExOre       ? &w->fixOreGeneration
                      : id == kExBedrock ? &w->fixBedrockHole
                      : id == kExFence   ? &w->improvedFencePlacement
-                                        : &w->improvedSlabPlacement;
+                     : id == kExSlab    ? &w->improvedSlabPlacement
+                                        : &w->bedrockBridging;
         *flag = !*flag;
         if (!creating_) {
             saveSettings();

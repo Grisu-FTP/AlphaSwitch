@@ -841,6 +841,17 @@ void Game::frame(const GameInput& input, float dt, i64 nowTick, float partial)
     // partial, because the outline is drawn off it as well as clicked.
     aimEntity_ = item::pickEntity(entities_.clickTargets(), ex, ey, ez, lx, ly, lz, aim_);
 
+    // The Extra Setting `bedrockBridging`: with nothing under the crosshair, a
+    // placement may still go in the air at the player's feet. Kept apart from
+    // `aim_` because that is also what digging and the outline read, and a
+    // bridge target names a real neighbour block that must never be broken.
+    bridgeAim_ = entity::RayHit{};
+    if (!aim_.hit && tick->bedrockBridging()) {
+        double fx, fy, fz;
+        feet(&fx, &fy, &fz);
+        bridgeAim_ = entity::bridgeTarget(*tick, ex, ey, ez, lx, ly, lz, fx, fy, fz);
+    }
+
     editBlocks(input, nowTick);
 }
 
@@ -984,13 +995,18 @@ void Game::editBlocks(const GameInput& input, i64 nowTick)
     // it**, because the server's answer is what makes it stick -- a block the
     // client put down and the server refused is taken away again by the Block
     // Change that follows.
-    if (net_ != nullptr && aim_.hit && !aimEntity_.found()) {
-        net_->place(int(held), aim_.x, aim_.y, aim_.z, int(aim_.face));
+    //
+    // **A bridge target stands in for the click only for a block in the hand**:
+    // anything else (a bucket, a door, a sign) wants a real surface.
+    const bool bridging = !aim_.hit && bridgeUsable();
+    const entity::RayHit& placeAim = bridging ? bridgeAim_ : aim_;
+    if (net_ != nullptr && placeAim.hit && !aimEntity_.found()) {
+        net_->place(int(held), placeAim.x, placeAim.y, placeAim.z, int(placeAim.face));
     }
     bool itemTook = false;
     bool blockTook = false;
-    if (aim_.hit && !aimEntity_.found()) {
-        blockTook = streamer_.rightClick(chunks_, held, aim_, body_.box, yaw_, fx, &itemTook);
+    if (placeAim.hit && !aimEntity_.found()) {
+        blockTook = streamer_.rightClick(chunks_, held, placeAim, body_.box, yaw_, fx, &itemTook);
     }
     if (blockTook) {
         // **Only when the click was taken**, which is `clickMouse`'s own split:
@@ -1003,7 +1019,7 @@ void Game::editBlocks(const GameInput& input, i64 nowTick)
         } else if (host_ != nullptr) {
             host_->swing();
         }
-        logPrintf("game: used item %d on %d %d %d", int(held), aim_.x, aim_.y, aim_.z);
+        logPrintf("game: used item %d on %d %d %d", int(held), placeAim.x, placeAim.y, placeAim.z);
         // **Creative spends nothing; Survival spends what the item's own class
         // does.** `itemTook` is what tells a placement from a door opening --
         // only the first costs the stack -- and the cost itself is the item

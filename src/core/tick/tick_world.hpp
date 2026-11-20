@@ -730,6 +730,11 @@ public:
     void setImprovedSlabPlacement(bool v) { improvedSlabPlacement_ = v; }
     bool improvedSlabPlacement() const { return improvedSlabPlacement_; }
 
+    // The Extra Setting `bedrockBridging` -- see core/settings/world_settings.hpp.
+    // The tick world only carries it for the click path, which asks it.
+    void setBedrockBridging(bool v) { bedrockBridging_ = v; }
+    bool bedrockBridging() const { return bedrockBridging_; }
+
     // The column cache holds a raw pointer into whatever owns the chunks, and
     // that owner may evict between ticks. Anything that moves or frees a
     // column must say so; `tick()` does it itself.
@@ -806,6 +811,7 @@ private:
     bool snowCovered_ = false;
     bool improvedFencePlacement_ = false;
     bool improvedSlabPlacement_ = false;
+    bool bedrockBridging_ = false;
     bool wiresProvidePower_ = true;
 
     struct TorchToggle {

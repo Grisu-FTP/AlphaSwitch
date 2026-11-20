@@ -131,6 +131,7 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
         settings::loadWorldSettings(fs_, worldDir, &worldSettings);
         tick_->setImprovedFencePlacement(worldSettings.improvedFencePlacement);
         tick_->setImprovedSlabPlacement(worldSettings.improvedSlabPlacement);
+        tick_->setBedrockBridging(worldSettings.bedrockBridging);
     }
     tickDirtyCells_ = 0;
     served_.clear();

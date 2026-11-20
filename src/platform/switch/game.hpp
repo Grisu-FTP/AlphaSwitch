@@ -138,6 +138,14 @@ public:
     void feet(double* x, double* y, double* z) const;
     // What the crosshair is on, for the outline; recomputed every frame().
     const entity::RayHit& aim() const { return aim_; }
+    // What the outline is drawn on: the crosshair's block, or -- with Bedrock-Style
+    // Bridging and a block in hand over nothing -- the block the placement will
+    // go against, so the player can see where it lands. Placement only: digging
+    // reads `aim()`.
+    const entity::RayHit& outlineAim() const
+    {
+        return !aim_.hit && bridgeUsable() ? bridgeAim_ : aim_;
+    }
     // **An entity nearer than that block and within three** is what the
     // crosshair is on instead, and then the block behind it is neither outlined,
     // broken nor clicked -- `getMouseOver`'s own precedence. The App reads this
@@ -392,6 +400,14 @@ private:
     JavaRandom pickupRand_;
     audio::SoundEngine* sound_ = nullptr;
     entity::RayHit aim_;
+    // Placement-only target from `entity::bridgeTarget`; see Game::update.
+    entity::RayHit bridgeAim_;
+    // A bridge target stands in for a click only for a block in the hand.
+    bool bridgeUsable() const
+    {
+        const item::ItemId held = inventory_.selectedItem();
+        return bridgeAim_.hit && held > 0 && held < 256;
+    }
     item::EntityTarget aimEntity_;
     item::LimitedEntity refused_ = item::LimitedEntity::None;
 

@@ -83,6 +83,22 @@ RayHit rayTrace(const tick::TickWorld& world, double eyeX, double eyeY, double e
                 double dirX, double dirY, double dirZ, double reach = kBlockReach,
                 bool hitLiquids = false);
 
+// The Extra Setting `bedrockBridging`: when the crosshair is on nothing, the
+// cell **under the player's feet** that the look direction points at, as a
+// click on whichever solid neighbour of that cell is nearest the player.
+//
+// The cell is the one level with the block being stood on: the ray is
+// followed down to the middle of that layer, and the cell it lands in has to
+// be air, within `reach` of the eye, and touch a full cube at its side or
+// beneath it. Returns `hit == false` when any of that fails -- looking up or
+// level, aiming at a cell that is occupied or floating, or reaching too far.
+//
+// The result is for **placing only**. It names a real block as the target,
+// so it must never be used for breaking or for the selection outline.
+RayHit bridgeTarget(const tick::TickWorld& world, double eyeX, double eyeY, double eyeZ,
+                    double dirX, double dirY, double dirZ, double feetX, double feetY,
+                    double feetZ, double reach = kBlockReach);
+
 // ---------------------------------------------------------------------------
 // The entity half of the crosshair -- `EntityRenderer`'s method, EntityRenderer.getMouseOver
 // ---------------------------------------------------------------------------

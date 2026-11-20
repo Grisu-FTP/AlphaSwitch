@@ -260,6 +260,10 @@ bool loadWorldSettings(io::FileSystem& fs, std::string_view worldDir, WorldSetti
             boolFromToken(value, &out->improvedSlabPlacement);
             continue;
         }
+        if (key == "bedrock_bridging") {
+            boolFromToken(value, &out->bedrockBridging);
+            continue;
+        }
         if (key == "texture_pack") {
             // Kept verbatim, including a name this console has no pack for:
             // the card may have been carried from one that does, and a pack
@@ -320,6 +324,9 @@ bool saveWorldSettings(io::FileSystem& fs, std::string_view worldDir,
     text += '\n';
     text += "improved_slab_placement=";
     text += boolToken(settings.improvedSlabPlacement);
+    text += '\n';
+    text += "bedrock_bridging=";
+    text += boolToken(settings.bedrockBridging);
     text += '\n';
     text += "texture_pack=";
     text += settings.texturePack;

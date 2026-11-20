@@ -184,6 +184,18 @@ struct WorldSettings {
     // the block, so a side click from one always gives a bottom slab.
     bool improvedSlabPlacement = false;
 
+    // a1.1.2 can only place a block against the face of another one, so
+    // bridging out over a gap means sneaking to the edge and clicking the side
+    // of the last block. True places the way Bedrock Edition does: with
+    // the crosshair on nothing, a click puts the block in the cell below the
+    // player's feet that the look direction points at, provided it touches a
+    // block there. See `entity::bridgeTarget`.
+    //
+    // Placement only, and applied the moment it changes. It lives in the
+    // *client's* click, so a guest uses the setting of its own world copy
+    // (off, in a joined world) and the host sees an ordinary click.
+    bool bedrockBridging = false;
+
     // The pack this world is drawn with, overriding the console's choice.
     // Empty -- the ordinary state -- means "follow the console", which is what
     // the menu draws as Default; `kWorldPackDevArt` means the built-in art;

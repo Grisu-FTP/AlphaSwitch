@@ -314,3 +314,13 @@ is metadata bit 8 (`block::kSlabTopBit`, read by `collisionBoxes` and `selection
 slab completes it to a double slab in the same cell; a1.1.2's look-down merge (`slabPlaced`) is off while it is on.
 A guest's click has no height in protocol 2, so its side clicks always give a bottom slab. A top slab keeps its shape
 if the setting is switched off. Host tests cover it; **the NRO build and the menu row are not tried** (no devkitPro here).
+
+## Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+
+`WorldSettings::bedrockBridging` (`bedrock_bridging=`, row "Bedrock-Style Bridging" after "Improved slabs"; carried
+on `TickWorld::bedrockBridging`). On, with the crosshair on nothing and a block in hand, `Game::update` asks
+`entity::bridgeTarget` for the air cell at the feet's layer that the look ray crosses (looking down, within reach) and
+clicks it against its nearest solid neighbour (`Game::bridgeAim_`, kept apart from `aim_` so digging
+never sees it; `Game::outlineAim()` draws the selection box on that neighbour so the player sees where it lands). A guest sends that neighbour click like any other, so the host needs no change; a guest's own setting
+comes from its local default (off). Host test: `bedrock_bridging_targets_the_air_cell_beside_the_block_underfoot`.
+**The NRO build and the menu row are not tried** (no devkitPro here).

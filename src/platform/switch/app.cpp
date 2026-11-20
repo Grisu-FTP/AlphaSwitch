@@ -691,6 +691,7 @@ void App::applyWorldRules()
     if (tick::TickWorld* tick = streamer_->worldTick()) {
         tick->setImprovedFencePlacement(worldSettings_.improvedFencePlacement);
         tick->setImprovedSlabPlacement(worldSettings_.improvedSlabPlacement);
+        tick->setBedrockBridging(worldSettings_.bedrockBridging);
     }
     // **A screen the new mode does not have goes away with it.** Spectator has
     // no inventory and only Creative has a palette, so the window loses the
@@ -2345,7 +2346,7 @@ void App::frame(float dt)
 
     // What the hands are on: the box around the aimed block and the cracks of
     // the one being dug, both from the tick world.
-    const entity::RayHit& aim = game_->aim();
+    const entity::RayHit& aim = game_->outlineAim();
     // **An entity under the crosshair takes the block's place**, so there is no
     // box: `objectMouseOver` is the entity, and `RenderGlobal.drawSelectionBox`
     // only ever runs for a `TILE`. See `Game::entityAimed`.

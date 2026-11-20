@@ -546,3 +546,39 @@ TEST(improved_slab_placement_leaves_a_slab_standing_on_a_slab_alone)
     CHECK_EQ(int(w.blockAt(kCx + 1, kCy, kCz)), int(slab));
     CHECK_EQ(int(w.blockAt(kCx + 1, kCy + 1, kCz)), int(slab));
 }
+
+// The Extra Setting `bedrockBridging`: with the crosshair on air, the cell at
+// the player's feet level that the look direction points at is placed against
+// its nearest solid neighbour.
+TEST(bedrock_bridging_targets_the_air_cell_beside_the_block_underfoot)
+{
+    test::SceneWorld scene(0, 0);
+    resetScene(scene);
+    tick::TickWorld& w = scene.w();
+
+    // Standing on the stone (feet at its top), eye 1.62 up, looking toward +x
+    // and steeply down: the ray crosses the stone's layer one cell east.
+    const double feetX = double(kCx) + 0.5;
+    const double feetY = double(kCy) + 1.0;
+    const double feetZ = double(kCz) + 0.5;
+    const double eyeY = feetY + 1.62;
+    const double dirX = 0.3;
+    const double dirY = -0.954;
+
+    const entity::RayHit hit = entity::bridgeTarget(w, feetX, eyeY, feetZ, dirX, dirY, 0.0,
+                                                    feetX, feetY, feetZ);
+    CHECK(hit.hit);
+    CHECK_EQ(int(hit.x), int(kCx));
+    CHECK_EQ(hit.y, kCy);
+    CHECK_EQ(int(hit.face), int(mesh::kFacePosX));
+
+    // The click it stands in for puts the block in the air cell.
+    CHECK(item::rightClick(w, item::ItemId(mcver::Block::Stone), hit, kNoPlayer, 0.0f));
+    CHECK_EQ(int(w.blockAt(kCx + 1, kCy, kCz)), int(mcver::Block::Stone));
+
+    // Looking level or upward gives nothing.
+    CHECK(!entity::bridgeTarget(w, feetX, eyeY, feetZ, 1.0, 0.0, 0.0, feetX, feetY, feetZ).hit);
+    // Two cells out there is no neighbour to hang from.
+    CHECK(!entity::bridgeTarget(w, feetX + 2.0, eyeY, feetZ, 0.3, -0.954, 0.0, feetX + 2.0, feetY,
+                                feetZ).hit);
+}

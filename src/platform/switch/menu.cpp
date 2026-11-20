@@ -1051,8 +1051,9 @@ std::string Menu::explainRow(int id) const
         return "Asks the server for a code to type on the website,\n\xC2\xA7\x37"
                "which ties this console to your account.";
     case kMiscVersion:
-        return "Shows \"Alpha 1.1.2\" in the top left of the screen\n\xC2\xA7\x37"
-               "while playing, as the real game does.";
+        return std::string("Shows \"") + mcver::kDisplay
+               + "\" in the top left of the screen\n\xC2\xA7\x37"
+                 "while playing, as the real game does.";
     case kOptMisc:
         return "Settings that fit nowhere else.";
     case kOptInfo:

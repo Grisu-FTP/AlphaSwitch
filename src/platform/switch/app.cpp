@@ -2639,7 +2639,7 @@ void App::draw()
         // **The real game's version line**, top left, when the player asks.
         int debugTop = 2;
         if (settings_.showVersion) {
-            gui_->text(list, 2, 2, "Alpha 1.1.2", 0xFFFFFFFFu);
+            gui_->text(list, 2, 2, mcver::kDisplay, 0xFFFFFFFFu);
             debugTop += kDebugRowPitch;
         }
         // **One row per line, under the version line when it is up**, so the

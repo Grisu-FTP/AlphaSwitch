@@ -241,6 +241,10 @@ void RemoteEntities::moveTo(i32 id, double x, double y, double z, bool hasLook, 
         return;
     }
 
+    if (snowballs_ != nullptr && !relative && snowballs_->placeRemote(id, x, y, z)) {
+        return;
+    }
+
     if (items_ != nullptr) {
         if (entity::ItemEntity* item = items_->findById(id)) {
             // An item is not smoothed: it is small, it is usually already
@@ -337,6 +341,8 @@ bool RemoteEntities::spawnVehicle(const Packet& packet, tick::TickWorld* world)
     case kObjectArrow:
         // The heading follows in a teleport, as the host sends it.
         return arrows_ != nullptr && arrows_->spawnRemote(*world, id, x, y, z);
+    case kObjectSnowball:
+        return snowballs_ != nullptr && snowballs_->spawnRemote(*world, id, x, y, z);
     default:
         return false;
     }
@@ -638,6 +644,9 @@ bool RemoteEntities::apply(const Packet& packet, tick::TickWorld* world)
         if (arrows_ != nullptr) {
             arrows_->removeById(i32(packet.integer(0)));
         }
+        if (snowballs_ != nullptr) {
+            snowballs_->removeById(i32(packet.integer(0)));
+        }
         removePlayer(i32(packet.integer(0)));
         return true;
 
@@ -682,6 +691,9 @@ bool RemoteEntities::apply(const Packet& packet, tick::TickWorld* world)
         }
         if (arrows_ != nullptr) {
             arrows_->removeById(i32(packet.integer(0)));
+        }
+        if (snowballs_ != nullptr) {
+            snowballs_->removeById(i32(packet.integer(0)));
         }
         // **Lit TNT leaves the host's pool one way only**, so its Destroy
         // Entity is the bang. See `PrimedTntSystem::takeRemote`.

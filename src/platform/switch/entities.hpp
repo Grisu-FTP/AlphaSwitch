@@ -39,6 +39,7 @@
 // nothing here ever does.
 
 #include "core/entity/arrow.hpp"
+#include "core/entity/snowball.hpp"
 #include "core/entity/boat.hpp"
 #include "core/entity/entity_boxes.hpp"
 #include "core/entity/falling_block.hpp"
@@ -77,6 +78,7 @@ struct EntityScene {
     const entity::PrimedTntSystem* primedTnt = nullptr;
     const entity::PaintingSystem* paintings = nullptr;
     const entity::ArrowSystem* arrows = nullptr;
+    const entity::SnowballSystem* snowballs = nullptr;
     const entity::BoatSystem* boats = nullptr;
     const entity::MinecartSystem* minecarts = nullptr;
     const entity::MobSystem* mobs = nullptr;
@@ -352,6 +354,7 @@ private:
     entity::EntityBoxes boxes_;
     entity::PaintingSystem paintings_;
     entity::ArrowSystem arrows_;
+    entity::SnowballSystem snowballs_;
     entity::BoatSystem boats_;
     entity::MinecartSystem minecarts_;
     entity::MobSystem mobs_;

@@ -33,6 +33,16 @@ bool PersistentEntities::capture(const EntityPools& pools)
     bool ok = true;
     if (pools.paintings) ok = ok && copyOut(pools.paintings->paintings_, &paintings);
     if (pools.arrows) ok = ok && copyOut(pools.arrows->arrows_, &arrows);
+    if (pools.snowballs) {
+        // A guest's copies of the host's snowballs are the host's to save.
+        const auto& live = pools.snowballs->snowballs_;
+        int local = 0;
+        for (int i = 0; i < live.size(); ++i) local += live[i].remote ? 0 : 1;
+        ok = ok && snowballs.reserve(local);
+        for (int i = 0; i < live.size(); ++i) {
+            if (!live[i].remote) ok = ok && snowballs.push(live[i]);
+        }
+    }
     if (pools.boats) ok = ok && copyOut(pools.boats->boats_, &boats);
     if (pools.minecarts) ok = ok && copyOut(pools.minecarts->carts_, &minecarts);
     if (pools.items) {
@@ -78,6 +88,10 @@ void PersistentEntities::restore(const EntityPools& pools) const
     if (pools.arrows) {
         pools.arrows->clear();
         copyIn(arrows, &pools.arrows->arrows_, &pools.arrows->refused_);
+    }
+    if (pools.snowballs) {
+        pools.snowballs->clear();
+        copyIn(snowballs, &pools.snowballs->snowballs_, &pools.snowballs->refused_);
     }
     if (pools.boats) {
         pools.boats->clear();
@@ -293,6 +307,49 @@ bool read(nbt::Reader& r, Arrow* out, bool* keep)
     e.prevYaw = e.yaw;
     e.prevPitch = e.pitch;
     if (e.ticksInGround < 0 || e.ticksInGround > 1200 || e.ticksInAir < 0 || e.ticksInAir > 1000000 || e.shake < 0 || e.shake > 1000) { *keep = false; return true; }
+    e.alive = true;
+    e.light = 0xf0;
+    *out = e;
+    return true;
+}
+void write(nbt::Writer& w, const Snowball& e)
+{
+    w.writeDouble("x", e.x);
+    w.writeDouble("y", e.y);
+    w.writeDouble("z", e.z);
+    w.writeDouble("motionX", e.motionX);
+    w.writeDouble("motionY", e.motionY);
+    w.writeDouble("motionZ", e.motionZ);
+    w.writeInt("ticksInAir", e.ticksInAir);
+}
+bool read(nbt::Reader& r, Snowball* out, bool* keep)
+{
+    Snowball e;
+    TagType type;
+    std::string_view name;
+    auto finite = [](double v) { return std::isfinite(v) && std::abs(v) <= 32000000; };
+    while (r.nextField(&type, &name)) {
+        double* target = nullptr;
+        if (name == "x") target = &e.x;
+        else if (name == "y") target = &e.y;
+        else if (name == "z") target = &e.z;
+        else if (name == "motionX") target = &e.motionX;
+        else if (name == "motionY") target = &e.motionY;
+        else if (name == "motionZ") target = &e.motionZ;
+        if (target != nullptr) {
+            if (!nbt::expectType(r, type, TagType::Double)) return false;
+            *target = r.doubleValue();
+            if (!finite(*target)) *keep = false;
+        } else if (name == "ticksInAir") {
+            if (!nbt::expectType(r, type, TagType::Int)) return false;
+            e.ticksInAir = r.intValue();
+        } else if (!r.skipValue(type)) return false;
+    }
+    if (!r.ok()) return false;
+    if (!*keep) return true;
+    if (e.ticksInAir < 0 || e.ticksInAir > 1000000) { *keep = false; return true; }
+    e.setPosition(e.x, e.y, e.z);
+    e.prevX = e.x; e.prevY = e.y; e.prevZ = e.z;
     e.alive = true;
     e.light = 0xf0;
     *out = e;
@@ -1003,6 +1060,8 @@ void writePersistentEntities(nbt::Writer& w, const PersistentEntities& state)
     w.writeInt("Version", 1);
     writePool(w, "paintings", state.paintings);
     writePool(w, "arrows", state.arrows);
+    // Added without a version bump, as the lists below are.
+    writePool(w, "snowballs", state.snowballs);
     writePool(w, "boats", state.boats);
     writePool(w, "minecarts", state.minecarts);
     writePool(w, "items", state.items);
@@ -1034,6 +1093,8 @@ bool readPersistentEntities(nbt::Reader& r, PersistentEntities* out)
             if (!readPool(r, type, &out->paintings)) return false;
         } else if (name == "arrows") {
             if (!readPool(r, type, &out->arrows)) return false;
+        } else if (name == "snowballs") {
+            if (!readPool(r, type, &out->snowballs)) return false;
         } else if (name == "boats") {
             if (!readPool(r, type, &out->boats)) return false;
         } else if (name == "minecarts") {

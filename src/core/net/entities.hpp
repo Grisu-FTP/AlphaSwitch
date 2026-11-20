@@ -38,6 +38,7 @@
 // steers it, wherever they are -- see `driveReport`.
 
 #include "core/entity/arrow.hpp"
+#include "core/entity/snowball.hpp"
 #include "core/entity/boat.hpp"
 #include "core/entity/falling_block.hpp"
 #include "core/entity/item_entity.hpp"
@@ -290,6 +291,8 @@ public:
     // and decided by nobody here -- 3DAlpha's arrangement and its bytes.
     void bindArrows(entity::ArrowSystem* arrows) { arrows_ = arrows; }
     entity::ArrowSystem* arrows() const { return arrows_; }
+    // **And its snowballs** (`kObjectSnowball`), the same way.
+    void bindSnowballs(entity::SnowballSystem* snowballs) { snowballs_ = snowballs; }
     entity::MinecartSystem* minecarts() const { return minecarts_; }
 
     // **This console's own entity id**, which is how a "they are in it" that
@@ -444,6 +447,7 @@ private:
     entity::FallingBlockSystem* falling_ = nullptr;
     entity::PrimedTntSystem* tnt_ = nullptr;
     entity::ArrowSystem* arrows_ = nullptr;
+    entity::SnowballSystem* snowballs_ = nullptr;
     u32 unhandledSpawns_ = 0;
     i32 self_ = 0;
     bool hostRides_ = false;

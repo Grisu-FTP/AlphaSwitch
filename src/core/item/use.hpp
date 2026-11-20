@@ -37,6 +37,7 @@ namespace mc::entity {
 class ParticleSystem;
 class PaintingSystem;
 class ArrowSystem;
+class SnowballSystem;
 class BoatSystem;
 class MinecartSystem;
 class MobSystem;
@@ -75,6 +76,7 @@ namespace mc::item {
 struct EntityPools {
     entity::PaintingSystem* paintings = nullptr;
     entity::ArrowSystem* arrows = nullptr;
+    entity::SnowballSystem* snowballs = nullptr;
     entity::BoatSystem* boats = nullptr;
     entity::MinecartSystem* minecarts = nullptr;
 
@@ -187,6 +189,10 @@ ItemUse useItem(tick::TickWorld& world, ItemId held, double eyeX, double eyeY, d
 // a guest whose host fires its arrow still hears the twang, and a host firing
 // for a guest plays it where the guest stands.
 void playBowSound(const Effects& effects, double x, double y, double z);
+
+// `random.bow` at volume 0.5 and pitch `0.4 / (rand * 0.4 + 0.8)`, the snowball's own
+// throw sound -- for a throw made somewhere else, as `playBowSound` is.
+void playSnowballSound(const Effects& effects, double x, double y, double z);
 
 // a method of another original class -- **PlayerController.onPlayerDestroyBlock**, and its three
 // steps are in an order that cannot be shuffled: particles, the block removed, then the

@@ -1045,6 +1045,32 @@ TEST(another_player_sits_in_the_vehicle_the_host_says)
     CHECK(!entities.apply(makeUseEntity(7, 5, true), &scene.w()));
 }
 
+TEST(a_snowball_from_a_host_is_drawn_where_the_host_says_and_goes_when_destroyed)
+{
+    test::SceneWorld scene(0, 0);
+    entity::SnowballSystem balls(5);
+    RemoteEntities entities;
+    entities.bindSnowballs(&balls);
+
+    CHECK(entities.apply(vehicleSpawn(77, kObjectSnowball, 2.5, 70.0, -6.5), &scene.w()));
+    CHECK_EQ(balls.count(), 1);
+    CHECK(balls[0].remote);
+    CHECK_EQ(balls[0].entityId, i32(77));
+
+    // Moved: applied on the next tick, drawn from where it was.
+    CHECK(entities.apply(teleportTo(77, 4.0, 69.5, -6.5, 0, 0), &scene.w()));
+    CHECK(near(balls[0].x, 2.5));
+    balls.tick(scene.w(), entity::ArrowTargets{});
+    CHECK(near(balls[0].x, 4.0));
+    CHECK(near(balls[0].prevX, 2.5));
+    // A remote one never simulates: no ticks of gravity.
+    balls.tick(scene.w(), entity::ArrowTargets{});
+    CHECK(near(balls[0].y, 69.5));
+
+    CHECK(entities.apply(destroy(77), &scene.w()));
+    CHECK_EQ(balls.count(), 0);
+}
+
 TEST(an_arrow_from_a_3dalpha_host_is_drawn_where_the_host_says)
 {
     // Type 60 is ours between two consoles -- a1.1.2's a method of another original class knows boats

@@ -5,6 +5,7 @@
 #include "core/block/collision.hpp"
 #include "core/block/model.hpp"
 #include "core/block/registry.hpp"
+#include "core/entity/particle.hpp"
 #include "core/item/registry.hpp"
 #include "core/mesh/box.hpp"
 #include "core/render/draw_budget.hpp"
@@ -383,6 +384,53 @@ int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegre
                             cornerV[c], e.light);
                 ++written;
             }
+        }
+    }
+    return written;
+}
+
+int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees, double originX,
+                   double originY, double originZ, float partial, mesh::DetailVertex* out,
+                   int max, const EntityView* view)
+{
+    if (out == nullptr || max < 4) {
+        return 0;
+    }
+    const item::ItemDef& def = item::def(entity::kSnowballItem);
+    if (!def.known) {
+        return 0;
+    }
+    const TileUv uv = tileUv(int(def.icon));
+    const float faceYaw = (180.0f - viewYawDegrees) / 180.0f * kPi;
+    const double rx = double(MathHelper::cos(faceYaw) * 0.5f * kItemSpriteScale);
+    const double rz = double(-MathHelper::sin(faceYaw) * 0.5f * kItemSpriteScale);
+    const double half = 0.5 * double(kItemSpriteScale);
+
+    int written = 0;
+    for (int i = 0; i < system.count(); ++i) {
+        if (written + 4 > max) {
+            break;
+        }
+        const entity::Snowball& s = system[i];
+        const double px = s.prevX + (s.x - s.prevX) * double(partial) - originX;
+        const double py = s.prevY + (s.y - s.prevY) * double(partial) - originY;
+        const double pz = s.prevZ + (s.z - s.prevZ) * double(partial) - originZ;
+        if (px < -kLimit || px > kLimit || py < -kLimit || py > kLimit || pz < -kLimit
+            || pz > kLimit || !canSee(view, px, py, pz, 1.5)) {
+            continue;
+        }
+        // The entity's origin is the bottom of its 0.25 box, and the sprite is
+        // centred on the middle of it.
+        const double cy = py + entity::kSnowballSize * 0.5;
+        const double cornerX[4] = {px - rx, px + rx, px + rx, px - rx};
+        const double cornerY[4] = {cy - half, cy - half, cy + half, cy + half};
+        const double cornerZ[4] = {pz - rz, pz + rz, pz + rz, pz - rz};
+        const i16 cornerU[4] = {uv.u0, uv.u1, uv.u1, uv.u0};
+        const i16 cornerV[4] = {uv.v1, uv.v1, uv.v0, uv.v0};
+        for (int c = 0; c < 4; ++c) {
+            writeVertex(out[written], cornerX[c], cornerY[c], cornerZ[c], cornerU[c], cornerV[c],
+                        s.light);
+            ++written;
         }
     }
     return written;

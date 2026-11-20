@@ -149,30 +149,31 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-354 lines, ~7,042 tokens.
+375 lines, ~7,480 tokens.
 
-- **5-18** Switch 2 build target (2026-11-19)
-- **19-26** Debug menu (2026-11-18)
-- **27-47** Performance mod ideas (2026-11-10)
-- **48-62** First Switch port (2026-10-25)
-- **63-72** Container pointer (2026-10-28)
-- **73-84** F5 views (2026-10-28)
-- **85-98** GitHub builds (2026-11-09)
-- **99-106** The first guest's nametag vanished against the sky (2026-11-09)
-- **107-114** Docking and undocking left the window part-filled (2026-11-09)
-- **115-133** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **134-158** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **159-195** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **196-235** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **236-278** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **279-286** Entity sync between consoles (2026-10-31)
-- **287-297** Joining failed with "Lost the connection to the server." (2026-10-31)
-- **298-308** Guest fog follows the ground that has arrived (2026-11-20)
-- **309-317** Improved slabs, an Extra Setting (2026-11-20)
-- **318-327** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
-- **328-336** World Version Records (2026-11-20)
-- **337-344** Pack Version Record (2026-11-20)
-- **345-354** Version Dots on World and Pack Rows (2026-11-20)
+- **5-25** Snowballs, snow layers, ice (2026-11-20)
+- **26-39** Switch 2 build target (2026-11-19)
+- **40-47** Debug menu (2026-11-18)
+- **48-68** Performance mod ideas (2026-11-10)
+- **69-83** First Switch port (2026-10-25)
+- **84-93** Container pointer (2026-10-28)
+- **94-105** F5 views (2026-10-28)
+- **106-119** GitHub builds (2026-11-09)
+- **120-127** The first guest's nametag vanished against the sky (2026-11-09)
+- **128-135** Docking and undocking left the window part-filled (2026-11-09)
+- **136-154** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **155-179** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **180-216** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **217-256** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **257-299** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **300-307** Entity sync between consoles (2026-10-31)
+- **308-318** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **319-329** Guest fog follows the ground that has arrived (2026-11-20)
+- **330-338** Improved slabs, an Extra Setting (2026-11-20)
+- **339-348** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+- **349-357** World Version Records (2026-11-20)
+- **358-365** Pack Version Record (2026-11-20)
+- **366-375** Version Dots on World and Pack Rows (2026-11-20)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -704,7 +705,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/tick-a1.1.2.md`
 
-620 lines, ~10,539 tokens.
+620 lines, ~10,559 tokens.
 
 - **19-40** The clock -- `ir`
 - **41-51** `World.tick` -- `World`'s method

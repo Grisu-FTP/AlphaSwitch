@@ -425,7 +425,9 @@ TEST(ice_melts_into_water_under_a_light_source)
 
     t.setBlockLight(0, 61, 0, 9);
     tick::updateTick(t.w(), 0, 61, 0, bid(mcver::Block::Ice), t.w().random());
-    CHECK_EQ((long long) t.get(0, 61, 0), (long long) bid(mcver::Block::Water));
+    // `BlockIce.onBlockRemoval` runs as the ice is written over and turns the
+    // cell into *flowing* water when the floor is solid, so the melt ends there.
+    CHECK_EQ((long long) t.get(0, 61, 0), (long long) bid(mcver::Block::FlowingWater));
 }
 
 // **The regression that made a winter world thaw and refreeze forever.** Ice

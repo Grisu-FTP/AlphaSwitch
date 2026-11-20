@@ -7,6 +7,7 @@
 #include "core/audio/block_sound.hpp"
 #include "core/audio/sound_engine.hpp"
 #include "core/entity/arrow.hpp"
+#include "core/entity/snowball.hpp"
 #include "core/entity/boat.hpp"
 #include "core/entity/minecart.hpp"
 #include "core/entity/mob.hpp"
@@ -910,6 +911,25 @@ ItemUse useItem(tick::TickWorld& world, ItemId held, double eyeX, double eyeY, d
         return ItemUse{true, held};
     }
 
+    // **The snowball**: `ItemSnowball.onItemRightClick` -- `random.bow` at volume
+    // 0.5 and pitch `0.4 / (rand * 0.4 + 0.8)` from the thrower, then one
+    // `EntitySnowball`. The stack's own decrement is the caller's, on the same
+    // success path as the boat's. The jar asks nothing of the world first, so
+    // there is nothing here to refuse but a full pool.
+    if (heldDef.spawns == SpawnsEntity::Snowball) {
+        if (effects.entities.snowballs == nullptr) {
+            return ItemUse{false, held};
+        }
+        const double horizontal = std::sqrt(dirX * dirX + dirZ * dirZ);
+        const float yaw = float(std::atan2(-dirX, dirZ) * 180.0 / 3.1415927410125732);
+        const float pitch = float(-std::atan2(dirY, horizontal) * 180.0 / 3.1415927410125732);
+        if (!effects.entities.snowballs->throwFrom(world, eyeX, eyeY, eyeZ, yaw, pitch)) {
+            return ItemUse{false, held};
+        }
+        playSnowballSound(effects, eyeX, eyeY, eyeZ);
+        return ItemUse{true, held};
+    }
+
     // **The boat**, and it is here rather than in the block path for a reason
     // that is easy to miss: a method of another original class is an `onItemRightClick`, not an
     // `onItemUse`. It casts its own ray at reach **5.0 with liquids on** --
@@ -1204,6 +1224,16 @@ const char* limitMessage(LimitedEntity which)
 void playBowSound(const Effects& effects, double x, double y, double z)
 {
     playBowShot(effects, x, y, z);
+}
+
+void playSnowballSound(const Effects& effects, double x, double y, double z)
+{
+    if (effects.sound == nullptr) {
+        return;
+    }
+    static JavaRandom pitchRand(0x736e6f77LL);  // "snow"
+    const float pitch = 0.4f / (pitchRand.nextFloat() * 0.4f + 0.8f);
+    effects.sound->playSoundAt("random.bow", x, y, z, 0.5f, pitch);
 }
 
 }  // namespace mc::item

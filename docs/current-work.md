@@ -1,6 +1,28 @@
 # Current work
 
-Last verified: 2026-10-25. A compact handoff, not a substitute for inspecting the current diff.
+Last verified: 2026-11-20. A compact handoff, not a substitute for inspecting the current diff.
+
+## Snowballs, snow layers, ice (2026-11-20)
+
+Three bugs, all read from the jar (`fd` snow layer, `he` ice, `bp`/`ao` snowball item/entity):
+
+* **Snow layer + shovel drops a snowball.** `Block.harvestBlock` (`a_`) is overridden by the layer and bypasses the
+  drop table (`quantityDropped` is 0): 3 offset draws, one snowball, no quantity/chance roll. `tick::harvestBlockDrop`
+  (`tick/drop`), called from `item::harvestBlock`/`harvestBlockFor`. Melting and falling still drop nothing.
+* **Ice leaves flowing water.** `BlockIce.onBlockRemoval` (`blockRemoved`, `tick/behaviour`): flowing water when the
+  block below is solid or liquid. It runs on every removal, so a *melt* now ends as flowing water too (the jar's
+  order); `ice_melts_into_water_under_a_light_source` changed to expect it.
+* **Snowballs can be thrown.** `entity::SnowballSystem` (`core/entity/snowball`): the arrow's launch and physics,
+  dies on the first block or entity, 0 damage with knockback, 8 `SnowballPoof`. `ItemDef::spawns == Snowball`
+  (`items.json` + `genref.java` edited by hand to match; **not regenerated from a jar**), `item::useItem` branch,
+  `spendOnUse` = 1, drawn as an item sprite in the dropped-item pass (`render::buildSnowballs`).
+  **Multiplayer:** a host announces each snowball as Vehicle Spawn type 61 (`kObjectSnowball`, a1.1.2's own number),
+  teleports it, destroys it (`WorldServer::syncSnowballs`); guests draw it as a remote `Snowball`
+  (`RemoteEntities::bindSnowballs`). A guest's throw is sent as a use-item and thrown by the host
+  (`HostPlay::useItem`); the guest spends its own stack. **Saved** in the `snowballs` list of the
+  `3DAlphaEntities` level.dat compound (position, motion, ticks in air; no version bump; a guest's remote copies are
+  not written). **Not done:** the player and other players are not targets.
+  Host suite 2163/2163 and the NRO build; **not run on hardware.**
 
 ## Switch 2 build target (2026-11-19)
 

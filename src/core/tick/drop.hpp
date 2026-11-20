@@ -58,6 +58,18 @@ class TickWorld;
 void dropBlockAsItem(TickWorld& world, i32 x, int y, i32 z, block::BlockId self, u8 metadata,
                      float chance = 1.0f);
 
+// `Block`'s method -- **harvestBlock**, the call `PlayerController` makes after
+// it has removed a block the held tool can harvest. It is `dropBlockAsItem` for
+// every block but one: **the snow layer overrides it**, and that override is
+// why a shovel gets a snowball out of a layer whose `quantityDropped` is 0.
+//
+// It does not go through the drop table at all. It spawns one snowball
+// (pickup delay 10) at three offsets drawn exactly as `dropBlockAsItem`'s
+// are, with no quantity roll and no chance roll, and then writes the cell to
+// air. The neighbour-change and melt paths call `dropBlockAsItem` directly,
+// not this, so a layer that falls off or melts still leaves nothing.
+void harvestBlockDrop(TickWorld& world, i32 x, int y, i32 z, block::BlockId self, u8 metadata);
+
 // `Block`'s method -- **onBlockDestroyedByPlayer**, the hook a method of another original class
 // runs on the block it has just written to air, with the metadata it read
 // before the write.

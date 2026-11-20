@@ -46,6 +46,7 @@
 // where a literal seed is the point.
 
 #include "core/entity/item_entity.hpp"
+#include "core/entity/snowball.hpp"
 #include "core/item/item_def.hpp"
 #include "core/mesh/vertex.hpp"
 #include "core/render/draw_budget.hpp"
@@ -81,5 +82,14 @@ int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegre
                       double originX, double originY, double originZ, float partial,
                       item::IconSheet sheet, mesh::DetailVertex* out, int max,
                       DrawCutoff* shared = nullptr, const EntityView* view = nullptr);
+
+// **Thrown snowballs**, as `RenderSnowball` draws them: the snowball's icon off
+// `gui/items.png`, half a block square, turned to face the camera, centred on
+// the entity. They ride the dropped items' buffer and sheet pass, so a
+// caller appends this after `buildItemEntities(.., IconSheet::Items, ..)` and
+// counts it with that span. Returns the vertices written.
+int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees, double originX,
+                   double originY, double originZ, float partial, mesh::DetailVertex* out,
+                   int max, const EntityView* view = nullptr);
 
 }  // namespace mc::render

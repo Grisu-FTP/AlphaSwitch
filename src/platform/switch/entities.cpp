@@ -20,6 +20,7 @@ constexpr i64 kParticleSalt = 0;
 constexpr i64 kDropSalt = 0x17e5;
 constexpr i64 kPaintingSalt = 0x9a17;
 constexpr i64 kArrowSalt = 0xa770;
+constexpr i64 kSnowballSalt = 0x5a0b;
 constexpr i64 kBoatSalt = 0xb0a7;
 constexpr i64 kCartSalt = 0xca27;
 constexpr i64 kMobSalt = 0x1108;
@@ -32,6 +33,7 @@ constexpr i64 kSpawnSalt = 0x5a2d;
 Entities::Entities(i64 seed)
     : particles_(seed ^ kParticleSalt), drops_(seed ^ kDropSalt),
       tnt_(seed ^ kTntSalt), paintings_(seed ^ kPaintingSalt), arrows_(seed ^ kArrowSalt),
+      snowballs_(seed ^ kSnowballSalt),
       boats_(seed ^ kBoatSalt), minecarts_(seed ^ kCartSalt), mobs_(seed ^ kMobSalt),
       displayRand_(seed ^ kDisplaySalt), spawnRand_(seed ^ kSpawnSalt)
 {
@@ -42,6 +44,7 @@ void Entities::begin(render::WorldStreamer& streamer)
     entity::EntityPools pools;
     pools.paintings = &paintings_;
     pools.arrows = &arrows_;
+    pools.snowballs = &snowballs_;
     pools.boats = &boats_;
     pools.minecarts = &minecarts_;
     pools.items = &drops_;
@@ -125,6 +128,7 @@ void Entities::setSession(net::RemoteEntities* players, bool guest)
         players_->bindVehicles(&boats_, &minecarts_);
         players_->bindFallers(&falling_, &tnt_);
         players_->bindArrows(&arrows_);
+        players_->bindSnowballs(&snowballs_);
     }
 }
 
@@ -133,6 +137,7 @@ item::EntityPools Entities::clickTargets()
     item::EntityPools pools;
     pools.paintings = &paintings_;
     pools.arrows = &arrows_;
+    pools.snowballs = &snowballs_;
     pools.boats = &boats_;
     pools.minecarts = &minecarts_;
     pools.mobs = &mobs_;
@@ -150,6 +155,7 @@ EntityScene Entities::scene(const tick::TickWorld* world) const
     out.primedTnt = &tnt_;
     out.paintings = &paintings_;
     out.arrows = &arrows_;
+    out.snowballs = &snowballs_;
     out.boats = &boats_;
     out.minecarts = &minecarts_;
     out.mobs = &mobs_;
@@ -437,6 +443,15 @@ void Entities::tick(tick::TickWorld& world, const Player& player, const Rules& r
         hits.hurtRemoteCtx = guests_.ctx;
     }
     arrows_.tick(world, hits);
+
+    // **Thrown snowballs**, against the same targets and the same ray. They hurt
+    // for nothing, so the player and the guests are left out of `hits` for them.
+    entity::ArrowTargets snowHits;
+    snowHits.paintings = &paintings_;
+    snowHits.boats = &boats_;
+    snowHits.minecarts = &minecarts_;
+    snowHits.mobs = &mobs_;
+    snowballs_.tick(world, snowHits);
 
     // Same tail, per item: a wooden plate is pressed by a dropped stack and a
     // stone one is not. Particles are not entities in the original's sense and

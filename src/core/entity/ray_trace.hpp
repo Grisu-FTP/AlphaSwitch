@@ -131,4 +131,13 @@ double entityPickReach(double eyeX, double eyeY, double eyeZ, const RayHit& bloc
 bool interceptDistance(const AABB& box, double fromX, double fromY, double fromZ, double toX,
                        double toY, double toZ, double* distance);
 
+// `AxisAlignedBB.calculateIntercept`, reduced to the distance along a segment:
+// the first t in [0, maxT] at which the ray `origin + t * direction` is inside
+// `box`. Keeping the nearest t lets a projectile prefer an entity in front of a
+// block, exactly as `EntityArrow` and `EntitySnowball` do after shortening
+// their segment to the block hit. `direction` need not be normalised, but the
+// callers' maxT is in the same units.
+bool segmentBoxHit(const AABB& box, double ox, double oy, double oz, double dx, double dy,
+                   double dz, double maxT, double* hitT);
+
 }  // namespace mc::entity

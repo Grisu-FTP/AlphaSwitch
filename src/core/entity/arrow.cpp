@@ -58,38 +58,6 @@ float approachPreviousAngle(float previous, float target)
     return prev + (target - prev) * kArrowTurnRate;
 }
 
-// `AxisAlignedBB.calculateIntercept`, reduced to the distance along a segment.
-// Keeping the nearest t lets the arrow prefer a vehicle in front of a block,
-// exactly as `EntityArrow` does after shortening its segment to the block hit.
-bool segmentBoxHit(const AABB& box, double ox, double oy, double oz, double dx, double dy,
-                   double dz, double maxT, double* hitT)
-{
-    double lo = 0.0;
-    double hi = maxT;
-    const double origin[3] = {ox, oy, oz};
-    const double direction[3] = {dx, dy, dz};
-    const double minimum[3] = {box.minX, box.minY, box.minZ};
-    const double maximum[3] = {box.maxX, box.maxY, box.maxZ};
-    for (int axis = 0; axis < 3; ++axis) {
-        if (direction[axis] == 0.0) {
-            if (origin[axis] < minimum[axis] || origin[axis] > maximum[axis]) return false;
-            continue;
-        }
-        double a = (minimum[axis] - origin[axis]) / direction[axis];
-        double b = (maximum[axis] - origin[axis]) / direction[axis];
-        if (a > b) {
-            const double swap = a;
-            a = b;
-            b = swap;
-        }
-        if (a > lo) lo = a;
-        if (b < hi) hi = b;
-        if (lo > hi) return false;
-    }
-    *hitT = lo;
-    return true;
-}
-
 struct EntityHit {
     enum Kind { None, Painting, Boat, Minecart, Mob, Player, RemotePlayer };
     Kind kind = None;

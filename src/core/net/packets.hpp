@@ -259,6 +259,11 @@ inline constexpr int kPlaceOnCell = kUseItemFace;
 // host of this family -- 3DAlpha's number, the one later versions gave
 // `EntityArrow`, so an arrow crosses between a Wii U, a Switch and a 3DS.
 inline constexpr int kObjectArrow = 60;
+
+// **A snowball's Vehicle Spawn type**, a1.1.2's own: `EntitySnowball` is announced
+// as object 61 by a Java server too, so a host of this family and a real one
+// look the same to a guest.
+inline constexpr int kObjectSnowball = 61;
 Packet makeHoldingChange(int itemId);
 Packet makeArmSwing(i32 entityId);
 // See `packet::UseEntity`. `leftClick` false is a right click, which nothing

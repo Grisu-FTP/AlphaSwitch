@@ -121,6 +121,8 @@ public:
     entity::FallingBlockSystem* falling = nullptr;
     entity::PrimedTntSystem* tnt = nullptr;
     entity::ArrowSystem* arrows() override { return quiver; }
+    entity::SnowballSystem* snowballs() override { return pile; }
+    entity::SnowballSystem* pile = nullptr;
     void useItem(const UseRequest& request) override { used.push_back(request); }
     entity::ArrowSystem* quiver = nullptr;
     std::vector<UseRequest> used;
@@ -2536,6 +2538,62 @@ TEST(an_arrow_is_announced_to_the_guests_moved_and_destroyed)
     const Packet gone = sink.last(kGuest, packet::DestroyEntity);
     CHECK(gone.id == packet::DestroyEntity);
     CHECK_EQ(i32(gone.integer(0)), id);
+    server.close();
+}
+
+TEST(a_snowball_is_announced_to_the_guests_moved_and_destroyed)
+{
+    ArrowWorldFixture fixture;
+    entity::SnowballSystem pile{91};
+    fixture.world.pile = &pile;
+    Sink sink;
+    WorldServer server;
+    server.open(&fixture.world, &Sink::send, &sink, "host");
+    server.addPlayer(kGuest, "Ada");
+    settle(server, 40);
+
+    CHECK(pile.throwFrom(*fixture.ticks, 8.5, 50.0, 8.5, 0.0f, 0.0f));
+    server.pump(9000);
+
+    // Object type 61, a1.1.2's own for `EntitySnowball`.
+    const Packet spawned = sink.last(kGuest, packet::VehicleSpawn);
+    CHECK(spawned.id == packet::VehicleSpawn);
+    CHECK_EQ(int(spawned.integer(1)), kObjectSnowball);
+    const i32 id = i32(spawned.integer(0));
+    CHECK(id != 0);
+    CHECK_EQ(pile.at(0)->entityId, id);
+
+    pile.tick(*fixture.ticks, entity::ArrowTargets{});
+    server.pump(9100);
+    const Packet moved = sink.last(kGuest, packet::EntityTeleport);
+    CHECK_EQ(i32(moved.integer(0)), id);
+    CHECK(moved.integer(3) > i64(8.5 * 32.0));
+
+    server.pump(9200);
+    CHECK_EQ(sink.count(kGuest, packet::VehicleSpawn), 1);
+
+    pile.clear();
+    server.pump(9300);
+    const Packet gone = sink.last(kGuest, packet::DestroyEntity);
+    CHECK(gone.id == packet::DestroyEntity);
+    CHECK_EQ(i32(gone.integer(0)), id);
+    server.close();
+}
+
+TEST(a_guests_snowball_reaches_the_host_as_a_use_request)
+{
+    FakeWorld world;
+    world.add(0, 0);
+    Sink sink;
+    WorldServer server;
+    server.open(&world, &Sink::send, &sink, "host");
+    server.addPlayer(kGuest, "Ada");
+    settle(server, 60);
+
+    feedPacket(server, kGuest, makePositionLook(6.5, 42.0, 43.62, 8.5, 90.0f, -10.0f, true));
+    feedPacket(server, kGuest, makeUseItem(int(mcver::Item::Snowball)));
+    CHECK_EQ(int(world.used.size()), 1);
+    CHECK_EQ(world.used[0].item, int(mcver::Item::Snowball));
     server.close();
 }
 

@@ -1395,6 +1395,17 @@ void chestRemoved(TickWorld& world, i32 x, int y, i32 z)
 void blockRemoved(TickWorld& world, i32 x, int y, i32 z, BlockId old)
 {
     switch (block::def(old).tick) {
+    case TickBehaviour::Ice: {
+        // `BlockIce.onBlockRemoval`: ice that goes leaves flowing water behind
+        // when what is under it is solid or liquid, and nothing over a void or
+        // a plant. `Material.blocksMovement` and `isSolid` agree for every
+        // material in this version, so the `solid` column answers for both.
+        const BlockId below = y > 0 ? world.blockAt(x, y - 1, z) : kAir;
+        if (block::def(below).solid || isLiquid(below)) {
+            world.setBlockWithNotify(x, y, z, id(mcver::Block::FlowingWater));
+        }
+        break;
+    }
     case TickBehaviour::RedstoneWire:
         wireRemoved(world, x, y, z, old);
         break;

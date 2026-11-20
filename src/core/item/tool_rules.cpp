@@ -127,7 +127,7 @@ int spendOnUse(ItemId held)
         return 1;
     }
     if (d.spawns == SpawnsEntity::Painting || d.spawns == SpawnsEntity::Boat
-        || d.spawns == SpawnsEntity::Minecart) {
+        || d.spawns == SpawnsEntity::Minecart || d.spawns == SpawnsEntity::Snowball) {
         return 1;
     }
     // **A music disc, which places nothing and spends anyway.** `ItemRecord`'s field ends

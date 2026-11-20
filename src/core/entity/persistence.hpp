@@ -12,6 +12,7 @@
 
 #include "core/entity/painting.hpp"
 #include "core/entity/arrow.hpp"
+#include "core/entity/snowball.hpp"
 #include "core/entity/boat.hpp"
 #include "core/entity/minecart.hpp"
 #include "core/entity/mob.hpp"
@@ -46,6 +47,9 @@ struct EntityPools {
     // its animals only as long as this port is the thing opening it. See
     // docs/current-work.md, *Compatibility limit*.
     MobSystem* mobs = nullptr;
+
+    // Last, so the positional initialisers older callers use still line up.
+    SnowballSystem* snowballs = nullptr;
 };
 
 template <class T> class SavedPool {
@@ -89,6 +93,7 @@ struct SavedCartChest {
 struct PersistentEntities {
     SavedPool<Painting> paintings;
     SavedPool<Arrow> arrows;
+    SavedPool<Snowball> snowballs;
     SavedPool<Boat> boats;
     SavedPool<Minecart> minecarts;
     SavedPool<ItemEntity> items;

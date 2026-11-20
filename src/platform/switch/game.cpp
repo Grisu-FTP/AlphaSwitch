@@ -1283,6 +1283,18 @@ void Game::useHeldItem(item::ItemId held, double eyeX, double eyeY, double eyeZ,
         item::playBowSound(fx, eyeX, eyeY, eyeZ);
         return;
     }
+    // **A guest's snowball is the host's to throw**, for the same reason: the
+    // host simulates it, so it can hurt a mob there and everyone sees it. This
+    // end spends its own stack (the host trusts the guest's count, as it does
+    // for a placed block) and plays the throw.
+    if (net_ != nullptr && item::def(held).spawns == item::SpawnsEntity::Snowball
+        && net_->useItem(int(held), body_, camera(1.0f))) {
+        item::playSnowballSound(fx, eyeX, eyeY, eyeZ);
+        if (!creative_) {
+            spendHeld(item::spendOnUse(held));
+        }
+        return;
+    }
     const item::ItemUse used =
         streamer_.useItem(chunks_, held, eyeX, eyeY, eyeZ, dirX, dirY, dirZ, fx);
     // The boat's own `stackSize--`, on the same success path. A bucket turns

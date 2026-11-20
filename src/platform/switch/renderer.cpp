@@ -794,6 +794,14 @@ void Renderer::prepareEntities()
                                                       itemBuf_.max() - itemTerrainCount_,
                                                       &cutoff, &view)
                           : 0;
+        // **Thrown snowballs ride the same sheet pass**, appended after the
+        // dropped sprites: they are `gui/items.png` quads like those.
+        if (hasItemSheet_ && scene_.snowballs != nullptr) {
+            const int used = itemTerrainCount_ + itemSheetCount_;
+            itemSheetCount_ += render::buildSnowballs(*scene_.snowballs, viewYaw_, ox, oy, oz,
+                                                      partial_, verts + used,
+                                                      itemBuf_.max() - used, &view);
+        }
         itemBuf_.wrote(frameParity_, itemTerrainCount_ + itemSheetCount_);
     }
 

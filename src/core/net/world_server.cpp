@@ -311,11 +311,13 @@ void WorldServer::open(ServerWorld* world, SendFn send, void* ctx, const std::st
     knownVehicles_.clear();
     knownFallers_.clear();
     knownArrows_.clear();
+    knownSnowballs_.clear();
     lastItemMs_ = 0;
     lastMobMs_ = 0;
     lastVehicleMs_ = 0;
     lastFallerMs_ = 0;
     lastArrowMs_ = 0;
+    lastSnowballMs_ = 0;
 
     for (Player& player : players_) {
         player = Player{};
@@ -352,6 +354,7 @@ void WorldServer::close()
     knownVehicles_.clear();
     knownFallers_.clear();
     knownArrows_.clear();
+    knownSnowballs_.clear();
 }
 
 WorldServer::Player* WorldServer::find(u8 playerId)
@@ -563,6 +566,9 @@ void WorldServer::resendPositions(Player& player)
     for (const KnownArrow& arrow : knownArrows_) {
         teleport(arrow.entityId, arrow.x, arrow.y, arrow.z, arrow.yaw, arrow.pitch);
     }
+    for (const KnownArrow& snowball : knownSnowballs_) {
+        teleport(snowball.entityId, snowball.x, snowball.y, snowball.z, 0, 0);
+    }
     player.movesOwed = false;
 }
 
@@ -701,6 +707,7 @@ void WorldServer::login(Player& player)
     knownFallers_.clear();
     // The arrows the same way; `ArrowSystem::spawnRemote` replaces too.
     knownArrows_.clear();
+    knownSnowballs_.clear();
 
     rebuildView(player);
 }
@@ -1510,6 +1517,100 @@ void WorldServer::syncArrows(i64 nowMillis)
         broadcast(packet_, 0);
         knownArrows_[i] = knownArrows_.back();
         knownArrows_.pop_back();
+    }
+}
+
+// ---- the snowballs ---------------------------------------------------------
+
+void WorldServer::announceSnowball(entity::Snowball& snowball)
+{
+    if (snowball.entityId == 0) {
+        snowball.entityId = nextEntityId_++;
+    }
+    for (const KnownArrow& known : knownSnowballs_) {
+        if (known.entityId == snowball.entityId) {
+            return;
+        }
+    }
+    const i32 wx = toWirePosition(snowball.x);
+    const i32 wy = toWirePosition(snowball.y);
+    const i32 wz = toWirePosition(snowball.z);
+    knownSnowballs_.push_back(KnownArrow{snowball.entityId, wx, wy, wz, 0, 0, true});
+
+    packet_.reset(packet::VehicleSpawn);
+    packet_.pushInt(snowball.entityId);
+    packet_.pushInt(kObjectSnowball);
+    packet_.pushInt(wx);
+    packet_.pushInt(wy);
+    packet_.pushInt(wz);
+    broadcast(packet_, 0);
+}
+
+void WorldServer::syncSnowballs(i64 nowMillis)
+{
+    entity::SnowballSystem* snowballs = world_->snowballs();
+    if (snowballs == nullptr) {
+        return;
+    }
+
+    const bool moveDue = nowMillis - lastSnowballMs_ >= kEntityIntervalMs;
+    if (moveDue) {
+        lastSnowballMs_ = nowMillis;
+    }
+    for (KnownArrow& known : knownSnowballs_) {
+        known.seen = false;
+    }
+
+    for (int i = 0; i < snowballs->count(); ++i) {
+        entity::Snowball& snowball = *snowballs->at(i);
+        if (!snowball.alive || snowball.remote) {
+            continue;
+        }
+        KnownArrow* known = nullptr;
+        if (snowball.entityId != 0) {
+            for (KnownArrow& candidate : knownSnowballs_) {
+                if (candidate.entityId == snowball.entityId) {
+                    known = &candidate;
+                    break;
+                }
+            }
+        }
+        if (known == nullptr) {
+            announceSnowball(snowball);
+            continue;
+        }
+        known->seen = true;
+
+        const i32 wx = toWirePosition(snowball.x);
+        const i32 wy = toWirePosition(snowball.y);
+        const i32 wz = toWirePosition(snowball.z);
+        if (!moveDue || (wx == known->x && wy == known->y && wz == known->z)) {
+            continue;
+        }
+        known->x = wx;
+        known->y = wy;
+        known->z = wz;
+        packet_.reset(packet::EntityTeleport);
+        packet_.pushInt(snowball.entityId);
+        packet_.pushInt(wx);
+        packet_.pushInt(wy);
+        packet_.pushInt(wz);
+        packet_.pushInt(0);
+        packet_.pushInt(0);
+        broadcastMove(packet_, 0);
+    }
+
+    // Spent on a block or a target, or fallen out of the world.
+    for (usize i = 0; i < knownSnowballs_.size();) {
+        if (knownSnowballs_[i].seen) {
+            ++i;
+            continue;
+        }
+        packet_.reset(packet::DestroyEntity);
+        packet_.pushInt(knownSnowballs_[i].entityId);
+        broadcast(packet_, 0);
+        knownSnowballs_[i] = knownSnowballs_.back();
+        knownSnowballs_.pop_back();
     }
 }
 
@@ -2792,6 +2893,7 @@ void WorldServer::pump(i64 nowMillis)
     sendEntities(nowMillis);
     syncItems(nowMillis);
     syncArrows(nowMillis);
+    syncSnowballs(nowMillis);
     syncMobs(nowMillis);
     syncVehicles(nowMillis);
     syncPaintings();

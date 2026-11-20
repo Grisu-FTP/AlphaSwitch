@@ -42,6 +42,7 @@
 // borrowed column pointer is safe; only the deflate crosses. See `ColumnOven`.
 
 #include "core/entity/arrow.hpp"
+#include "core/entity/snowball.hpp"
 #include "core/entity/boat.hpp"
 #include "core/entity/falling_block.hpp"
 #include "core/entity/item_entity.hpp"
@@ -187,6 +188,9 @@ public:
     // told where every arrow is -- see `WorldServer::syncArrows`. 3DAlpha's
     // arrangement, byte for byte. Null for a world with no pool.
     virtual entity::ArrowSystem* arrows() { return nullptr; }
+    // **The host's thrown snowballs**, announced to guests as `kObjectSnowball`
+    // exactly as the arrows are. Null announces none.
+    virtual entity::SnowballSystem* snowballs() { return nullptr; }
 
     // **A guest's right click in the air** -- `makeUseItem`. Only the bow means
     // anything at protocol 2's end of the game: the host fires the arrow from
@@ -649,6 +653,9 @@ private:
     // for one that went, and a guest walking over their own stuck arrow takes
     // it back. 3DAlpha's.
     void syncArrows(i64 nowMillis);
+    // The snowballs the same way, minus the pick-up: announce, follow, destroy.
+    void syncSnowballs(i64 nowMillis);
+    void announceSnowball(entity::Snowball& snowball);
     void collectArrowsFor(Player& player, entity::ArrowSystem& arrows);
     // Tells every guest about `arrow` now, if they have not been told; gives it
     // an id first when it has none.
@@ -755,6 +762,8 @@ private:
         bool seen = false;
     };
     std::vector<KnownArrow> knownArrows_;
+    // A snowball needs no heading, so its yaw and pitch stay 0.
+    std::vector<KnownArrow> knownSnowballs_;
 
     // A falling block or a lit TNT the guests have been told about.
     struct KnownFaller {
@@ -774,6 +783,7 @@ private:
     i64 lastVehicleMs_ = 0;
     i64 lastFallerMs_ = 0;
     i64 lastArrowMs_ = 0;
+    i64 lastSnowballMs_ = 0;
     u32 arrowsSpawned_ = 0;
     // Whether the host's own player has reported a position yet, which decides
     // where a joiner lands. See `addPlayer`.

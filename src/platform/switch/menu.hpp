@@ -336,6 +336,10 @@ private:
         // steps over the pair with up and down, and a touch picks by which
         // side of the line it landed on.
         bool half = false;
+        // A world or pack from another version of the game: -1 older than this
+        // build (red dot), 1 newer (green dot), 0 none -- the same version, or
+        // nothing recorded. Drawn inside the right end of the button.
+        i8 versionMark = 0;
     };
 
     void rows(int width, int height, std::vector<Row>* out) const;

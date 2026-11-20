@@ -80,25 +80,25 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/assets.md`
 
-488 lines, ~8,161 tokens.
+497 lines, ~8,343 tokens.
 
 - **7-29** What the player has to supply: nothing
 - **30-68** What "an a1.1.2 texture pack" actually is
   - **69-82** What a jar's zip actually looks like
 - **83-93** Choosing and importing a pack, from the console
-- **94-141** Choosing a player skin
-- **142-184** What a pack actually changes today
-  - **185-199** Dev Art
-- **200-226** Where the code is
-- **227-264** Sounds
-- **265-297** SD card layout
-- **298-327** What the import pipeline turned out to be
-- **328-342** HD packs and the VRAM budget
-- **343-358** Tinting
-- **359-390** Fonts
-- **391-404** Audio
-- **405-421** Licensing rules
-  - **422-488** Provenance of the generated tables
+- **94-150** Choosing a player skin
+- **151-193** What a pack actually changes today
+  - **194-208** Dev Art
+- **209-235** Where the code is
+- **236-273** Sounds
+- **274-306** SD card layout
+- **307-336** What the import pipeline turned out to be
+- **337-351** HD packs and the VRAM budget
+- **352-367** Tinting
+- **368-399** Fonts
+- **400-413** Audio
+- **414-430** Licensing rules
+  - **431-497** Provenance of the generated tables
 
 ## `docs/audio-a1.1.2.md`
 
@@ -149,7 +149,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-317 lines, ~6,299 tokens.
+354 lines, ~7,042 tokens.
 
 - **5-18** Switch 2 build target (2026-11-19)
 - **19-26** Debug menu (2026-11-18)
@@ -169,6 +169,10 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **287-297** Joining failed with "Lost the connection to the server." (2026-10-31)
 - **298-308** Guest fog follows the ground that has arrived (2026-11-20)
 - **309-317** Improved slabs, an Extra Setting (2026-11-20)
+- **318-327** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+- **328-336** World Version Records (2026-11-20)
+- **337-344** Pack Version Record (2026-11-20)
+- **345-354** Version Dots on World and Pack Rows (2026-11-20)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -761,22 +765,22 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/world-format.md`
 
-406 lines, ~5,877 tokens.
+414 lines, ~6,034 tokens.
 
 - **12-21** On disk: the Alpha level format
   - **22-52** Directory naming
   - **53-58** session.lock
-  - **59-98** level.dat
-  - **99-114** Decoding rule: preserve the unknown, reject the mistyped
-  - **115-168** Chunk files
-- **169-203** In memory: palette-compressed sections
-  - **204-232** Measured on a real world
-  - **233-254** compact()
-  - **255-267** Conversion
-- **268-338** Storage layer behaviour on the 3DS
-  - **339-358** session.lock, and one deliberate deviation
-- **359-375** Round-trip guarantee
-  - **376-406** Result on a real a1.1.2 world
+  - **59-106** level.dat
+  - **107-122** Decoding rule: preserve the unknown, reject the mistyped
+  - **123-176** Chunk files
+- **177-211** In memory: palette-compressed sections
+  - **212-240** Measured on a real world
+  - **241-262** compact()
+  - **263-275** Conversion
+- **276-346** Storage layer behaviour on the 3DS
+  - **347-366** session.lock, and one deliberate deviation
+- **367-383** Round-trip guarantee
+  - **384-414** Result on a real a1.1.2 world
 
 ## `docs/worldgen-a1.1.2.md`
 

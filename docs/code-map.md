@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 291 modules, 141,405 lines.**
+**24 directories, 293 modules, 142,064 lines.**
 
 ## `src/core/audio/`
 
@@ -69,7 +69,7 @@ weight is, not what is important.
 | `player_body.{hpp,cpp}` | 1386 | The player's body: a 0.6 x 1.8 box that falls, walks, steps up and refuses to go through things. |
 | `player_vitals.{hpp,cpp}` | 724 | The player's health, and every rule in a1.1.2 that spends it or gives it back: `EntityLiving` (EntityLiving) and `EntityPlayer` (EntityPlayer)'s counters, the damage entry point, fall damage, fire, lava, the void, suffocation, drowning, Peaceful's regeneration and death. |
 | `primed_tnt.{hpp,cpp}` | 523 | **`EntityTNTPrimed` -- EntityTNTPrimed**, the thing TNT becomes between being lit and going off, and the last piece of TNT this port was missing. |
-| `ray_trace.{hpp,cpp}` | 398 | What the crosshair is pointing at: a1.1.2's `World.rayTraceBlocks`, which walks the ray block by block and asks each one to intersect itself. |
+| `ray_trace.{hpp,cpp}` | 481 | What the crosshair is pointing at: a1.1.2's `World.rayTraceBlocks`, which walks the ray block by block and asks each one to intersect itself. |
 | `remote_walk.hpp` | 84 | **The footsteps of a body another console moves**, paid out in this world. a1.1.2's server moves every player it hears from through `moveEntity`, and the tail of `moveEntity` is where the world finds out somebody walked on it: the block's walked-on hook once per step, on the cell underfoot. |
 | `rider.hpp` | 69 | **The seam between a vehicle and whatever is sitting in it.** A boat and a minecart both carry the player, and both read the *rider's* motion rather than the player's input: `EntityBoat.onUpdate` is the rider's x speed times 0.2 added to the vehicle's and nothing else. |
 | `server_track.hpp` | 98 | **Where the other end of a link last said an entity is, and the walk there.** A boat, a cart, a falling block or a lit TNT that another console owns is not simulated here: the console running it says where it is, twenty times a second, and this one only draws it getting there. |
@@ -222,7 +222,7 @@ weight is, not what is important.
 | `vbo_pool.{hpp,cpp}` | 742 | The bounded pool of vertex memory that section meshes live in. |
 | `visible_set.{hpp,cpp}` | 768 | Deciding what to draw, and -- the part the measurement forced -- what to mesh. |
 | `water_overlay.{hpp,cpp}` | 122 | **The water over the view while the head is under it** -- `ItemRenderer`'s method, the last of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which runs it when `player.isInsideOfMaterial(Material.water)`. |
-| `world_streamer.{hpp,cpp}` | 5509 |  |
+| `world_streamer.{hpp,cpp}` | 5510 |  |
 
 ## `src/core/settings/` -- INI settings, console-wide and per-world
 
@@ -233,7 +233,7 @@ weight is, not what is important.
 | `online_privacy.{hpp,cpp}` | 129 | **Who may reach a world this console opens on the internet.** Three answers, asked once, before the world is even chosen -- because the answer decides what the rendezvous server is told when the session is registered, and that happens before anybody can join. |
 | `sensitivity.{hpp,cpp}` | 100 | How fast the view turns, as a1.1.2's own slider. |
 | `settings_file.{hpp,cpp}` | 476 | alpha/3ds.ini -- the handful of choices that have to survive a power cycle. docs/assets.md has named this file since before anything wrote it. |
-| `world_settings.{hpp,cpp}` | 598 | `<world>/3dalpha.ini` -- the settings that belong to one world and that the Alpha level format has nowhere to put. |
+| `world_settings.{hpp,cpp}` | 617 | `<world>/3dalpha.ini` -- the settings that belong to one world and that the Alpha level format has nowhere to put. |
 
 ## `src/core/texture/` -- Texture packs, atlases, PNG and zip
 
@@ -247,8 +247,9 @@ weight is, not what is important.
 | `fluid_fx.{hpp,cpp}` | 568 | **Water and lava are generated too**, and for the same reason fire is. |
 | `font.{hpp,cpp}` | 486 | The pack's own font: `default.png`, the per-glyph widths derived from it, and the mapping from text to glyphs. |
 | `icon_sheet.{hpp,cpp}` | 208 | `gui/icons.png` -- **the sheet the hearts come off**, and what `GuiIngame` (GuiIngame) draws from it. a1.1.2's in-game overlay binds this sheet once and cuts 9 x 9 cells out of it by absolute texel: the heart's empty container and a flashing one, full and half hearts and their flashing outlines, the armour row's three states, and the air bubble whole and popping. |
-| `jar_import.{hpp,cpp}` | 236 | Turning a player's own minecraft.jar into a texture pack. a1.1.2 predates the in-game texture-pack selector -- that arrived in a1.2.2 -- so "an a1.1.2 texture pack" means the pre-1.5 jar layout, which is what every alpha- and beta-era pack uses. |
-| `pack_list.{hpp,cpp}` | 371 | The packs folder as a list, for the texture-pack screen. |
+| `jar_import.{hpp,cpp}` | 250 | Turning a player's own minecraft.jar into a texture pack. a1.1.2 predates the in-game texture-pack selector -- that arrived in a1.2.2 -- so "an a1.1.2 texture pack" means the pre-1.5 jar layout, which is what every alpha- and beta-era pack uses. |
+| `jar_version.{hpp,cpp}` | 142 | Which Minecraft version a jar -- and so a pack extracted from it -- belongs to. |
+| `pack_list.{hpp,cpp}` | 377 | The packs folder as a list, for the texture-pack screen. |
 | `particle_sheet.{hpp,cpp}` | 193 | **`particles.png`, the third sheet a particle can come off.** Two of a1.1.2's twelve particle kinds are cut out of images this project already uploads -- a block's tile off `terrain.png`, an item's icon off `gui/items.png` -- and the other ten are sprites on a sheet of their own that nothing else in the game reads. |
 | `png.{hpp,cpp}` | 404 | A PNG decoder, scoped to what a texture pack actually contains. |
 | `skin_list.{hpp,cpp}` | 363 | **Which player skins the card has**, for the Skins screen. |
@@ -273,7 +274,7 @@ weight is, not what is important.
 | `redstone.{hpp,cpp}` | 1051 | Redstone: the wire that carries a signal, and the torch that inverts one. |
 | `tick_scheduler.{hpp,cpp}` | 323 | Blocks that have asked to be updated at a stated tick, in the order the original would reach them. |
 | `tick_timer.{hpp,cpp}` | 116 | The 20 Hz clock: how many whole world ticks a rendered frame owes, and how far between two of them the frame is being drawn. |
-| `tick_world.{hpp,cpp}` | 1594 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
+| `tick_world.{hpp,cpp}` | 1600 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
 
 ## `src/core/util/` -- Small shared utilities
 
@@ -289,6 +290,7 @@ weight is, not what is important.
 | `ed25519.{hpp,cpp}` | 496 | Ed25519 signatures, RFC 8032, enough of them to prove this console is the one that claimed its identity. |
 | `fat_name.{hpp,cpp}` | 79 | Making a string safe to be a file or directory name on a FAT card. |
 | `frustum.{hpp,cpp}` | 187 | Frustum culling for axis-aligned boxes, which on this project means sections. |
+| `game_version.{hpp,cpp}` | 187 | A Minecraft version ("a1.1.2", "b1.2") as a value: parsed, ordered, packed into a u32 and compared with the version this build is. |
 | `java_cast.hpp` | 104 | Java's narrowing conversion from floating point to `int`, which is **not** C++'s and is load-bearing at the edge of the world. |
 | `java_random.hpp` | 181 | java.util.Random, reimplemented exactly. |
 | `math.hpp` | 54 | The small amount of linear algebra core needs. |
@@ -313,7 +315,7 @@ weight is, not what is important.
 | `chunk.{hpp,cpp}` | 204 | A chunk column: 16 x kWorldHeight x 16, stored as a stack of 16^3 sections. |
 | `chunk_cache.{hpp,cpp}` | 2143 | The world's chunks in RAM, and the only thing in the process that touches the storage slot. |
 | `daylight.{hpp,cpp}` | 296 | a1.1.2's day/night, transcribed from the client jar rather than eyeballed. |
-| `level_data.hpp` | 83 | World-level state: the contents of level.dat, minus its encoding. |
+| `level_data.hpp` | 123 | World-level state: the contents of level.dat, minus its encoding. |
 | `light_update.{hpp,cpp}` | 598 | Sky and block light repaired after a block changes, a few cells at a time. |
 | `lighting.{hpp,cpp}` | 497 | Sky and block light, matching a1.1.2 exactly and computed the fast way. |
 | `nibble_array.{hpp,cpp}` | 176 | One 4-bit plane of a 16^3 section: metadata, block light, or sky light. |
@@ -325,7 +327,7 @@ weight is, not what is important.
 | `tile_entity.{hpp,cpp}` | 407 | **The `TileEntities` list, modelled rather than preserved** -- `ic`, and the four subclasses a1.1.2 registers. |
 | `view_fog.{hpp,cpp}` | 118 | **What the fog does when the player's head is in water or lava**, and the fog brightness that dims it every other time -- the two parts of `EntityRenderer` that `daylight.hpp`'s viewFogColour leaves out. |
 | `world_format.{hpp,cpp}` | 83 | Which of the two on-disk shapes a world folder is in. |
-| `world_list.{hpp,cpp}` | 461 | The saves folder as a list, for the world-select screen. |
+| `world_list.{hpp,cpp}` | 465 | The saves folder as a list, for the world-select screen. |
 | `world_peek.{hpp,cpp}` | 471 | **Reading a world without opening it**: its level and its chunks, and never one byte written back. |
 | `world_transfer.{hpp,cpp}` | 400 | A world, flattened into files that can cross a link, and the staging directory the far end assembles one in. |
 
@@ -333,9 +335,9 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `converter.{hpp,cpp}` | 902 | Turning a world from one on-disk shape into the other, without losing a byte. |
-| `manifest.{hpp,cpp}` | 398 | `world.3dm` -- what a packed world keeps that is not a chunk. |
-| `packed_storage.{hpp,cpp}` | 664 | The storage contract, served out of region containers instead of one file per chunk. |
+| `converter.{hpp,cpp}` | 934 | Turning a world from one on-disk shape into the other, without losing a byte. |
+| `manifest.{hpp,cpp}` | 405 | `world.3dm` -- what a packed world keeps that is not a chunk. |
+| `packed_storage.{hpp,cpp}` | 669 | The storage contract, served out of region containers instead of one file per chunk. |
 | `region_file.{hpp,cpp}` | 994 | One `r.<rx>.<rz>.3dr` container: 32 x 32 chunk payloads in one file, allocated in sectors, reached by seeking rather than by opening. |
 
 ## `src/impl/items/b1_2/`
@@ -353,9 +355,9 @@ weight is, not what is important.
 | `alpha_chunkfiles/chunk_path.{hpp,cpp}` | 256 | Alpha chunk file paths. <world>/<b36(x & 63)>/<b36(z & 63)>/c.<b36(x)>.<b36(z)>.dat Two different base36 encodings appear in one path, and mixing them up is the classic way to write a world PC Minecraft cannot open: * The directory components mask with 63 first. |
 | `alpha_chunkfiles/codec.hpp` | 84 | The version's payload codecs, named so a storage backend that is *not* this slot can still speak this version's chunk and level bytes. |
 | `alpha_chunkfiles/item_nbt.{hpp,cpp}` | 74 | One `ItemStack` -- ItemStack -- as NBT, which is the same four tags everywhere it appears in an Alpha file. |
-| `alpha_chunkfiles/level_dat.{hpp,cpp}` | 367 | The Alpha level.dat layout <-> LevelData. |
+| `alpha_chunkfiles/level_dat.{hpp,cpp}` | 375 | The Alpha level.dat layout <-> LevelData. |
 | `alpha_chunkfiles/slot.hpp` | 21 | Binds the `storage` slot for versions that use the Alpha level format. |
-| `alpha_chunkfiles/storage.{hpp,cpp}` | 616 | The Alpha level format as a `storage` slot: one gzipped NBT file per chunk column, under a base36 directory tree, with level.dat and session.lock beside them. |
+| `alpha_chunkfiles/storage.{hpp,cpp}` | 618 | The Alpha level format as a `storage` slot: one gzipped NBT file per chunk column, under a base36 directory tree, with level.dat and session.lock beside them. |
 
 ## `src/impl/worldgen/` -- Version slot: world generation
 
@@ -389,14 +391,14 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3157 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3158 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 479 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `clock.hpp` | 36 | The console's clocks. |
 | `container.{hpp,cpp}` | 1199 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
 | `creative.{hpp,cpp}` | 805 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 315 | The debug overlay's switches and the one thing behind them that needs a machine to ask: the performance readout. |
 | `entities.{hpp,cpp}` | 836 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
-| `game.{hpp,cpp}` | 2348 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
+| `game.{hpp,cpp}` | 2380 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `gpu.{hpp,cpp}` | 1316 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
 | `guest_play.{hpp,cpp}` | 403 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `gui_draw.{hpp,cpp}` | 436 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
@@ -408,7 +410,7 @@ weight is, not what is important.
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 3798 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 3868 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_preview.{hpp,cpp}` | 1767 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `net_play.{hpp,cpp}` | 767 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
 | `network.{hpp,cpp}` | 268 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |

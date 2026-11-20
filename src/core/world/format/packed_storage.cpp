@@ -1,6 +1,7 @@
 #include "core/world/format/packed_storage.hpp"
 
 #include "core/util/compress.hpp"
+#include "core/util/game_version.hpp"
 
 #include "version_slots.hpp"
 
@@ -110,6 +111,7 @@ OpenResult PackedStorage::create(std::string_view worldDir, i64 seed, i64 nowMil
     level_ = LevelData();
     level_.randomSeed = seed;
     level_.lastPlayed = nowMillis;
+    stampNewWorld(&level_);
 
     open_ = true;
     if (!saveLevel() || !writeLock(nowMillis)) {
@@ -138,6 +140,7 @@ bool PackedStorage::peekLevel(std::string_view worldDir, LevelData* out)
     *out = LevelData();
     out->lastPlayed = summary.lastPlayed;
     out->randomSeed = summary.randomSeed;
+    out->savedIn = formatGameVersion(decodeGameVersion(summary.savedVersion));
     return true;
 }
 
@@ -179,6 +182,7 @@ bool PackedStorage::saveLevel()
     if (!open_) {
         return false;
     }
+    stampSave(&level_);
     scratch_.clear();
     if (!mcver::LevelCodec::encode(level_, &scratch_)) {
         return false;
@@ -210,6 +214,7 @@ bool PackedStorage::saveLevel()
     }
     manifest_.summary.lastPlayed = level_.lastPlayed;
     manifest_.summary.randomSeed = level_.randomSeed;
+    manifest_.summary.savedVersion = encodeGameVersion(parseGameVersion(level_.savedIn));
 
     return manifest_.save(fs_, pathFor(kManifestName).c_str());
 }

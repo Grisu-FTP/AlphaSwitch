@@ -324,3 +324,30 @@ clicks it against its nearest solid neighbour (`Game::bridgeAim_`, kept apart fr
 never sees it; `Game::outlineAim()` draws the selection box on that neighbour so the player sees where it lands). A guest sends that neighbour click like any other, so the host needs no change; a guest's own setting
 comes from its local default (off). Host test: `bedrock_bridging_targets_the_air_cell_beside_the_block_underfoot`.
 **The NRO build and the menu row are not tried** (no devkitPro here).
+
+## World Version Records (2026-11-20)
+
+`LevelData::createdIn` / `savedIn` -> level.dat strings `3DAlphaCreatedIn` / `3DAlphaSavedIn` (Minecraft version, e.g.
+`a1.1.2`, not the port's rNN). New worlds (both storages' `create`) get `mcver::kId` for both; every `saveLevel` sets
+`savedIn`; a world with no creation tag is stamped `???` on its first save; `packWorld` rewrites level.dat once so a real
+world records `???` for both. Absent tags decode as empty, so the codec still round-trips real level.dat byte for byte.
+Host tests pass (full suite); the NRO build is not tried. Packing/unpacking a world is no longer byte-identical for
+level.dat (convert_test excludes it). Tags are not shown in any menu yet.
+
+## Pack Version Record (2026-11-20)
+
+`importJar` reads the Minecraft version from the jar's `Minecraft.class` (`core/texture/jar_version.*`), drops `_NN`
+hotfixes, and writes it as `3dalpha_version.txt` in the extracted pack; `PackEntry::gameVersion` carries it and
+`compareGameVersions` orders versions. Verified against real a1.0.17_04..b1.2 jars. **Nothing in the game acts on the
+comparison yet** (no menu warning for a newer/older pack); a real a1.1.2 jar and a1.1.2_01 have identical PNGs (CRC-compared), so
+stripping `_01` is confirmed.
+
+## Version Dots on World and Pack Rows (2026-11-20)
+
+A world or pack row gets an 8x8 pixel dot at the right end of its button: **red = saved/extracted by an older Minecraft
+version than this build, green = newer**; same version or no record = no dot. `Menu::Row::versionMark`,
+`drawVersionDot` and `versionMarkFor` in `platform/switch/menu.cpp`; the value text moves left of the dot. Worlds use
+`WorldEntry::savedIn` (`3DAlphaSavedIn`), packs `PackEntry::gameVersion`. Packed worlds answer from the manifest header's
+formerly reserved word (`ManifestSummary::savedVersion`, `encodeGameVersion`), so the list still never inflates level.dat
+and the manifest format did not change. Version logic is `core/util/game_version.*`. Host tests pass; **menu.cpp only
+syntax-checked on the host, never run on a console**.

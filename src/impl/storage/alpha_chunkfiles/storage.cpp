@@ -264,6 +264,7 @@ OpenResult AlphaChunkFileStorage::create(std::string_view worldDir, i64 seed, i6
 
     level_.randomSeed = seed;
     level_.lastPlayed = nowMillis;
+    world::stampNewWorld(&level_);
     open_ = true;
 
     if (!saveLevel() || !writeLock(nowMillis)) {
@@ -302,6 +303,7 @@ bool AlphaChunkFileStorage::saveLevel()
         return false;
     }
 
+    world::stampSave(&level_);
     std::vector<u8> nbt;
     if (!encodeLevelDat(level_, &nbt)) {
         return false;

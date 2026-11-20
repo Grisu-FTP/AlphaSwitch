@@ -1,5 +1,6 @@
 #include "core/texture/jar_import.hpp"
 
+#include "core/texture/jar_version.hpp"
 #include "core/texture/pack_list.hpp"
 #include "core/texture/zip_archive.hpp"
 #include "core/texture/zip_builder.hpp"
@@ -140,6 +141,16 @@ ImportResult importJar(io::FileSystem& fs, std::string_view jarPath, std::string
     if (result.copied == 0) {
         result.error = PackError::NoTerrain;
         return result;
+    }
+
+    // Records which game this pack came from, so the game can tell a newer or
+    // older pack from one that fits. Nothing is written when the jar does not
+    // say: an unknown pack has no record rather than a false one.
+    result.version = detectJarVersion(archive);
+    if (!result.version.empty()) {
+        const std::string record = result.version + "\n";
+        builder.addStored(kPackVersionFile,
+                          ConstByteSpan(reinterpret_cast<const u8*>(record.data()), record.size()));
     }
 
     builder.finish();

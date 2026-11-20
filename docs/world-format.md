@@ -67,6 +67,8 @@ Compound ""
     Int    SpawnX, SpawnY, SpawnZ
     Long   Time                ticks, 24000 per day
     Byte   SnowCovered         modelled -- the terrain generator reads it; see worldgen-a1.1.2.md
+    String 3DAlphaCreatedIn    Minecraft version that created the world ("a1.1.2"; "???" = unknown)
+    String 3DAlphaSavedIn      Minecraft version that last saved it (stamped on every save)
     Compound "Player"
       List<Double> Pos          [x, y, z]
       List<Float>  Rotation     [yaw, pitch]
@@ -95,6 +97,12 @@ reading a real a1.1.2 save rather than reasoning about the format:
 - **An absent `Player` stays absent.** Server-created worlds have no `Player` compound, and writing
   an empty one back would move the player to 0,0,0 the next time the world is opened on a PC.
 - `SizeOnDisk` is round-tripped, not maintained. Nothing reads it, and the original recomputes it.
+
+The two version strings are ours (not the port's rNN releases). Decoding keeps an absent tag
+absent so a real level.dat still round-trips byte for byte; the storages stamp on write: a new
+world gets this build's id for both, a world with no creation record gets `???`, and every save
+sets `3DAlphaSavedIn`. Packing a real world rewrites its level.dat once to record `???` for
+whichever is missing. Real Alpha ignores the unknown tags.
 
 ### Decoding rule: preserve the unknown, reject the mistyped
 

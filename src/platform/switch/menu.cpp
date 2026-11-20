@@ -4,6 +4,7 @@
 #include "core/settings/sensitivity.hpp"
 #include "core/texture/background.hpp"
 #include "core/util/about.hpp"
+#include "core/util/game_version.hpp"
 #include "core/util/java_random.hpp"
 #include "core/texture/atlas_image.hpp"
 #include "core/util/seed_text.hpp"
@@ -261,6 +262,56 @@ void formatBytes(u64 bytes, char* out, usize size)
 }
 
 // "12 Sep 2010", or "never" for a world that has none.
+// -1 for something saved by an older version than this build, 1 for a newer
+// one, 0 for the same version or no record at all (nothing worth a dot).
+i8 versionMarkFor(const std::string& recorded)
+{
+    const int order = compareToGameVersion(recorded);
+    return order == kVersionUnknown ? i8(0) : i8(order);
+}
+
+constexpr int kDotSize = 8;
+constexpr int kDotGap = 6;  // between the dot and whatever is left of it
+
+// A version dot, 8x8 in the menu's own pixel scale: a dark outline, a flat
+// body, a light pixel cluster top-left and a shade along the bottom-right, the
+// way the game shades its dyes and redstone. Red is older, green is newer.
+void drawVersionDot(GuiDraw& gui, GuiDraw::List* list, int x, int y, int mark)
+{
+    // O outline, H highlight, B body, D shade.
+    static const char* const kShape[kDotSize] = {
+        "..OOOO..",
+        ".OHHBBO.",
+        "OHHBBBBO",
+        "OHBBBBDO",
+        "OBBBBBDO",
+        "OBBBBDDO",
+        ".ODDDDO.",
+        "..OOOO..",
+    };
+    const bool red = mark < 0;
+    const u32 body = red ? 0xFFC82828u : 0xFF38B038u;
+    const u32 light = red ? 0xFFFF7A7Au : 0xFF8CF08Cu;
+    const u32 shade = red ? 0xFF7A1212u : 0xFF166016u;
+    constexpr u32 kDotOutline = 0xFF141414u;
+
+    for (int row = 0; row < kDotSize; ++row) {
+        for (int col = 0; col < kDotSize; ++col) {
+            u32 colour = 0;
+            switch (kShape[row][col]) {
+                case 'O': colour = kDotOutline; break;
+                case 'H': colour = light; break;
+                case 'B': colour = body; break;
+                case 'D': colour = shade; break;
+                default: break;
+            }
+            if (colour != 0) {
+                gui.fill(list, x + col, y + row, 1, 1, colour);
+            }
+        }
+    }
+}
+
 std::string whenLabel(i64 millis)
 {
     if (millis <= 0) {
@@ -494,8 +545,10 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         // others in a session are waiting on a world that already exists.
         button(kWorldImport, "+ Import World...", !pickingHost_);
         for (usize i = 0; i < worlds_.size(); ++i) {
-            out->push_back(Row{kWorldFirst + int(i), worlds_[i].name,
-                               whenLabel(worlds_[i].lastPlayed), true, 1, true});
+            Row row{kWorldFirst + int(i), worlds_[i].name, whenLabel(worlds_[i].lastPlayed), true,
+                    1, true};
+            row.versionMark = versionMarkFor(worlds_[i].savedIn);
+            out->push_back(std::move(row));
         }
         break;
 
@@ -625,8 +678,9 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
                 continue;
             }
             const bool inUse = packs_[i].name == settings_->texturePack;
-            out->push_back(Row{kPackFirst + int(i), packs_[i].name, inUse ? "in use" : "", true, 0,
-                               true});
+            Row row{kPackFirst + int(i), packs_[i].name, inUse ? "in use" : "", true, 0, true};
+            row.versionMark = versionMarkFor(packs_[i].gameVersion);
+            out->push_back(std::move(row));
         }
         button(kPackImport, "Import from a .jar...", true, 1);
         button(kPackBack, "Back", true, 2);
@@ -2953,12 +3007,18 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             // or skin row is a file name off a card, as long as FAT allows, and
             // that ran straight under "in use".
             const int textY = y + (rowHeight - 8) / 2;
-            const int valueRoom = rowWidth - kSettingsValueX - 10;
+            // The version dot takes the right end; the value moves left of it.
+            const int markRoom = row.versionMark != 0 ? kDotSize + kDotGap : 0;
+            const int valueRoom = rowWidth - kSettingsValueX - 10 - markRoom;
             const int valueWidth = std::min(gui.textWidth(row.value), valueRoom);
-            const int valueX = x + rowWidth - 10 - valueWidth;
+            const int valueX = x + rowWidth - 10 - markRoom - valueWidth;
             gui.clippedText(list, x + 10, textY, row.name, valueX - (x + 10) - 6, kInkDim);
             gui.clippedText(list, valueX, textY, row.value, valueWidth,
                             row.dimValue ? kInkDim : ink);
+        }
+        if (row.versionMark != 0) {
+            drawVersionDot(gui, list, x + rowWidth - 10 - kDotSize, y + (rowHeight - kDotSize) / 2,
+                           row.versionMark);
         }
         y += pitch;
     }

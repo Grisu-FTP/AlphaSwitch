@@ -118,6 +118,15 @@ so applying it at boot costs the one file it names rather than a walk of the pac
 moving the card's `3dalpha` folder does not orphan it. A skin that is no longer on the card falls
 back to Default rather than leaving the screen pointing at nothing.
 
+**Version record.** A jar does not say which version it is (no version file; META-INF is only
+signature digests). The string is a constant in `net/minecraft/client/Minecraft.class` ("Minecraft
+Alpha v1.1.2_01", "Minecraft Beta 1.2" -- read from real a1.0.17_04, a1.1.0, a1.1.2_01, a1.2.2b,
+a1.2.6 and b1.2 jars). The importer inflates that one class, and writes `3dalpha_version.txt` into the
+pack (`a1.1.2`) and `PackEntry::gameVersion` reads it back. **Hotfix suffixes are dropped**: a real a1.1.2
+jar and a1.1.2_01 hold the same PNGs with identical CRCs; only four class files differ (`aq`, `bf`, `lu`,
+`Minecraft`). A pack
+without the file (anything not extracted by us) is "unknown". See `core/texture/jar_version.hpp`.
+
 **Options → Texture Pack → Extract from a jar** lists every `*.jar` in `alpha/packs` and in
 `alpha` above it, with sizes, and turns the one the player picks into
 `packs/<jar name>.zip`. Entries are copied **verbatim** — compressed bytes, method, CRC and sizes

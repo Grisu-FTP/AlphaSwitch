@@ -488,15 +488,18 @@ int leafReach(const TickWorld& world, i32 x, int y, i32 z, int best, BlockId sel
 // the stack -- and on a 3DSX the main thread gets 32 KB that nothing in the
 // binary can enlarge. The original bounds it the same way, with a field of another original class: a
 // counter on the shared Block object, the counter that stops after 100 uses,
-// reset at
-// the entry points. That is copied exactly, as a budget threaded through the
-// walk rather than as a field, because a field shared by every leaf in the
-// world is the one part of it that is an artefact of Java rather than a rule.
+// reset on a
+// neighbour change and in `updateTick`'s metadata-0 branch (checked against the jar). Copied as a shared counter, the same way the original does it.
 constexpr int kLeafPassBudget = 100;
 
-void leafPass(TickWorld& world, i32 x, int y, i32 z, BlockId self, int& budget)
+// The original's counter is one field on the shared Block object. It is zeroed by the
+// neighbour-changed entry and by `updateTick`'s metadata-0 branch only; the random-roll branch
+// spends from whatever is left. thread_local keeps the "one shared counter" semantics per ticking thread.
+thread_local int g_leafBudget = 0;
+
+void leafPass(TickWorld& world, i32 x, int y, i32 z, BlockId self)
 {
-    if (budget++ >= kLeafPassBudget) return;
+    if (g_leafBudget++ >= kLeafPassBudget) return;
 
     int best = block::def(world.blockAt(x, y - 1, z)).solid ? 16 : 0;
 
@@ -528,16 +531,10 @@ void leafPass(TickWorld& world, i32 x, int y, i32 z, BlockId self, int& budget)
         const i32 nz = z + dz[i];
         if (world.blockAt(nx, ny, nz) != self) continue;
         const int theirs = int(world.dataAt(nx, ny, nz));
-        if (theirs != 0 && theirs != recorded - 1) continue;
-        leafPass(world, nx, ny, nz, self, budget);
+        // only a neighbour sitting exactly one below our old value; one still at 0 is left alone.
+        if (theirs != recorded - 1) continue;
+        leafPass(world, nx, ny, nz, self);
     }
-}
-
-// The entry point, which is where the original resets its counter.
-void leafPass(TickWorld& world, i32 x, int y, i32 z, BlockId self)
-{
-    int budget = 0;
-    leafPass(world, x, y, z, self, budget);
 }
 
 // a method of another original class.
@@ -545,12 +542,14 @@ void leavesTick(TickWorld& world, i32 x, int y, i32 z, BlockId self, JavaRandom&
 {
     const u8 md = world.dataAt(x, y, z);
     if (md == 0) {
+        g_leafBudget = 0;
         leafPass(world, x, y, z, self);
     } else if (md == 1) {
         // a field of another original class -- out of reach of any log, so it goes.
         dropBlockAsItem(world, x, y, z, self, md);
         world.setBlockWithNotify(x, y, z, kAir);
     } else if (rand.nextInt(10) == 0) {
+        // no reset here: the original's random-roll branch spends from the shared counter as it stands.
         leafPass(world, x, y, z, self);
     }
 }
@@ -1463,6 +1462,7 @@ void neighbourChanged(TickWorld& world, i32 x, int y, i32 z, BlockId fromId)
         checkPlantChange(world, x, y, z, self);
         break;
     case TickBehaviour::Leaves:
+        g_leafBudget = 0;
         leafPass(world, x, y, z, self);
         break;
     case TickBehaviour::Torch:

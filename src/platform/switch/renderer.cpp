@@ -21,6 +21,10 @@
 #include "core/render/primed_tnt_mesh.hpp"
 #include "core/render/remote_player_mesh.hpp"
 #include "core/render/sign_mesh.hpp"
+#include "core/render/cloud_mesh.hpp"
+#include "core/render/shadow_mesh.hpp"
+#include "core/texture/cloud_image.hpp"
+#include "core/texture/shadow_image.hpp"
 #include "core/render/sky.hpp"
 #include "core/render/spawner_mesh.hpp"
 #include "core/render/water_overlay.hpp"
@@ -175,6 +179,7 @@ bool Renderer::loadPipeline(Pipeline* pipeline, const char* vertex, const char* 
     pipeline->uFogColour = uniformOf(program, "uFogColour");
     pipeline->uColour = uniformOf(program, "uColour");
     pipeline->uAlphaRef = uniformOf(program, "uAlphaRef");
+    pipeline->uCloudUv = uniformOf(program, "uCloudUv");
     pipeline->sAtlas = (uniformOf(program, "uAtlas") >= 0 || uniformOf(program, "uSource") >= 0)
                            ? 0
                            : -1;
@@ -202,7 +207,11 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         || !loadPipeline(&outline_, shaders::kOutlineVert, shaders::kOutlineFrag,
                          VertexLayout::Line, "outline")
         || !loadPipeline(&blit_, shaders::kBlitVert, shaders::kBlitFrag, VertexLayout::Detail,
-                         "blit")) {
+                         "blit")
+        || !loadPipeline(&cloud_, shaders::kCloudVert, shaders::kCloudFrag, VertexLayout::Detail,
+                         "cloud")
+        || !loadPipeline(&shadow_, shaders::kDetailVert, shaders::kShadowFrag,
+                         VertexLayout::Detail, "shadow")) {
         return false;
     }
 
@@ -255,6 +264,17 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
     lightmapSubtracted_ = -1;
     writeLightmap(0);
 
+    // shadow.png: the stand-in until `setShadowSheet` brings the pack's.
+    if (!shadowSheet_.create(texture::kShadowSheetEdge, texture::kShadowSheetEdge,
+                             Texture::Tiling::Tiled)) {
+        return false;
+    }
+    {
+        std::vector<u8> disc;
+        texture::buildDevArtShadow(&disc);
+        shadowSheet_.upload(disc.data());
+    }
+
     // The blit's four corners: clip space at 1024 units to the edge, the whole
     // source across. Written once -- nothing about it depends on the frame.
     if (!blitVerts_.create(4 * sizeof(mesh::DetailVertex))) {
@@ -288,6 +308,17 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
     skyVertexCount_ = render::buildSky(static_cast<mesh::DetailVertex*>(skyVerts_.data(0)), maxSky);
     skyVerts_.upload(0, usize(skyVertexCount_) * sizeof(mesh::DetailVertex));
 
+    // **The cloud grid is constant** -- see core/render/cloud_mesh.hpp -- so, like the
+    // sky, it is built once. The texture is filled by `setCloudSheet`.
+    if (!clouds_.create(texture::kCloudSheetEdge, texture::kCloudSheetEdge,
+                        Texture::Tiling::Tiled)
+        || !cloudGrid_.create(usize(render::kCloudGridVertices) * sizeof(mesh::DetailVertex))) {
+        return false;
+    }
+    cloudGridVertices_ = render::buildCloudGrid(
+        static_cast<mesh::DetailVertex*>(cloudGrid_.data(0)), render::kCloudGridVertices);
+    cloudGrid_.upload(0, usize(cloudGridVertices_) * sizeof(mesh::DetailVertex));
+
     // **Every frame-built buffer, in one place.** Together they are a little
     // under a megabyte of memory -- two copies of some twenty-eight thousand
     // 16-byte vertices -- allocated when the renderer starts and never again:
@@ -317,7 +348,8 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         && bodyHeldBuf_[0].create(kMaxCarriedVertices, kDetail)
         && bodyHeldBuf_[1].create(kMaxCarriedVertices, kDetail)
         && waterOverlayBuf_.create(render::kWaterOverlayVertices, kDetail)
-        && fireOverlayBuf_.create(render::kFireOverlayVertices, kDetail);
+        && fireOverlayBuf_.create(render::kFireOverlayVertices, kDetail)
+        && shadowBuf_.create(render::kShadowMaxVertices, kDetail);
     if (!buffers) {
         logPrintf("renderer: no memory for the frame buffers");
         return false;
@@ -527,6 +559,24 @@ bool Renderer::setParticleSheet(const std::vector<u8>& particleRgba)
     return hasParticleSheet_;
 }
 
+bool Renderer::setShadowSheet(const std::vector<u8>& rgba)
+{
+    if (rgba.size() != texture::kShadowSheetBytes || !shadowSheet_.valid()) {
+        return false;
+    }
+    shadowSheet_.upload(rgba.data());
+    return true;
+}
+
+bool Renderer::setCloudSheet(const std::vector<u8>& rgba)
+{
+    hasCloudSheet_ = rgba.size() == texture::kCloudSheetBytes && clouds_.valid();
+    if (hasCloudSheet_) {
+        clouds_.upload(rgba.data());
+    }
+    return hasCloudSheet_;
+}
+
 bool Renderer::setWaterOverlay(const std::vector<u8>& overlayRgba)
 {
     hasWaterOverlay_ =
@@ -563,6 +613,9 @@ void Renderer::setScene(const EntityScene& scene, double eyeX, double eyeY, doub
                         float viewYawDegrees, float partialTicks)
 {
     scene_ = scene;
+    if (scene.world == nullptr) {
+        cloudTicks_ = 0;  // RenderGlobal's counter starts again with the next world
+    }
     eyeX_ = eyeX;
     eyeY_ = eyeY;
     eyeZ_ = eyeZ;
@@ -588,7 +641,8 @@ void Renderer::entityOrigin(double* x, double* y, double* z) const
 
 void Renderer::shutdown()
 {
-    for (Pipeline* p : {&world_, &worldSolid_, &detail_, &sky_, &outline_, &blit_}) {
+    for (Pipeline* p :
+         {&world_, &worldSolid_, &detail_, &sky_, &outline_, &blit_, &cloud_, &shadow_}) {
         destroyProgram(&p->program);
         *p = Pipeline{};
     }
@@ -603,6 +657,8 @@ void Renderer::shutdown()
     hasParticleSheet_ = false;
     hasWaterOverlay_ = false;
     skyVerts_.destroy();
+    cloudGrid_.destroy();
+    cloudGridVertices_ = 0;
     skyVertexCount_ = 0;
     blitVerts_.destroy();
     worldTarget_.destroy();
@@ -704,7 +760,7 @@ void Renderer::prepareEntities()
     for (Scratch* b : {&itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &tntFlashBuf_,
                        &paintingBuf_, &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_,
                        &mobBuf_, &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_,
-                       &bodyHeldBuf_[0], &bodyHeldBuf_[1]}) {
+                       &bodyHeldBuf_[0], &bodyHeldBuf_[1], &shadowBuf_}) {
         b->clear();
     }
     itemTerrainCount_ = 0;
@@ -1016,6 +1072,21 @@ void Renderer::prepareEntities()
         signBuf_.wrote(frameParity_, signBoardCount_ + signTextCount_);
     }
 
+    // **Shadows**, `Render.renderShadow` for every entity that casts one. Switchable.
+    if (shadowsOn_ && scene_.world != nullptr && shadowBuf_.valid()) {
+        render::ShadowScene casters;
+        casters.mobs = scene_.mobs;
+        casters.items = scene_.items;
+        casters.fallingBlocks = scene_.fallingBlocks;
+        casters.primedTnt = scene_.primedTnt;
+        casters.boats = scene_.boats;
+        casters.minecarts = scene_.minecarts;
+        auto* verts = static_cast<mesh::DetailVertex*>(shadowBuf_.write(frameParity_));
+        shadowBuf_.wrote(frameParity_,
+                         render::buildShadows(*scene_.world, casters, eyeX_, eyeY_, eyeZ_, ox, oy,
+                                              oz, partial_, verts, shadowBuf_.max(), &view));
+    }
+
     // **Not into `stats_`**, which `App` resets between the build and the two
     // draws: a count taken here would always read as zero by the time anything
     // asked for it. `drawEntities` copies it across instead, which is also
@@ -1080,6 +1151,7 @@ void Renderer::drawEntities()
     if (scene_.world == nullptr) {
         return;
     }
+    drawShadows();
     beginEntityPass();
 
     // The particles first: `particles.png`, then the terrain flecks, then the
@@ -1255,6 +1327,7 @@ void Renderer::setWorldTime(i64 timeTicks, float partialTicks, world::FogMedium 
         world::viewFog(timeTicks, partialTicks, config_.meshDistance, medium, fogBrightness);
     setColour(fogColour_, fog.colour);
     fogDensityExp2_ = fog.density > 0.0f ? fog.density * 1.4426950408889634f : 0.0f;  // log2(e)
+    setColour(cloudColour_, world::cloudColour(timeTicks, partialTicks));
     const world::SkyColour sky = world::skyColour(timeTicks, partialTicks);
     setColour(skyColour_, sky);
     setColour(voidColour_, render::voidPlaneColour(sky));
@@ -1281,11 +1354,22 @@ void Renderer::setCamera(const Camera& camera, float aspect)
     // it -- outside the camera's own rotation, inside the projection.
     Mat4 view = lookView(eye, camera.yaw, camera.pitch);
     Mat4 skyView = lookView(Vec3{}, camera.yaw, camera.pitch);
+    // The jar's order: hurt lean outermost, then the walk's sway, then the look.
+    // **The held item is drawn under the same two** (`EntityRenderer.b(F, I)` calls
+    // hurtCameraEffect and setupViewBobbing too), so they are kept for `drawHeldItem`.
+    handEffect_ = Mat4::identity();
+    if (camera.bobAmplitude != 0.0f || camera.bobTilt != 0.0f) {
+        const Mat4 bob = bobCameraEffect(camera.bobWalk, camera.bobAmplitude, camera.bobTilt);
+        view = multiply(bob, view);
+        skyView = multiply(bob, skyView);
+        handEffect_ = bob;
+    }
     if (camera.hurtRoll != 0.0f || camera.deathRoll != 0.0f) {
         const Mat4 lean =
             hurtCameraEffect(camera.deathRoll, camera.hurtRoll, camera.hurtYaw);
         view = multiply(lean, view);
         skyView = multiply(lean, skyView);
+        handEffect_ = multiply(lean, handEffect_);
     }
     viewProjection_ = multiply(projection, view);
     skyViewProjection_ = multiply(projection, skyView);
@@ -1384,6 +1468,87 @@ void Renderer::drawSky()
     gfx::draw(skyVerts_.buffer(0), VertexLayout::Detail, Primitive::Quads, render::kVoidPlaneFirst,
               render::kVoidPlaneVertices);
     ++stats_.drawCalls;
+}
+
+// **`Render.renderShadow`**, drawn for each entity right after its model in the jar and
+// here all together before the entity pass: blended, depth-tested, depth writes
+// off, fog on. The quads carry their own alpha; see shaders/shadow.frag.
+void Renderer::drawShadows()
+{
+    if (!shadowsOn_ || shadowBuf_.count() < 4 || !shadow_.loaded || scene_.world == nullptr) {
+        return;
+    }
+    double ox = 0.0, oy = 0.0, oz = 0.0;
+    entityOrigin(&ox, &oy, &oz);
+    bind(shadow_);
+    const float fogEnd = fogEndBlocks();
+    setFog(shadow_, fogEnd * 0.25f, fogEnd);
+    setMvp(shadow_, viewProjection_);
+    setOrigin(shadow_, float(ox - double(originChunkX_) * 16.0), float(oy),
+              float(oz - double(originChunkZ_) * 16.0));
+    setAlphaTest(true);
+    if (shadow_.sAtlas >= 0) {
+        gfx::bindTexture(shadow_.sAtlas, shadowSheet_.id(), Sampler::Nearest);
+    }
+    if (shadow_.sLightmap >= 0) {
+        gfx::bindTexture(shadow_.sLightmap, lightmap_.id(), Sampler::Nearest);
+    }
+    gfx::depth(true, false, gfx::Compare::LessEqual);
+    gfx::cull(false);
+    gfx::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    gfx::draw(shadowBuf_.buffer(frameParity_), VertexLayout::Detail, Primitive::Quads, 0,
+              u32(shadowBuf_.count()));
+    ++stats_.drawCalls;
+    stats_.quads += usize(shadowBuf_.count()) / 4;
+    gfx::depth(true, true, gfx::Compare::LessEqual);
+}
+
+// **`RenderGlobal.renderClouds` (the fancy path, e.c(F)V)**, which `EntityRenderer`
+// calls after the translucent pass with fog on and the depth mask on. The grid
+// is drawn twice: first with colour writes off, so only the nearest slab face
+// survives at each pixel, then in colour. See core/render/cloud_mesh.hpp.
+void Renderer::drawClouds()
+{
+    if (!cloudsOn_ || !hasCloudSheet_ || cloudGridVertices_ < 4 || scene_.world == nullptr
+        || !cloud_.loaded) {
+        return;
+    }
+    const render::CloudFrame frame =
+        render::cloudFrame(eyeX_, eyeY_, eyeZ_, cloudTicks_, partial_);
+
+    bind(cloud_);
+    const float fogEnd = fogEndBlocks();
+    setFog(cloud_, fogEnd * 0.25f, fogEnd);
+    setMvp(cloud_, skyViewProjection_);
+    setAlphaTest(true);
+    if (cloud_.uOrigin >= 0) {
+        const float origin[4] = {frame.offsetX, frame.height, frame.offsetZ, 0.0f};
+        gfx::uniform4(cloud_.uOrigin, origin, 1);
+    }
+    if (cloud_.uCloudUv >= 0) {
+        const float uv[4] = {frame.u0, frame.v0, frame.drawBottom ? 0.0f : 1.0f,
+                             frame.drawTop ? 0.0f : 1.0f};
+        gfx::uniform4(cloud_.uCloudUv, uv, 1);
+    }
+    if (cloud_.uColour >= 0) {
+        gfx::uniform4(cloud_.uColour, cloudColour_, 1);
+    }
+    if (cloud_.sAtlas >= 0) {
+        gfx::bindTexture(cloud_.sAtlas, clouds_.id(), Sampler::Repeat);
+    }
+    gfx::depth(true, true, gfx::Compare::LessEqual);
+    gfx::cull(false);
+    gfx::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    gfx::colourMask(false);
+    gfx::draw(cloudGrid_.buffer(0), VertexLayout::Detail, Primitive::Quads, 0,
+              u32(cloudGridVertices_));
+    gfx::colourMask(true);
+    gfx::draw(cloudGrid_.buffer(0), VertexLayout::Detail, Primitive::Quads, 0,
+              u32(cloudGridVertices_));
+    stats_.drawCalls += 2;
+    stats_.quads += usize(cloudGridVertices_) / 2;
+    gfx::blendOff();
 }
 
 void Renderer::drawPass(const render::ChunkRenderer& chunks, Pass pass)
@@ -1625,7 +1790,8 @@ void Renderer::drawHeldItem(int width, int height)
         gfx::uniform4(detail_.uFogColour, fogColour_, 1);
     }
     const float farPlane = float(config_.meshDistance + 1) * 16.0f;
-    setMvp(detail_, perspective(config_.fovDegrees, aspect_, kHeldNearPlane, farPlane));
+    setMvp(detail_, multiply(perspective(config_.fovDegrees, aspect_, kHeldNearPlane, farPlane),
+                             handEffect_));
     setOrigin(detail_, 0.0f, 0.0f, 0.0f);
     if (detail_.sLightmap >= 0) {
         gfx::bindTexture(detail_.sLightmap, lightmap_.id(), Sampler::Nearest);
@@ -1854,6 +2020,8 @@ void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& dis
     drawSelection();
     drawBreak();
     MC_GPU_MARK("selection");
+    drawClouds();
+    MC_GPU_MARK("clouds");
     // **The last thing in the world and the first thing in front of it**, which
     // is where `EntityRenderer.renderWorld` leaves it: after everything the
     // world has and before the GUI.

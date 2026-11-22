@@ -1,6 +1,37 @@
 # Current work
 
-Last verified: 2026-11-20. A compact handoff, not a substitute for inspecting the current diff.
+Last verified: 2026-11-22. A compact handoff, not a substitute for inspecting the current diff.
+
+## Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
+
+Options -> "Graphics..." (`Screen::Graphics`) now holds render distance, docked/handheld 3D resolution and FPS, GUI scale
+and screen border (they reuse the old `kOpt*` row ids), plus three new toggles `view_bobbing`, `entity_shadows`,
+`clouds` (all default ON, `GameSettings`).
+
+* **View bobbing:** a1.1.2's `setupViewBobbing` (`iq.f(F)V`), `bobCameraEffect` in `view.hpp`. Checked against the jar
+  2026-11-22 and fixed: the walk phase is `d + (d - prevD) * partial` (it was negated) and the pitch term is
+  `cos(w*PI + 0.2)` (was `- 0.2`). **The held item is now drawn under the same bob and hurt lean** (`b(F,I)` does both;
+  `Renderer::handEffect_`) -- before, the world swayed and the hand did not.
+* **Entity shadows: `Render.renderShadow` (`ak.c` / `ak.a(ly,...)`), ported from the bytecode** (`core/render/shadow_mesh`).
+  A per-block pass: every cell within `shadowSize` of the entity with an opaque block under it and light > 3 gets a
+  quad on that block's top (+1/64), clipped to the shadow square, alpha
+  `(opacity - (centreY - top)/2) * 0.5 * brightness` with `opacity = (1 - distSq/256) * shadowOpaque`, in the vertex's
+  red byte (`shaders/shadow.frag`). Sizes: pig/sheep/cow 0.7, chicken 0.3, slime 0.25, spider 1.0, zombie/skeleton/
+  creeper 0.5, dropped items 0.15 @ 0.75 opaque, falling blocks/TNT/boats/carts 0.5. `shadow.png` is read from the pack
+  (a hard 64x64 disc in the jar); a stand-in disc otherwise. **Not drawn for players** (the jar's player shadow centre
+  is the eye; unverified what that does). The earlier version (one soft generated quad per mob) was not 1:1.
+* **Clouds: `RenderGlobal.renderClouds`, the fancy path (`e.c(F)V` in a1.1.2_01), ported from the jar's bytecode.**
+  A constant 6x6 grid of 8-texel slabs (`render::buildCloudGrid`, built once) cut out by **`clouds.png`'s alpha**,
+  placed each frame by uniforms (`render::cloudFrame`: scroll `(ticks+partial)*0.03`, height `108-eyeY+0.33`), drawn
+  twice (colour-off depth pass, then colour), colour `world::cloudColour` (`cn.d`) x face shade at alpha 0.8, fog on,
+  culling off, after the translucent pass (`shaders/cloud.*`, `Renderer::drawClouds`). The tick counter is
+  `RenderGlobal.x` (`advanceCloudTicks`, reset when the world closes). **There are no clouds without a `clouds.png`**
+  in the pack / imported jar (`texture::buildCloudSheet`; Dev Art has none) -- the jar's art is never shipped.
+  Not ported: the fast (flat) path -- this port has no fancy/fast option; the anaglyph colour mix; and in third
+  person the clouds are anchored to the camera, not the player as the jar's are.
+
+Host suite passes; new tests in `cloud_mesh_test.cpp`, `shadow_mesh_test.cpp`, `settings_file_test.cpp`. **The Switch targets were not built
+here (no devkitA64 on this machine) and none of it has run on hardware.**
 
 ## GUI scale row (2026-11-22)
 

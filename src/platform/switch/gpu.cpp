@@ -959,6 +959,12 @@ void blendOff()
     glDisable(GL_BLEND);
 }
 
+void colourMask(bool on)
+{
+    const GLboolean flag = on ? GL_TRUE : GL_FALSE;
+    glColorMask(flag, flag, flag, flag);
+}
+
 void blend(GLenum srcRgb, GLenum dstRgb, GLenum srcAlpha, GLenum dstAlpha)
 {
     glEnable(GL_BLEND);

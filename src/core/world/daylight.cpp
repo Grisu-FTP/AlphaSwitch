@@ -49,6 +49,7 @@ constexpr float channel(i32 packed, int shift)
 // cn.D, cn.E: the two base colours, straight out of the constructor.
 constexpr i32 kSkyBase = 8961023;   // 0x88BBFF
 constexpr i32 kFogBase = 12638463;  // 0xC0D8FF
+constexpr i32 kCloudBase = 16777215;  // 0xFFFFFF, cn.F
 
 }  // namespace
 
@@ -108,6 +109,15 @@ SkyColour skyColour(i64 timeTicks, float partialTicks)
     const float f = daylightFraction(timeTicks, partialTicks);
     return SkyColour{channel(kSkyBase, 16) * f, channel(kSkyBase, 8) * f,
                      channel(kSkyBase, 0) * f};
+}
+
+// cn.d(F)Laj -- the same shape over cn.F; see the header for the floors.
+SkyColour cloudColour(i64 timeTicks, float partialTicks)
+{
+    const float f = daylightFraction(timeTicks, partialTicks);
+    return SkyColour{channel(kCloudBase, 16) * (f * 0.9f + 0.1f),
+                     channel(kCloudBase, 8) * (f * 0.9f + 0.1f),
+                     channel(kCloudBase, 0) * (f * 0.85f + 0.15f)};
 }
 
 // cn.e(F)Laj -- the same shape, over cn.E, with a floor under each channel so

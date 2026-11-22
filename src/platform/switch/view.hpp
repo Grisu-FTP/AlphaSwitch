@@ -59,6 +59,33 @@ inline Mat4 lookView(Vec3 eye, float yawDegrees, float pitchDegrees)
     return m;
 }
 
+// **`EntityRenderer.setupViewBobbing`** -- the walk's sway. In the jar it is
+// `glTranslatef(sin(w*PI)*a*0.5, -|cos(w*PI)*a|, 0)`, a roll of `sin(w*PI)*a*3`,
+// a pitch of `|cos(w*PI + 0.2)*a|*5` and a further pitch of `tilt`, made after
+// the hurt lean and before the camera's own turn: an eye-space transform applied
+// after the view, so it premultiplies `lookView` like `hurtCameraEffect` does.
+// `walk` is the interpolated distance walked, `d + (d - prevD) * partial`, `amp` the smoothed
+// cameraYaw amplitude and `tilt` the smoothed cameraPitch.
+inline Mat4 bobCameraEffect(float walk, float amp, float tilt)
+{
+    constexpr float kPi = 3.14159265358979f;
+    constexpr float kDeg = kPi / 180.0f;
+    const float tx = std::sin(walk * kPi) * amp * 0.5f;
+    const float ty = -std::fabs(std::cos(walk * kPi) * amp);
+    const float roll = std::sin(walk * kPi) * amp * 3.0f * kDeg;
+    const float pitch = std::fabs(std::cos(walk * kPi + 0.2f) * amp) * 5.0f * kDeg + tilt * kDeg;
+    const float cr = std::cos(roll), sr = std::sin(roll);
+    const float cp = std::cos(pitch), sp = std::sin(pitch);
+
+    // T * Rz(roll) * Rx(pitch), multiplied out.
+    Mat4 m;
+    m.m[0][0] = cr;  m.m[0][1] = -sr * cp; m.m[0][2] = sr * sp;  m.m[0][3] = tx;
+    m.m[1][0] = sr;  m.m[1][1] = cr * cp;  m.m[1][2] = -cr * sp; m.m[1][3] = ty;
+    m.m[2][0] = 0.0f; m.m[2][1] = sp;      m.m[2][2] = cp;       m.m[2][3] = 0.0f;
+    m.m[3][3] = 1.0f;
+    return m;
+}
+
 // **`EntityRenderer.hurtCameraEffect`** -- the lean the world takes when the
 // player is hit, and the slow roll it takes when they die. In the jar it is
 // three `glRotatef` calls made *before* the camera's own pitch and yaw, and GL

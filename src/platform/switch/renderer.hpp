@@ -57,6 +57,10 @@ struct Camera {
     float deathRoll = 0.0f;
     float hurtRoll = 0.0f;
     float hurtYaw = 0.0f;
+    // `setupViewBobbing`'s three inputs; both amplitudes zero is no bob. See view.hpp.
+    float bobWalk = 0.0f;
+    float bobAmplitude = 0.0f;
+    float bobTilt = 0.0f;
 };
 
 // **One frame's worth of dynamic geometry**, double buffered: at most one frame
@@ -278,6 +282,18 @@ public:
     // Spectator is the one mode that wants it.
     void setHeldItem(item::ItemId item, float equipped, float swing, u8 light);
     void clearHeldItem() { heldVisible_ = false; }
+    // The Graphics screen's Entity shadows and Clouds toggles.
+    // The pack's shadow.png, or the stand-in: 64 x 64 RGBA.
+    bool setShadowSheet(const std::vector<u8>& rgba);
+    // The pack's clouds.png (256 x 256 RGBA), or empty for none -- and then no clouds.
+    bool setCloudSheet(const std::vector<u8>& rgba);
+    // One call per game tick, as RenderGlobal's own counter; reset when the world closes.
+    void advanceCloudTicks(int ticks) { cloudTicks_ += ticks; }
+    void setEffects(bool shadows, bool clouds)
+    {
+        shadowsOn_ = shadows;
+        cloudsOn_ = clouds;
+    }
 
     // Builds this frame's dynamic geometry. Once a frame, before drawWorld --
     // which may then run twice, for the TV and the GamePad.
@@ -312,6 +328,8 @@ private:
         // the whole matrix on sky and outline, which draw once a frame.
         GLint uMvp = -1, uOrigin = -1, uFog = -1, uSeam = -1, uSeamDir = -1;
         GLint uFogColour = -1, uColour = -1, uAlphaRef = -1, uEye = -1;
+        // The cloud shader's second per-draw vec4; see shaders/cloud.vert.
+        GLint uCloudUv = -1;
         // Texture units the program samples, or -1 for none.
         int sAtlas = -1, sLightmap = -1;
     };
@@ -347,6 +365,10 @@ private:
     // two builders that write 1/512 -- see shaders/detail.vert.
     void setOrigin(const Pipeline& pipeline, float x, float y, float z, float unitScale = 1.0f);
     void drawSky();
+    // RenderGlobal.renderClouds, after the translucent pass. See core/render/cloud_mesh.hpp.
+    void drawClouds();
+    // Entity shadows, before the entity pass: ak.c in the jar. See core/render/shadow_mesh.hpp.
+    void drawShadows();
     void drawPass(const render::ChunkRenderer& chunks, Pass pass);
     // Which of a section's cube faces a walk of the draw list covers.
     enum class CubePart : u8 { Whole, Solid, Cutout };
@@ -389,7 +411,7 @@ private:
 
     Config config_;
     float fogChunks_ = 0.0f;  // see setFogChunks
-    Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_;
+    Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_, cloud_, shadow_;
     // The pipeline `bind` last made current: the alpha test and the draws read it.
     const Pipeline* current_ = nullptr;
     const GlVboAllocator* allocator_ = nullptr;
@@ -399,6 +421,19 @@ private:
     // measured in pixels of -- not the panel's height.
     int worldHeight_ = 0;
     Texture terrain_, cube_, lightmap_, items_;
+    // shadow.png (64 x 64), the pack's or the stand-in disc; see core/render/shadow_mesh.hpp.
+    Texture shadowSheet_;
+    Scratch shadowBuf_;
+    bool shadowsOn_ = true;
+    bool cloudsOn_ = true;
+    // clouds.png, from the pack; none without it. The grid never changes.
+    Texture clouds_;
+    bool hasCloudSheet_ = false;
+    VertexStore cloudGrid_;
+    int cloudGridVertices_ = 0;
+    // `RenderGlobal.x`: ticks since the world was opened.
+    int cloudTicks_ = 0;
+    float cloudColour_[4] = {1, 1, 1, 1};
     // **The rows of each atlas that a tile push has rewritten**, as a half-open
     // band and -1 for none. One flush a frame rather than one a tile: two
     // flames are two pushes and sixteen rows apart, and the copy that follows
@@ -502,6 +537,9 @@ private:
     float heldSwing_ = 0.0f;
     u8 heldLight_ = 0;
     render::HeldItemMesh heldMesh_{};
+
+    // The hurt lean and the walk's sway, which the hand is drawn under as well as the world.
+    Mat4 handEffect_ = Mat4::identity();
 
     EntityScene scene_;
     double eyeX_ = 0.0, eyeY_ = 0.0, eyeZ_ = 0.0;

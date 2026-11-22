@@ -122,6 +122,9 @@ public:
         Options,
         // Settings that fit nowhere else. See `kMiscVersion`.
         MiscSettings,
+        // Render distance, resolution, frame rate, GUI scale, border and the
+        // view bobbing / entity shadow / cloud toggles.
+        Graphics,
         TexturePacks,
         PickJar,
         Skins,

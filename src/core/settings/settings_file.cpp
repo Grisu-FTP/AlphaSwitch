@@ -132,6 +132,16 @@ bool loadSettings(io::FileSystem& fs, const char* path, GameSettings* out)
             }
             continue;
         }
+        if (key == "view_bobbing" || key == "entity_shadows" || key == "clouds") {
+            int on = 0;
+            if (parseInt(value, &on)) {
+                bool& flag = key == "view_bobbing"     ? out->viewBobbing
+                             : key == "entity_shadows" ? out->entityShadows
+                                                       : out->clouds;
+                flag = on != 0;
+            }
+            continue;
+        }
         if (key == "show_version") {
             int on = 0;
             if (parseInt(value, &on)) {
@@ -249,6 +259,12 @@ bool saveSettings(io::FileSystem& fs, const char* path, const GameSettings& sett
     std::snprintf(line, sizeof(line), "handheld_fps_limit=%d\n", settings.handheldFpsLimit);
     text += line;
     std::snprintf(line, sizeof(line), "show_version=%d\n", settings.showVersion ? 1 : 0);
+    text += line;
+    std::snprintf(line, sizeof(line), "view_bobbing=%d\n", settings.viewBobbing ? 1 : 0);
+    text += line;
+    std::snprintf(line, sizeof(line), "entity_shadows=%d\n", settings.entityShadows ? 1 : 0);
+    text += line;
+    std::snprintf(line, sizeof(line), "clouds=%d\n", settings.clouds ? 1 : 0);
     text += line;
 
     text += "controls=";

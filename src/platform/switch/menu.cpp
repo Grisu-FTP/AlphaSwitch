@@ -109,9 +109,17 @@ enum : int {
     kOptInfo,
     kOptBack,
     kOptMisc,
+    kOptGraphics,
 
     kMiscVersion = 1700,
     kMiscBack,
+
+    // The Graphics screen reuses kOptDistance .. kOptTvBorder for the rows that
+    // moved there, so their handlers and help text are shared.
+    kGfxBobbing = 1750,
+    kGfxShadows,
+    kGfxClouds,
+    kGfxBack,
 
     kDebugCoords = 750,
     kDebugEntities,
@@ -661,18 +669,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
     }
 
     case Screen::Options:
-        value(kOptDistance, "Render distance",
-              std::to_string(clampDistance(settings_->renderDistance)) + " chunks");
-        value(kOptTvRenderHeight, "Docked 3D resolution", tvRenderHeightLabel());
-#ifdef __SWITCH2__
-        value(kOptFpsLimit, "Docked FPS limit", fpsLimitLabel());
-#endif
-        value(kOptHandheldRenderHeight, "Handheld 3D resolution", handheldRenderHeightLabel());
-#ifdef __SWITCH2__
-        value(kOptHandheldFpsLimit, "Handheld FPS limit", handheldFpsLimitLabel());
-#endif
-        value(kOptGuiScale, "GUI scale", guiScaleLabel());
-        value(kOptTvBorder, "Screen border", tvBorderLabel());
+        button(kOptGraphics, "Graphics...", true, 0);
         value(kOptPack, "Texture pack", packLabel(), true, 1);
         value(kOptSkin, "Skin", skinLabel(), true, 1);
         {
@@ -698,6 +695,25 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         button(kOptInfo, "Info", true, 4);
         button(kOptMisc, "Misc. Settings", true, 4);
         button(kOptBack, "Back", true, 5);
+        break;
+
+    case Screen::Graphics:
+        value(kOptDistance, "Render distance",
+              std::to_string(clampDistance(settings_->renderDistance)) + " chunks");
+        value(kOptTvRenderHeight, "Docked 3D resolution", tvRenderHeightLabel());
+#ifdef __SWITCH2__
+        value(kOptFpsLimit, "Docked FPS limit", fpsLimitLabel());
+#endif
+        value(kOptHandheldRenderHeight, "Handheld 3D resolution", handheldRenderHeightLabel());
+#ifdef __SWITCH2__
+        value(kOptHandheldFpsLimit, "Handheld FPS limit", handheldFpsLimitLabel());
+#endif
+        value(kOptGuiScale, "GUI scale", guiScaleLabel());
+        value(kOptTvBorder, "Screen border", tvBorderLabel());
+        value(kGfxBobbing, "View bobbing", settings_->viewBobbing ? "ON" : "OFF", true, 1);
+        value(kGfxShadows, "Entity shadows", settings_->entityShadows ? "ON" : "OFF", true, 1);
+        value(kGfxClouds, "Clouds", settings_->clouds ? "ON" : "OFF", true, 1);
+        button(kGfxBack, "Back", true, 2);
         break;
 
     case Screen::MiscSettings:
@@ -1108,6 +1124,16 @@ std::string Menu::explainRow(int id) const
                  "while playing, as the real game does.";
     case kOptMisc:
         return "Settings that fit nowhere else.";
+    case kOptGraphics:
+        return "Render distance, resolution, frame rate, GUI scale,\n\xC2\xA7\x37"
+               "screen border, view bobbing, shadows and clouds.";
+    case kGfxBobbing:
+        return "Sways the view and the held item as you walk.";
+    case kGfxShadows:
+        return "Draws a soft shadow on the ground under mobs\n\xC2\xA7\x37"
+               "and other entities.";
+    case kGfxClouds:
+        return "Draws the cloud layer in the sky.";
     case kOptInfo:
         return "Version, licence and the notices this build owes.";
     case kWsInfo:
@@ -2153,6 +2179,24 @@ MenuResult Menu::activate(int id, int step)
     case kMiscBack:
         open(Screen::Options);
         return MenuResult::None;
+    case kOptGraphics:
+        open(Screen::Graphics);
+        return MenuResult::None;
+    case kGfxBobbing:
+        settings_->viewBobbing = !settings_->viewBobbing;
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    case kGfxShadows:
+        settings_->entityShadows = !settings_->entityShadows;
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    case kGfxClouds:
+        settings_->clouds = !settings_->clouds;
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    case kGfxBack:
+        open(Screen::Options);
+        return MenuResult::None;
 
     case kPackDevArt:
         settings_->texturePack.clear();
@@ -2707,6 +2751,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         case Screen::TexturePacks:
         case Screen::Skins:
         case Screen::MiscSettings:
+        case Screen::Graphics:
             open(Screen::Options);
             break;
         case Screen::PickJar:
@@ -2845,6 +2890,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         break;
     case Screen::Options:
         gui.centredText(list, w / 2, 16, "Options", kInk);
+        break;
+    case Screen::Graphics:
+        gui.centredText(list, w / 2, 16, "Graphics", kInk);
         break;
     case Screen::MiscSettings:
         gui.centredText(list, w / 2, 16, "Misc. Settings", kInk);

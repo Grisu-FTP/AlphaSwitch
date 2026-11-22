@@ -115,6 +115,8 @@ public:
 
     // Look speed as core/settings/sensitivity's gain, and a1.1.2's invert.
     void setLook(float gain, bool invert);
+    // The Graphics screen's View bobbing toggle.
+    void setViewBobbing(bool on) { viewBobbing_ = on; }
 
     // a1.1.2's respawn: back to the spawn, full health, lifted out of the
     // ground once the column arrives. The game-over screen's Respawn.
@@ -440,6 +442,13 @@ private:
     float lastJumpTap_ = -1.0f;
     int difficulty_ = 2;
     float lookGain_ = 1.0f;
+
+    // **`EntityPlayer.cameraYaw`/`cameraPitch` and the previous tick's
+    // `distanceWalkedModified`**, the three numbers `setupViewBobbing` reads.
+    bool viewBobbing_ = true;
+    float bobPrevWalked_ = 0.0f;
+    float bobAmp_ = 0.0f, bobPrevAmp_ = 0.0f;
+    float bobTilt_ = 0.0f, bobPrevTilt_ = 0.0f;
     bool invertLook_ = false;
     double flyX_ = 0.0, flyY_ = 0.0, flyZ_ = 0.0;  // the spectator's eye
 

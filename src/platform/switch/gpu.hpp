@@ -262,6 +262,8 @@ void depth(bool test, bool write, Compare compare);
 void cull(bool cullBack);
 // Blending off.
 void blendOff();
+// Colour writes on or off for all four channels: the cloud layer's depth-only pass.
+void colourMask(bool on);
 // Blending on, as `glBlendFuncSeparate`.
 void blend(GLenum srcRgb, GLenum dstRgb, GLenum srcAlpha, GLenum dstAlpha);
 void lineWidth(float pixels);

@@ -478,3 +478,25 @@ TEST(an_old_packed_worlds_line_is_ignored)
     CHECK(settings::loadSettings(fs, path.c_str(), &read));
     CHECK_EQ(read.renderDistance, 8);
 }
+
+TEST(graphics_toggles_default_on_and_round_trip)
+{
+    TempDir dir;
+    io::PosixFileSystem fs;
+    const std::string path = dir.at("settings.ini");
+
+    GameSettings fresh;
+    CHECK(fresh.viewBobbing && fresh.entityShadows && fresh.clouds);
+
+    GameSettings off;
+    off.viewBobbing = false;
+    off.entityShadows = false;
+    off.clouds = false;
+    CHECK(settings::saveSettings(fs, path.c_str(), off));
+
+    GameSettings back;
+    CHECK(settings::loadSettings(fs, path.c_str(), &back));
+    CHECK(!back.viewBobbing);
+    CHECK(!back.entityShadows);
+    CHECK(!back.clouds);
+}

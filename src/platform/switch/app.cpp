@@ -17,6 +17,8 @@
 #include "core/texture/entity_skins.hpp"
 #include "core/texture/font.hpp"
 #include "core/texture/pack_list.hpp"
+#include "core/texture/cloud_image.hpp"
+#include "core/texture/shadow_image.hpp"
 #include "core/texture/particle_sheet.hpp"
 #include "core/texture/png.hpp"
 #include "core/texture/skin_list.hpp"
@@ -903,6 +905,11 @@ void App::applyPack(const std::string& name)
     // pack's own image over Dev Art's mottled stand-in, so this needs no
     // fallback branch the way the atlas above does.
     std::vector<u8> waterOverlay;
+    // `clouds.png`, the cloud map. Empty when the pack has none, and then there
+    // are no clouds: the jar's file is never shipped. See core/texture/cloud_image.hpp.
+    std::vector<u8> cloudSheet;
+    // `shadow.png`: the pack's, else a stand-in disc of the same shape.
+    std::vector<u8> shadowSheet;
 
     if (!name.empty()) {
         const std::string path = texture::packPath(texture::kPacksDir, name);
@@ -947,6 +954,8 @@ void App::applyPack(const std::string& name)
             texture::buildArmourSheet(fs_, path, &armourSheet);
             texture::buildParticleSheet(fs_, path, &particleSheet);
             texture::buildWaterOverlay(fs_, path, &waterOverlay);
+            texture::buildCloudSheet(fs_, path, &cloudSheet);
+            texture::buildShadowSheet(fs_, path, &shadowSheet);
             logPrintf("pack: %s", name.c_str());
         }
     }
@@ -1039,6 +1048,11 @@ void App::applyPack(const std::string& name)
     renderer_->setArmourSheet(armourSheet);
     renderer_->setParticleSheet(particleSheet);
     renderer_->setWaterOverlay(waterOverlay);
+    renderer_->setCloudSheet(cloudSheet);
+    if (shadowSheet.empty()) {
+        texture::buildShadowSheet(fs_, "", &shadowSheet);
+    }
+    renderer_->setShadowSheet(shadowSheet);
     renderer_->setFont(font);
     sheets_->setIcons(icons);
     sheets_->setGui(guiSheet);
@@ -1069,6 +1083,10 @@ void App::applyLook()
     const int percent = settings_.lookSensitivity < 0 ? settings::kDefaultSensitivity
                                                       : settings_.lookSensitivity;
     game_->setLook(settings::sensitivityGain(percent), settings_.invertLook);
+    game_->setViewBobbing(settings_.viewBobbing);
+    if (renderer_ != nullptr) {
+        renderer_->setEffects(settings_.entityShadows, settings_.clouds);
+    }
 }
 
 void App::readTouch(const PadStatus& pad)
@@ -2136,6 +2154,7 @@ void App::frame(float dt)
     if (mode_ != Mode::Paused && !waitingForSpawn) {
         game_->tick(mode_ == Mode::Playing ? gameInput(pad) : GameInput{}, ticks);
         tickCount_ += ticks;
+        renderer_->advanceCloudTicks(ticks);
         // a1.1.2's music counter runs on world ticks, not on frames.
         {
             MC_SECTION("app.soundTick");

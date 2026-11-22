@@ -148,6 +148,11 @@ struct GameSettings {
     // it. Off by default; a key with no 3DS counterpart.
     bool showVersion = false;
 
+    // Graphics screen toggles. All default on; a file without the keys keeps them on.
+    bool viewBobbing = true;
+    bool entityShadows = true;
+    bool clouds = true;
+
     // **Which stick walks and which one turns** -- see
     // core/settings/control_scheme.hpp for the three pairings and why there
     // are three.

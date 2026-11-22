@@ -630,6 +630,12 @@ Camera Game::camera(float partial) const
             camera.hurtYaw = vitals_.attackedAtYaw;
         }
     }
+    if (viewBobbing_ && !spectator_) {
+        const float walked = body_.distanceWalked - bobPrevWalked_;
+        camera.bobWalk = body_.distanceWalked + walked * partial;
+        camera.bobAmplitude = bobPrevAmp_ + (bobAmp_ - bobPrevAmp_) * partial;
+        camera.bobTilt = bobPrevTilt_ + (bobTilt_ - bobPrevTilt_) * partial;
+    }
     return camera;
 }
 
@@ -1546,6 +1552,7 @@ void Game::tick(const GameInput& input, int ticks)
                 finishPlayerTick(tick);
                 continue;
             }
+            bobPrevWalked_ = body_.distanceWalked;
             if (flying_) {
                 // **A camera that collides**, which is the whole of what this
                 // flight is: the stick heading goes through the original's own
@@ -1575,6 +1582,20 @@ void Game::tick(const GameInput& input, int ticks)
                 me.limbSwing += me.limbAmount;
                 me.turnBody(mx, mz);
                 ++me.ticksExisted;
+            }
+            {
+                // `EntityPlayer.onLivingUpdate`'s camera sway, smoothed per tick.
+                float amp = float(std::sqrt(body_.motionX * body_.motionX
+                                            + body_.motionZ * body_.motionZ));
+                float tilt = float(std::atan(-body_.motionY * 0.2) * 15.0);
+                const bool alive = vitals_.alive();
+                amp = amp > 0.1f ? 0.1f : amp;
+                amp = (!body_.onGround || !alive) ? 0.0f : amp;
+                tilt = (body_.onGround || !alive) ? 0.0f : tilt;
+                bobPrevAmp_ = bobAmp_;
+                bobPrevTilt_ = bobTilt_;
+                bobAmp_ += (amp - bobAmp_) * 0.4f;
+                bobTilt_ += (tilt - bobTilt_) * 0.8f;
             }
             // **The footstep, once per tick and not once per frame.** `move`
             // decides whether this tick earned one and which block it belongs

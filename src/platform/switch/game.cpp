@@ -1902,7 +1902,9 @@ void Game::tickEntities(tick::TickWorld& tick, int ticks)
     // **Creative is not hunted.** Present all the same: the animals still
     // despawn around this position and a cow still turns its head. See
     // `entity::MobPlayer::targetable`, which is where the argument is.
-    player.targetable = !creative_;
+    // Nor is Spectator: a free camera has no body to hunt, and a mob that
+    // chased it would only stand there staring at nothing.
+    player.targetable = !creative_ && !spectator_;
     // **The camera, not the body**, because Spectator has no body to speak of:
     // it flies and leaves `body_` wherever it was last placed, and animals would
     // then spawn and despawn around a ghost. In every other mode the camera *is*

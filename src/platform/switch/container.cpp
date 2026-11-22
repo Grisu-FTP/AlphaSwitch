@@ -897,7 +897,16 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
             }
         }
     }
+}
 
+// **The cursor's own list**, drawn after everything else -- the inventory's
+// player included, which is a 3D pass over the GUI list and would otherwise
+// hide the held stack and the pointer behind it.
+void ContainerScreen::buildCursor(GuiDraw& gui, GuiDraw::List* list, int originX, int originY)
+{
+    if (!session_.isOpen()) {
+        return;
+    }
     // **The stack on the cursor hangs from the pointer**, centred on it as the
     // mouse's is in a1.1.2, and the crosshair is drawn last so that it is over
     // everything. With the pointer away it sits half a slot off the cursor's

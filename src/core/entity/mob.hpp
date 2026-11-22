@@ -708,10 +708,9 @@ struct MobPlayer {
     // the despawn asks nothing about anything. "Invisible" here means invisible
     // to the AI's target search, not absent from the world.
     //
-    // **Spectator is deliberately left targetable.** It has no body, so a mob
-    // that walks over to it reaches nothing and hurts nobody (see
-    // platform/ctr/main.cpp); that is a different bargain from Creative's and
-    // is not changed here.
+    // **Spectator is not targetable either**: it has no body, so a mob drawn
+    // to it would reach nothing, and mobs gathering at a camera is just noise.
+    // The platform layer clears this for it, as for Creative.
     bool targetable = true;
 
     // The player's motion, so `applyEntityCollision` can push both ways. Null

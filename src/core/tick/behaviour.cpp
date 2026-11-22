@@ -4,6 +4,7 @@
 #include "core/tick/drop.hpp"
 #include "core/tick/rail.hpp"
 
+#include "core/block/collision.hpp"
 #include "core/block/registry.hpp"
 #include "core/tick/fire.hpp"
 #include "core/tick/fluid.hpp"
@@ -204,13 +205,22 @@ void snowTick(TickWorld& world, i32 x, int y, i32 z, BlockId self)
 
 // ---- torch ------------------------------------------------------------
 
+// Extension: a top-half slab has a flat, full-height upper face, so a torch can stand on it
+// even though it is not an opaque cube.
+bool torchFloorHolds(const TickWorld& world, i32 x, int y, i32 z)
+{
+    if (world.opaqueAt(x, y - 1, z)) return true;
+    return world.blockAt(x, y - 1, z) == BlockId(mcver::Block::Slab)
+           && (world.dataAt(x, y - 1, z) & block::kSlabTopBit) != 0;
+}
+
 // `BlockTorch`'s method -- BlockTorch.canPlaceBlockAt: any of the five faces that
 // is an opaque cube will hold it. The sixth, the ceiling, will not.
 bool torchHasSupport(const TickWorld& world, i32 x, int y, i32 z)
 {
     return world.opaqueAt(x - 1, y, z) || world.opaqueAt(x + 1, y, z) ||
            world.opaqueAt(x, y, z - 1) || world.opaqueAt(x, y, z + 1) ||
-           world.opaqueAt(x, y - 1, z);
+           torchFloorHolds(world, x, y, z);
 }
 
 // `BlockTorch`'s method -- checkIfAttachedToBlock.
@@ -234,7 +244,7 @@ void torchNeighbourChanged(TickWorld& world, i32 x, int y, i32 z, BlockId self)
     if (!world.opaqueAt(x + 1, y, z) && md == 2) loose = true;
     if (!world.opaqueAt(x, y, z - 1) && md == 3) loose = true;
     if (!world.opaqueAt(x, y, z + 1) && md == 4) loose = true;
-    if (!world.opaqueAt(x, y - 1, z) && md == 5) loose = true;
+    if (!torchFloorHolds(world, x, y, z) && md == 5) loose = true;
     if (!loose) return;
 
     dropBlockAsItem(world, x, y, z, self, md);
@@ -771,6 +781,9 @@ u8 attachedPlacementMetadata(const TickWorld& world, BlockId placed, i32 x, int 
     case TickBehaviour::Button: {
         // 1 to 4 hang on the -x, +x, -z and +z walls; 5, and a floor lever's
         // other roll 6, stand on the block below.
+        const bool torchLike = behaviour == TickBehaviour::Torch
+                               || behaviour == TickBehaviour::RedstoneTorch;
+        const bool floorHeld = torchLike ? torchFloorHolds(world, x, y, z) : opaque(0, -1, 0);
         bool held = false;
         switch (orientation) {
         case 1: held = opaque(-1, 0, 0); break;
@@ -778,7 +791,7 @@ u8 attachedPlacementMetadata(const TickWorld& world, BlockId placed, i32 x, int 
         case 3: held = opaque(0, 0, -1); break;
         case 4: held = opaque(0, 0, 1); break;
         case 5:
-        case 6: held = opaque(0, -1, 0); break;
+        case 6: held = floorHeld; break;
         default: break;
         }
         if (held) {
@@ -796,7 +809,7 @@ u8 attachedPlacementMetadata(const TickWorld& world, BlockId placed, i32 x, int 
         if (opaque(1, 0, 0)) return u8(kept | 2);
         if (opaque(0, 0, -1)) return u8(kept | 3);
         if (opaque(0, 0, 1)) return u8(kept | 4);
-        if (behaviour != TickBehaviour::Button && opaque(0, -1, 0)) return u8(kept | 5);
+        if (behaviour != TickBehaviour::Button && floorHeld) return u8(kept | 5);
         return kept;
     }
     case TickBehaviour::Ladder: {

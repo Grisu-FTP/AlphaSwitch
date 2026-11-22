@@ -166,6 +166,10 @@ public:
     void build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,
                const item::Inventory& inventory, bool dim, int originX, int originY);
 
+    // The stack on the cursor and the pointer, for a list drawn over the
+    // inventory's player; `build` no longer draws them.
+    void buildCursor(GuiDraw& gui, GuiDraw::List* list, int originX, int originY);
+
 private:
     void rebuildArt();
     void redrawIcons(const item::Inventory& inventory);

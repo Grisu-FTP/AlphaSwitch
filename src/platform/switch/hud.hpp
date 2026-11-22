@@ -35,6 +35,9 @@ struct HudState {
     // **Dead or alive**, as there: the game-over screen is drawn over the
     // overlay rather than instead of it, so this is not a liveness test.
     bool showVitals = true;
+    // Off in third person, where the camera is not the player's eye and a
+    // crosshair at the screen's middle aims at nothing.
+    bool showCrosshair = true;
     int health = 20;
     int prevHealth = 20;
     int hurtResistant = 0;

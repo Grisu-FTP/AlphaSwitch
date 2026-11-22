@@ -2624,9 +2624,13 @@ void App::draw()
     const bool hudShown = worldShown && !screenShown && !paletteShown
                           && worldSettings_.gamemode != settings::Gamemode::Spectator;
 
+    // **The debug rows and the version line are not the overlay's**: a spectator has no
+    // hotbar or hearts, and still wants them.
+    const bool debugShown = worldShown && !screenShown && !paletteShown;
+
     // The sampler lives exactly as long as its row is on screen: off in the
     // menus and with no world, so nothing of it runs for anyone not debugging.
-    debugStats_.setPerformance(hudShown && debugOptions_.performance);
+    debugStats_.setPerformance(debugShown && debugOptions_.performance);
 
     HudState hudState;
     if (hudShown) {
@@ -2642,6 +2646,7 @@ void App::draw()
         hudState.air = vitals.air;
         hudState.eyeInWater = game_->eyeInWater();
         hudState.ticks = u32(tickCount_);
+        hudState.showCrosshair = !game_->thirdPerson();
         hudState.inventory = &game_->inventory();
         hudState.inventorySerial = game_->inventorySerial();
         hud_->update(hudState);
@@ -2654,6 +2659,8 @@ void App::draw()
     GuiDraw::List* list = &list_;
     if (hudShown) {
         hud_->build(*gui_, list, hudState);
+    }
+    if (debugShown) {
         // **The real game's version line**, top left, when the player asks.
         int debugTop = 2;
         if (settings_.showVersion) {
@@ -2679,6 +2686,8 @@ void App::draw()
         int originX = 0, originY = 0;
         containerOrigin(&originX, &originY);
         container_->build(*gui_, list, *sheets_, game_->inventory(), true, originX, originY);
+        gui_->open(&cursorList_, tvWidth_, tvHeight_, settings_.tvBorder, settings_.guiScale);
+        container_->buildCursor(*gui_, &cursorList_, originX, originY);
     }
     if (paletteShown) {
         // The same place and the same darkening, for the same reason: its bottom
@@ -2707,6 +2716,7 @@ void App::draw()
     gui_->draw(list_);
     if (screenShown) {
         drawInventoryPlayer();
+        gui_->draw(cursorList_);
     }
 
     perf_.stage(FrameProfiler::Stage::Swap);

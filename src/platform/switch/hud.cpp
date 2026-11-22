@@ -154,8 +154,10 @@ void Hud::build(GuiDraw& gui, GuiDraw::List* list, const HudState& state) const
     const int selected = state.inventory != nullptr ? state.inventory->selected : 0;
     gui.quad(list, sheet, GuiDraw::Blend::Alpha, centre - 91 - 1 + selected * 20, h - 22 - 1, 24,
              22, 0, 22, 24, 22, kGuiSheetEdge, kGuiSheetEdge);
-    gui.quad(list, icons, GuiDraw::Blend::Invert, centre - 7, h / 2 - 7, 16, 16, 0, 0, 16, 16,
-             kGuiSheetEdge, kGuiSheetEdge);
+    if (state.showCrosshair) {
+        gui.quad(list, icons, GuiDraw::Blend::Invert, centre - 7, h / 2 - 7, 16, 16, 0, 0, 16,
+                 16, kGuiSheetEdge, kGuiSheetEdge);
+    }
 
     // The hearts, the armour and the bubbles -- Survival's, and not built at
     // all rather than built and drawn empty. **Scoped rather than an early

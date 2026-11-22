@@ -274,6 +274,8 @@ private:
     Mode mode_ = Mode::Menu;
     // The one display's 2D list, laid out every frame and read by the touch maths.
     GuiDraw::List list_;
+    // The pointer and held stack, drawn after the inventory's player.
+    GuiDraw::List cursorList_;
     int tvWidth_ = 1280, tvHeight_ = 720;
     // Set by the menu's Quit; ends the main loop at the top of the next turn.
     bool quit_ = false;

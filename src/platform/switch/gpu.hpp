@@ -225,14 +225,20 @@ void shutdown();
 // by `pollSize`.
 int width();
 int height();
+// Whether the console is docked right now.
+bool docked();
 // Re-reads the console's operation mode and, when the window has to change size,
 // rebuilds its buffers at the new one; true when the size changed. The context is
 // released for a moment, so this belongs between frames.
 bool pollSize();
-// Caps presentation at 60 or 120 frames a second. Only the Switch 2 has a 120 Hz
-// display mode; on the Switch this does nothing. Safe to call every settings
-// change.
-void setFrameLimit(int fps);
+// The frame caps and the docked world height, as the options hold them: `dockedFps` and
+// `handheldFps` are 30, 60, 90 or 120, and `dockedRenderHeight` is 0 (native), 2160 (4K) or a
+// lower line count. Only the Switch 2 has a 120 Hz display mode; elsewhere this does
+// nothing. Docked, the console pairs the resolution with the refresh rate -- 4K is 60 only
+// -- so a 120 cap is overridden to 60 on a 4K TV while 4K (or native on it) is wanted.
+// Safe to call on every settings change; it is also redone when the console is docked or
+// undocked.
+void setFrameSettings(int dockedFps, int dockedRenderHeight, int handheldFps);
 // Presents the frame.
 void swap();
 

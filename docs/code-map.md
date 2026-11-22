@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 294 modules, 142,853 lines.**
+**24 directories, 294 modules, 143,118 lines.**
 
 ## `src/core/audio/`
 
@@ -65,7 +65,7 @@ weight is, not what is important.
 | `painting_art.hpp` | 36 | **What pictures exist**, which is `EnumArt` -- EnumArt -- and is a table rather than code. |
 | `particle.{hpp,cpp}` | 1070 | **Every particle a1.1.2 has**, as one pool. |
 | `path_finder.{hpp,cpp}` | 585 | **How a mob decides where to put its feet** -- `PathFinder` (PathFinder), `bl` (PathEntity) and `a` (PathPoint), transcribed. a1.1.2's `EntityCreature.updatePlayerActionState` does not walk towards a point; it asks the world for a *path* to one and then follows it a node at a time. |
-| `persistence.{hpp,cpp}` | 1203 | A snapshot of the session's persistent entity pools. |
+| `persistence.{hpp,cpp}` | 1269 | A snapshot of the session's persistent entity pools. |
 | `player_body.{hpp,cpp}` | 1386 | The player's body: a 0.6 x 1.8 box that falls, walks, steps up and refuses to go through things. |
 | `player_vitals.{hpp,cpp}` | 724 | The player's health, and every rule in a1.1.2 that spends it or gives it back: `EntityLiving` (EntityLiving) and `EntityPlayer` (EntityPlayer)'s counters, the damage entry point, fall damage, fire, lava, the void, suffocation, drowning, Peaceful's regeneration and death. |
 | `primed_tnt.{hpp,cpp}` | 523 | **`EntityTNTPrimed` -- EntityTNTPrimed**, the thing TNT becomes between being lit and going off, and the last piece of TNT this port was missing. |
@@ -73,7 +73,7 @@ weight is, not what is important.
 | `remote_walk.hpp` | 84 | **The footsteps of a body another console moves**, paid out in this world. a1.1.2's server moves every player it hears from through `moveEntity`, and the tail of `moveEntity` is where the world finds out somebody walked on it: the block's walked-on hook once per step, on the cell underfoot. |
 | `rider.hpp` | 69 | **The seam between a vehicle and whatever is sitting in it.** A boat and a minecart both carry the player, and both read the *rider's* motion rather than the player's input: `EntityBoat.onUpdate` is the rider's x speed times 0.2 added to the vehicle's and nothing else. |
 | `server_track.hpp` | 98 | **Where the other end of a link last said an entity is, and the walk there.** A boat, a cart, a falling block or a lit TNT that another console owns is not simulated here: the console running it says where it is, twenty times a second, and this one only draws it getting there. |
-| `snowball.{hpp,cpp}` | 455 | **A thrown snowball** -- `EntitySnowball` (`ao`) and the right click that makes one (`ItemSnowball.onItemRightClick`, `bp`), read from the a1.1.2 jar. |
+| `snowball.{hpp,cpp}` | 461 | **A thrown snowball** -- `EntitySnowball` (`ao`) and the right click that makes one (`ItemSnowball.onItemRightClick`, `bp`), read from the a1.1.2 jar. |
 | `sprint_gesture.hpp` | 105 | Double-tap the stick forward to sprint, and let go to stop. |
 | `sweep.{hpp,cpp}` | 222 | **The collision sweep every moving box shares** -- the half of `Entity.moveEntity` that asks the world what is in the way: the blocks in the swept volume, and then the two entities a1.1.2 makes solid. |
 | `water_entry.hpp` | 188 | **The splash an entity makes the moment it touches water** -- the water branch of `Entity`'s method (Entity.onEntityUpdate). |
@@ -233,7 +233,7 @@ weight is, not what is important.
 | `ini.{hpp,cpp}` | 102 | The `key=value` reader both settings files share. |
 | `online_privacy.{hpp,cpp}` | 129 | **Who may reach a world this console opens on the internet.** Three answers, asked once, before the world is even chosen -- because the answer decides what the rendezvous server is told when the session is registered, and that happens before anybody can join. |
 | `sensitivity.{hpp,cpp}` | 100 | How fast the view turns, as a1.1.2's own slider. |
-| `settings_file.{hpp,cpp}` | 476 | alpha/3ds.ini -- the handful of choices that have to survive a power cycle. docs/assets.md has named this file since before anything wrote it. |
+| `settings_file.{hpp,cpp}` | 511 | alpha/3ds.ini -- the handful of choices that have to survive a power cycle. docs/assets.md has named this file since before anything wrote it. |
 | `world_settings.{hpp,cpp}` | 617 | `<world>/3dalpha.ini` -- the settings that belong to one world and that the Alpha level format has nowhere to put. |
 
 ## `src/core/texture/` -- Texture packs, atlases, PNG and zip
@@ -392,15 +392,15 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3158 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3159 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 479 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `clock.hpp` | 36 | The console's clocks. |
 | `container.{hpp,cpp}` | 1199 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
 | `creative.{hpp,cpp}` | 805 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 315 | The debug overlay's switches and the one thing behind them that needs a machine to ask: the performance readout. |
-| `entities.{hpp,cpp}` | 853 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
+| `entities.{hpp,cpp}` | 854 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
 | `game.{hpp,cpp}` | 2392 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
-| `gpu.{hpp,cpp}` | 1316 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
+| `gpu.{hpp,cpp}` | 1413 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
 | `guest_play.{hpp,cpp}` | 403 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `gui_draw.{hpp,cpp}` | 436 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
 | `gui_sheets.{hpp,cpp}` | 334 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
@@ -411,7 +411,7 @@ weight is, not what is important.
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 3869 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 3928 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_preview.{hpp,cpp}` | 1767 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `net_play.{hpp,cpp}` | 767 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
 | `network.{hpp,cpp}` | 268 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |

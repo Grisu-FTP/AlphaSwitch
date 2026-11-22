@@ -96,6 +96,8 @@ enum : int {
     kOptTvBorder,
     kOptTvRenderHeight,
     kOptFpsLimit,
+    kOptHandheldRenderHeight,
+    kOptHandheldFpsLimit,
     kOptPack,
     kOptSkin,
     kOptAudio,
@@ -390,19 +392,40 @@ std::string Menu::tvBorderLabel() const
     return text;
 }
 
+// "Native", or the height. The Switch 2's 4K says what it costs: the dock has no 4K at 120.
 std::string Menu::tvRenderHeightLabel() const
 {
     if (settings_ == nullptr || settings_->tvRenderHeight <= 0) {
         return "Native";
+    }
+    if (settings_->tvRenderHeight >= 2160) {
+        return "4K (60fps only)";
     }
     char text[8];
     std::snprintf(text, sizeof(text), "%dp", settings_->tvRenderHeight);
     return text;
 }
 
+std::string Menu::handheldRenderHeightLabel() const
+{
+    if (settings_ == nullptr || settings_->handheldRenderHeight <= 0) {
+        return "Native";
+    }
+    char text[8];
+    std::snprintf(text, sizeof(text), "%dp", settings_->handheldRenderHeight);
+    return text;
+}
+
 std::string Menu::fpsLimitLabel() const
 {
-    return std::to_string(settings_ != nullptr && settings_->fpsLimit > 0 ? settings_->fpsLimit : 60);
+    return std::to_string(settings_ != nullptr && settings_->tvFpsLimit > 0 ? settings_->tvFpsLimit : 60);
+}
+
+std::string Menu::handheldFpsLimitLabel() const
+{
+    return std::to_string(settings_ != nullptr && settings_->handheldFpsLimit > 0
+                              ? settings_->handheldFpsLimit
+                              : 60);
 }
 
 std::string Menu::packLabel() const
@@ -632,9 +655,13 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
     case Screen::Options:
         value(kOptDistance, "Render distance",
               std::to_string(clampDistance(settings_->renderDistance)) + " chunks");
-        value(kOptTvRenderHeight, "3D resolution", tvRenderHeightLabel());
+        value(kOptTvRenderHeight, "Docked 3D resolution", tvRenderHeightLabel());
 #ifdef __SWITCH2__
-        value(kOptFpsLimit, "FPS limit", fpsLimitLabel());
+        value(kOptFpsLimit, "Docked FPS limit", fpsLimitLabel());
+#endif
+        value(kOptHandheldRenderHeight, "Handheld 3D resolution", handheldRenderHeightLabel());
+#ifdef __SWITCH2__
+        value(kOptHandheldFpsLimit, "Handheld FPS limit", handheldFpsLimitLabel());
 #endif
         value(kOptTvBorder, "Screen border", tvBorderLabel());
         value(kOptPack, "Texture pack", packLabel(), true, 1);
@@ -950,13 +977,26 @@ std::string Menu::explainRow(int id) const
                "Raise it if the hotbar runs off the bottom:\n\xC2\xA7\x37"
                "some televisions crop the picture. Handheld never does.";
     case kOptTvRenderHeight:
-        return "How sharp the world is drawn.\n\xC2\xA7\x37"
-               "Native, 1080p, 720p or 480p; lower is faster. The\n\xC2\xA7\x37"
+#ifdef __SWITCH2__
+        return "How sharp the world is drawn on the television.\n\xC2\xA7\x37"
+               "Native follows the console's output (4K on a 4K set).\n\xC2\xA7\x37"
+               "4K and Native-on-4K are 60 fps only; the GUI is unchanged.";
+#else
+        return "How sharp the world is drawn on the television.\n\xC2\xA7\x37"
+               "Native, 1080p, 720p, 480p or 240p; lower is faster. The\n\xC2\xA7\x37"
                "console's output mode and the GUI are unchanged.";
+#endif
+    case kOptHandheldRenderHeight:
+        return "How sharp the world is drawn in handheld mode.\n\xC2\xA7\x37"
+               "Native, 720p, 480p or 240p; lower is faster. The GUI\n\xC2\xA7\x37"
+               "is unchanged.";
     case kOptFpsLimit:
-        return "60 or 120 frames a second.\n\xC2\xA7\x37"
-               "120 needs the handheld screen; a television\n\xC2\xA7\x37"
-               "stays at 60.";
+        return "Frames a second on the television: 30 to 120.\n\xC2\xA7\x37"
+               "The dock has no 4K at 120: 90 and 120 only apply\n\xC2\xA7\x37"
+               "with a resolution under 4K, and give a 1080p picture.";
+    case kOptHandheldFpsLimit:
+        return "Frames a second in handheld mode: 30 to 120.\n\xC2\xA7\x37"
+               "The handheld screen does 1080p at 120.";
     case kOptPack:
         return "Changes how the game looks.\n\xC2\xA7\x37"
                "Put packs, or a minecraft.jar, in alpha/packs.";
@@ -2019,9 +2059,14 @@ MenuResult Menu::activate(int id, int step)
     }
     case kOptTvRenderHeight: {
         // Native, then the heights in settings_file.hpp, wrapping like
-        // Controls and Audio do rather than stopping at either end.
-        constexpr int kLevels[] = {0, 1080, 720, 480};
-        constexpr int kCount = 4;
+        // Controls and Audio do rather than stopping at either end. 4K is the
+        // Switch 2's, where the console's output can be 4K.
+#ifdef __SWITCH2__
+        constexpr int kLevels[] = {0, 2160, 1440, 1080, 720, 480, 240};
+#else
+        constexpr int kLevels[] = {0, 1080, 720, 480, 240};
+#endif
+        constexpr int kCount = int(sizeof(kLevels) / sizeof(kLevels[0]));
         int index = 0;
         for (int i = 0; i < kCount; ++i) {
             index = kLevels[i] == settings_->tvRenderHeight ? i : index;
@@ -2030,17 +2075,29 @@ MenuResult Menu::activate(int id, int step)
         saveSettings();
         return MenuResult::SettingsChanged;
     }
-    case kOptFpsLimit:
-        {
-        constexpr int kLimits[] = {30, 60, 90, 120};
-        int index = 1;
-        for (int i = 0; i < 4; ++i) {
-            index = kLimits[i] == settings_->fpsLimit ? i : index;
+    case kOptHandheldRenderHeight: {
+        constexpr int kLevels[] = {0, 720, 480, 240};
+        constexpr int kCount = 4;
+        int index = 0;
+        for (int i = 0; i < kCount; ++i) {
+            index = kLevels[i] == settings_->handheldRenderHeight ? i : index;
         }
-        settings_->fpsLimit = kLimits[(index + forward + 4) % 4];
-        }
+        settings_->handheldRenderHeight = kLevels[(index + forward + kCount) % kCount];
         saveSettings();
         return MenuResult::SettingsChanged;
+    }
+    case kOptFpsLimit:
+    case kOptHandheldFpsLimit: {
+        constexpr int kLimits[] = {30, 60, 90, 120};
+        int& limit = id == kOptFpsLimit ? settings_->tvFpsLimit : settings_->handheldFpsLimit;
+        int index = 1;
+        for (int i = 0; i < 4; ++i) {
+            index = kLimits[i] == limit ? i : index;
+        }
+        limit = kLimits[(index + forward + 4) % 4];
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    }
     case kOptAutosave: {
         // 3DAlpha's row steps through the same handful of periods.
         constexpr int kPeriods[] = {0, 30, 60, 120, 300};

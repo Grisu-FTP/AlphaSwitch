@@ -548,8 +548,16 @@ int gWidth = 1280;
 int gHeight = 720;
 // A width there was no memory for, so `pollSize` does not ask for it every frame.
 int gRefusedWidth = 0;
-// The cap `setFrameLimit` last asked for; the Switch 2 re-sends it with every new surface.
-int gFrameLimit = 60;
+// The surface's own size, as EGL reports it; 0 until the first surface.
+int gAskedWidth = 0, gAskedHeight = 0;  // what the window last asked for
+int gSurfaceWidth = 0;
+int gSurfaceHeight = 0;
+// What `setFrameSettings` last asked for: the frame cap docked and in the hand, and the
+// world's render height docked (0 native, 2160 = 4K). The Switch 2 re-sends the frame rate
+// with every new surface and whenever the console is docked or undocked.
+int gDockedFps = 60;
+int gHandheldFps = 60;
+int gDockedRenderHeight = 0;
 
 GLuint gQuadIndices = 0;
 using DrawElementsBaseVertexFn = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
@@ -562,17 +570,52 @@ GLuint gSamplers[3] = {};
 constexpr u32 kMaxQuads = 1u << 16;
 
 #ifdef __SWITCH2__
-// Pushes `gFrameLimit` to the window. 120 asks VI2 for its 120 Hz mode (the
-// handheld screen; a 60 Hz TV stays at 60); 60 presents every 60 Hz refresh.
+bool gDocked = false;   // the operation mode the frame rate was last worked out for
+bool gTvIs4k = false;   // the TV's default resolution was above 1080p at some point
+
+void noteTv()
+{
+    s32 w = 0, h = 0;
+    if (R_SUCCEEDED(appletGetDefaultDisplayResolution(&w, &h)) && w > 1920 && h > 1080) {
+        gTvIs4k = true;
+    }
+}
+
+// The frame rate this mode really asks for.
+//
+// Handheld it is the handheld row, as set. **Docked the console picks the resolution to go
+// with the refresh rate**: 60 stays at the TV's 4K, 120 moves the output to a 1080p 120 Hz
+// mode (the dock has no 4K 120), and the window follows. So on a 4K TV a 120 limit is only
+// honoured when the player did not ask for 4K, and "native" counts as asking for it: native
+// is "whatever the dock selected", which is 4K for as long as the TV is set to it.
+int effectiveFrameLimit()
+{
+    if (appletGetOperationMode() != AppletOperationMode_Console) {
+        return gHandheldFps;
+    }
+    if (gDockedFps <= 60) {
+        return gDockedFps;
+    }
+    noteTv();
+    const bool wants4k = gDockedRenderHeight >= 2160 || (gDockedRenderHeight == 0 && gTvIs4k);
+    return wants4k ? 60 : gDockedFps;
+}
+
+// Pushes the frame rate to the window. 120 asks VI2 for its 120 Hz mode; 60 presents every
+// 60 Hz refresh.
 void applyFrameLimit()
 {
+    gDocked = appletGetOperationMode() == AppletOperationMode_Console;
     // 90 and 120 need the 120 Hz mode (90 paces evenly only with VRR); 30 and 60
-    // divide 60 and stay on the 60 Hz mode. A 60 Hz TV is capped at 60 either way.
-    const bool fast = gFrameLimit > 60;
-    const u32 at60 = gFrameLimit == 30 ? 30u : 60u;
-    const Result result = nwindowSetFrameRates(nwindowGetDefault(), u32(gFrameLimit), at60, fast);
+    // divide 60 and stay on the 60 Hz mode.
+    const int limit = effectiveFrameLimit();
+    const bool fast = limit > 60;
+    const u32 at60 = limit == 30 ? 30u : 60u;
+    const Result result = nwindowSetFrameRates(nwindowGetDefault(), u32(limit), at60, fast);
+    logPrintf("gpu: frame rate %d (%s asked %d)", limit, gDocked ? "docked" : "handheld",
+              gDocked ? gDockedFps : gHandheldFps);
     if (R_FAILED(result)) {
-        logPrintf("gpu: frame rate %d refused (0x%x)", gFrameLimit, unsigned(result));
+        logPrintf("gpu: frame rate %d refused (0x%x)", limit, unsigned(result));
     }
 }
 #endif
@@ -614,6 +657,17 @@ bool openSurface(int w, int h)
         return false;
     }
     eglMakeCurrent(gDisplay, gSurface, gSurface, gContext);
+    {
+        // What the swap chain really is, which is what the viewport has to match.
+        EGLint realW = 0, realH = 0;
+        eglQuerySurface(gDisplay, gSurface, EGL_WIDTH, &realW);
+        eglQuerySurface(gDisplay, gSurface, EGL_HEIGHT, &realH);
+        logPrintf("gpu: surface %dx%d", int(realW), int(realH));
+        gAskedWidth = w;
+        gAskedHeight = h;
+        gSurfaceWidth = realW;
+        gSurfaceHeight = realH;
+    }
 #ifdef __SWITCH2__
     // A swap interval would replace the frame rates with N/60 s presents.
     applyFrameLimit();
@@ -628,7 +682,9 @@ bool openSurface(int w, int h)
 bool init()
 {
 #ifdef __SWITCH2__
-    // 1920 x 1080 in the hand; 0 x 0 docked follows the TV's output setting.
+    // 1920 x 1080 in the hand; 0 x 0 docked follows the console's own output size (4K on a
+    // 4K TV). Asking for the TV's size outright instead makes the compositor zoom the picture.
+    noteTv();
     const Result modes = nwindowSetModeDimensions(nwindowGetDefault(), 1920, 1080, 0, 0);
     if (R_FAILED(modes)) {
         logPrintf("gpu: per-mode window sizes refused (0x%x)", unsigned(modes));
@@ -668,6 +724,10 @@ bool init()
     }
     if (!openSurface(gWidth, gHeight)) {
         return false;
+    }
+    if (gSurfaceWidth > 0 && gSurfaceHeight > 0) {
+        gWidth = gSurfaceWidth;
+        gHeight = gSurfaceHeight;
     }
     logPrintf("gpu: %s / %s", reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
               reinterpret_cast<const char*>(glGetString(GL_VERSION)));
@@ -735,6 +795,11 @@ void shutdown()
     gDisplay = EGL_NO_DISPLAY;
 }
 
+bool docked()
+{
+    return appletGetOperationMode() == AppletOperationMode_Console;
+}
+
 int width()
 {
     return gWidth;
@@ -747,9 +812,16 @@ int height()
 
 bool pollSize()
 {
+#ifdef __SWITCH2__
+    // Docking changes which row's frame rate applies even when the window keeps its size
+    // (handheld and a 1080p docked mode are both 1920 x 1080).
+    if ((appletGetOperationMode() == AppletOperationMode_Console) != gDocked) {
+        applyFrameLimit();
+    }
+#endif
     int w = 0, h = 0;
     sizeForMode(&w, &h);
-    if ((w == gWidth && h == gHeight) || w == gRefusedWidth) {
+    if ((w == gAskedWidth && h == gAskedHeight) || w == gRefusedWidth) {
         return false;
     }
     // **The buffers are rebuilt, not resized.** libnx refuses new dimensions while
@@ -763,17 +835,28 @@ bool pollSize()
         // No memory for the bigger buffers: a picture of the wrong size keeps the
         // world alive where no surface at all would not.
         gRefusedWidth = w;
-        openSurface(gWidth, gHeight);
+        openSurface(gAskedWidth, gAskedHeight);
         return false;
     }
-    gWidth = w;
-    gHeight = h;
+    gWidth = gSurfaceWidth > 0 ? gSurfaceWidth : w;
+    gHeight = gSurfaceHeight > 0 ? gSurfaceHeight : h;
     return true;
 }
 
-void setFrameLimit(int fps)
+namespace {
+
+int clampFps(int fps)
 {
-    gFrameLimit = fps >= 120 ? 120 : (fps >= 90 ? 90 : (fps == 30 ? 30 : 60));
+    return fps >= 120 ? 120 : (fps >= 90 ? 90 : (fps == 30 ? 30 : 60));
+}
+
+}  // namespace
+
+void setFrameSettings(int dockedFps, int dockedRenderHeight, int handheldFps)
+{
+    gDockedFps = clampFps(dockedFps);
+    gHandheldFps = clampFps(handheldFps);
+    gDockedRenderHeight = dockedRenderHeight;
 #ifdef __SWITCH2__
     if (gSurface != EGL_NO_SURFACE) {
         applyFrameLimit();
@@ -790,6 +873,14 @@ void bindWindow()
 {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     viewport(0, 0, gWidth, gHeight);
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        GLint vp[4] = {};
+        glGetIntegerv(GL_VIEWPORT, vp);
+        logPrintf("gpu: viewport set %dx%d, GL has %d,%d %dx%d", gWidth, gHeight, int(vp[0]),
+                  int(vp[1]), int(vp[2]), int(vp[3]));
+    }
 }
 
 void clear(float r, float g, float b, float a)

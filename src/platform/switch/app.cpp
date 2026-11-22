@@ -177,7 +177,8 @@ bool App::init()
         logPrintf("app: no graphics");
         return false;
     }
-    gfx::setFrameLimit(settings_.fpsLimit);
+    gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
+                          settings_.handheldFpsLimit);
     inputInit();
 
     tvWidth_ = gfx::width();
@@ -1849,7 +1850,8 @@ void App::frame(float dt)
             break;
         case MenuResult::SettingsChanged:
             applyLook();
-            gfx::setFrameLimit(settings_.fpsLimit);
+            gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
+                          settings_.handheldFpsLimit);
             if (sound_ != nullptr) {
                 sound_->setMusicVolume(settings_.musicVolume < 0
                                            ? 1.0f
@@ -2416,9 +2418,8 @@ Renderer::Display App::display() const
     // **The "TV resolution" row.** An exact line count at or under the window's
     // own: docked at 1080p a player may ask for 720, and the world is drawn there
     // and scaled up while the GUI stays sharp.
-    d.renderHeight = settings::isTvRenderHeight(settings_.tvRenderHeight)
-                         ? settings_.tvRenderHeight
-                         : 0;
+    const int chosen = gfx::docked() ? settings_.tvRenderHeight : settings_.handheldRenderHeight;
+    d.renderHeight = settings::isTvRenderHeight(chosen) ? chosen : 0;
     return d;
 }
 

@@ -116,19 +116,28 @@ struct GameSettings {
     // everything else the player chose is.
     int tvBorder = 0;
 
-    // **How tall the television's world is drawn, in lines: 0 = native, or
-    // 1080 / 720 / 480.** Native is whatever mode the console is set to
-    // output; a smaller number renders the world at that height and scales it
-    // up to the panel, with the GUI still drawn at the panel's real
-    // resolution. It never changes the console's output mode and never
-    // renders above the panel. The GamePad has no such row: it is a fixed
-    // 854 x 480 panel. Like `tvBorder`, a key with no 3DS counterpart.
+    // **How tall the world is drawn, in lines, with the console docked: 0 = native, 2160
+    // (4K and 1440, the Switch 2 only), 1080, 720, 480 or 240.** Native is whatever mode the console is set
+    // to output; a smaller number renders the world at that height and scales it up to the
+    // panel, with the GUI still drawn at the panel's real resolution. It never renders above
+    // the panel. The GamePad has no such row: it is a fixed 854 x 480 panel. Like `tvBorder`,
+    // a key with no 3DS counterpart.
     int tvRenderHeight = 0;
 
-    // **The frame rate cap, 60 or 120; 0 = the default, 60.** Only the Switch 2
-    // shows the row (its handheld screen has a 120 Hz mode); every other
-    // console keeps the value and ignores it. A key with no 3DS counterpart.
-    int fpsLimit = 0;
+    // **The same, with the console in the hand: 0 = native (the screen's own height), 720, 480
+    // or 240.** Its own key, so docking does not move a setting that was chosen for the other
+    // screen.
+    int handheldRenderHeight = 0;
+
+    // **The frame rate cap with the console docked, 30 / 60 / 90 / 120; 0 = the default, 60.**
+    // Only the Switch 2 shows the row (it has a 120 Hz display mode); every other console
+    // keeps the value and ignores it. The dock pairs resolution with refresh rate and has no
+    // 4K at 120, so 90 and 120 only apply when 4K is not wanted. A key with no 3DS
+    // counterpart; a file from before the split holds one `fps_limit` that fills both.
+    int tvFpsLimit = 0;
+
+    // **The same, with the console in the hand** (1080p at up to 120 Hz).
+    int handheldFpsLimit = 0;
 
     // **"Alpha 1.1.2" in the top left of the overlay**, as the real game draws
     // it. Off by default; a key with no 3DS counterpart.
@@ -193,17 +202,25 @@ inline constexpr int kDefaultAutosaveSeconds = 45;
 // meant to rescue. See `GameSettings::tvBorder`.
 inline constexpr int kMaxTvBorder = 8;
 
-// **The render heights the television row offers**, after "native" (0).
-// See `GameSettings::tvRenderHeight`.
-inline constexpr int kTvRenderHeights[] = {1080, 720, 480};
+// **The render heights the docked row offers**, after "native" (0). 2160 is the
+// Switch 2's 4K: the world is drawn at the panel's own size and the console is kept at
+// 4K, which holds the frame rate to 60. See `GameSettings::tvRenderHeight`.
+inline constexpr int kTvRenderHeights[] = {2160, 1440, 1080, 720, 480, 240};
 
 // Anything else a hand-edited file holds reads as native.
 inline constexpr bool isTvRenderHeight(int lines)
 {
-    return lines == 1080 || lines == 720 || lines == 480;
+    return lines == 2160 || lines == 1440 || lines == 1080 || lines == 720 || lines == 480
+           || lines == 240;
 }
 
-// **The frame rate caps the Switch 2's "FPS limit" row offers.** Anything else
+// The handheld row: the screen is 1080p at most, so 1080 is native and 2160 means nothing.
+inline constexpr bool isHandheldRenderHeight(int lines)
+{
+    return lines == 720 || lines == 480 || lines == 240;
+}
+
+// **The frame rate caps the Switch 2's "FPS limit" rows offer.** Anything else
 // a hand-edited file holds reads as the default, 60.
 inline constexpr bool isFpsLimit(int fps)
 {

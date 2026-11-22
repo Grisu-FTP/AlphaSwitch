@@ -101,10 +101,25 @@ bool loadSettings(io::FileSystem& fs, const char* path, GameSettings* out)
             }
             continue;
         }
-        if (key == "fps_limit") {
+        if (key == "handheld_render_height") {
+            int lines = 0;
+            if (parseInt(value, &lines)) {
+                out->handheldRenderHeight = isHandheldRenderHeight(lines) ? lines : 0;
+            }
+            continue;
+        }
+        if (key == "fps_limit" || key == "tv_fps_limit" || key == "handheld_fps_limit") {
             int fps = 0;
             if (parseInt(value, &fps)) {
-                out->fpsLimit = isFpsLimit(fps) ? fps : 0;
+                const int limit = isFpsLimit(fps) ? fps : 0;
+                // The one key from before the split fills both; the split keys then
+                // overwrite whichever they name.
+                if (key != "handheld_fps_limit") {
+                    out->tvFpsLimit = limit;
+                }
+                if (key != "tv_fps_limit") {
+                    out->handheldFpsLimit = limit;
+                }
             }
             continue;
         }
@@ -216,7 +231,11 @@ bool saveSettings(io::FileSystem& fs, const char* path, const GameSettings& sett
     text += line;
     std::snprintf(line, sizeof(line), "tv_render_height=%d\n", settings.tvRenderHeight);
     text += line;
-    std::snprintf(line, sizeof(line), "fps_limit=%d\n", settings.fpsLimit);
+    std::snprintf(line, sizeof(line), "handheld_render_height=%d\n", settings.handheldRenderHeight);
+    text += line;
+    std::snprintf(line, sizeof(line), "tv_fps_limit=%d\n", settings.tvFpsLimit);
+    text += line;
+    std::snprintf(line, sizeof(line), "handheld_fps_limit=%d\n", settings.handheldFpsLimit);
     text += line;
     std::snprintf(line, sizeof(line), "show_version=%d\n", settings.showVersion ? 1 : 0);
     text += line;

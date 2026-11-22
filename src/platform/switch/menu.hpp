@@ -397,6 +397,8 @@ private:
     // "Off", "2x" or "4x".
     std::string tvRenderHeightLabel() const;
     std::string fpsLimitLabel() const;
+    std::string handheldRenderHeightLabel() const;
+    std::string handheldFpsLimitLabel() const;
     std::string skinLabel() const;
     void saveSettings();
     void moveCursor(int delta, const std::vector<Row>& list);

@@ -22,7 +22,7 @@ Three bugs, all read from the jar (`fd` snow layer, `he` ice, `bp`/`ao` snowball
   (`HostPlay::useItem`); the guest spends its own stack. **Saved** in the `snowballs` list of the
   `3DAlphaEntities` level.dat compound (position, motion, ticks in air; no version bump; a guest's remote copies are
   not written). **Not done:** the player and other players are not targets.
-  Host suite 2163/2163 and the NRO build; **not run on hardware.**
+  Host suite 2164/2164 (NRO built before the save change, not rebuilt since); **not run on hardware.**
 
 ## Switch 2 build target (2026-11-19)
 
@@ -32,10 +32,18 @@ consoles (`AlphaSwitchR<n><ver>` and `AlphaSwitch2R<n><ver>` artifacts and relea
 only, the Switch 2 is NRO only). The
 Switch 2 branches (`__SWITCH2__`): `debug_stats.cpp` (six cores; no GPU load counter in libounce, so GPU reads n/a), `memory.cpp` (heap via libounce's mimalloc queries), `worker.cpp` (one core per role, 0-5), and a field of another original class (window sizes via
 `nwindowSetModeDimensions`: 1920x1080 handheld, docked 0x0 = the TV's output size, so 4K at 4K; frame rate via
-`nwindowSetFrameRates`, no `eglSwapInterval`). Options has an "FPS limit" 60/120 row (`fps_limit` in
-`settings.ini`, `menu.cpp`) on the Switch 2 only. Setup: `toolchain-setup.md`.
-**Both build locally; the Switch 2 build and its CI job (installs libounce from the `[ounce]`
-repo) have not run on hardware / on GitHub yet.** Unverified on hardware: 120 Hz, 4K, and whether EGL honours the per-mode sizes. Not started: Nmouse (see
+`nwindowSetFrameRates`, no `eglSwapInterval`). Setup: `toolchain-setup.md`.
+**Docked and handheld have their own "3D resolution" and "FPS limit" rows** (`tv_render_height` / `handheld_render_height`,
+`tv_fps_limit` / `handheld_fps_limit`; an old `fps_limit` fills both; FPS rows Switch 2 only). Docked adds a "4K (60fps only)"
+height. **Found on a Switch 2 (2026-11-21):** docked, the console pairs resolution with the refresh rate it is asked for -- 60 stays
+at the TV's 4K, 120 moves the output to 1080p 120 Hz (the dock has no 4K 120) and the window follows. So `gpu.cpp`
+`effectiveFrameLimit` holds a docked 90/120 to 60 when 4K, or native on a 4K TV, is wanted. The docked window must be sized
+`0 x 0` (the console's own size): passing the TV's 3840x2160 explicitly, or `nwindowSetCrop`, makes the compositor zoom the
+picture in 5-10 %. The VI2 capability words (`vi2QueryDisplayModeCapability`) describe the current mode, not what the display
+could do, so they cannot list resolution/refresh combinations ahead of time.
+**Both build locally; the Switch 2 CI job (installs libounce from the `[ounce]`
+repo) has not run on GitHub yet.** Verified on a Switch 2 dock: 4K 60 fits the screen, and 1080p 120 follows from a 120 request. Not
+re-run since the row split: the four rows, "native + 120 stays 4K" and the dock/undock frame-rate switch. 1440p could not be tried (the console greys it out). Not started: Nmouse (see
 `libounce/include/switch2/services/`).
 
 ## Debug menu (2026-11-18)

@@ -52,6 +52,12 @@ void blockAdded(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
 // named hook rather than behaviour.
 void blockRemoved(TickWorld& world, i32 x, int y, i32 z, block::BlockId old);
 
+// `BlockSapling`'s last step: clear the cell, grow a tree from it, put the
+// sapling back if the generator declines. Returns true when it ran, false when
+// the ground the tree may reach is not resident yet -- it has then asked the
+// world to generate it and nothing has changed, so the caller keeps waiting.
+bool growSapling(TickWorld& world, i32 x, int y, i32 z, block::BlockId self, JavaRandom& rand);
+
 // `World.notifyBlockOfNeighborChange` -> the neighbour-changed method.
 // `fromId` is the block that changed, which a1.1.2 passes along and which only
 // redstone reads.

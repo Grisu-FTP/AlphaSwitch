@@ -58,6 +58,12 @@ struct TickAccess {
     // put back -- see core/net/pending_edits.hpp.
     void (*beforeWrite)(void* ctx, i32 x, int y, i32 z, block::BlockId oldBlock,
                         u8 oldData) = nullptr;
+
+    // Asks for the columns within `radius` chunks of (chunkX, chunkZ) to be read
+    // or generated and held, because something is about to build across them (a
+    // sapling's tree). Asynchronous: the answer is that `column` stops returning
+    // null for them some frames later. Null when nothing can supply ground.
+    void (*demand)(void* ctx, i32 chunkX, i32 chunkZ, int radius) = nullptr;
 };
 
 // The six faces, in the order `World`'s method notifies them. The order is
@@ -121,6 +127,19 @@ public:
     bool chunksExist(i32 x1, int y1, i32 z1, i32 x2, int y2, i32 z2) const;
 
     bool chunkResident(i32 chunkX, i32 chunkZ) const;
+
+    // Asks the access to make the columns around a chunk resident. False when it
+    // has no way to, in which case the caller carries on with what it has.
+    bool demandColumns(i32 chunkX, i32 chunkZ, int radius)
+    {
+        if (access_.demand == nullptr) return false;
+        access_.demand(access_.ctx, chunkX, chunkZ, radius);
+        return true;
+    }
+
+    // A sapling that has won its growth roll and is waiting for the ground its
+    // tree needs to be generated. Polled every ten ticks by `tick`.
+    void addGrowthWait(i32 x, int y, i32 z);
 
     // ---- entities ------------------------------------------------------
     //
@@ -748,6 +767,15 @@ public:
 private:
     TickAccess access_;
     TickScheduler scheduler_;
+
+    struct GrowthWait {
+        i32 x;
+        int y;
+        i32 z;
+        int polls;
+    };
+    std::vector<GrowthWait> growthWaits_;
+    void runGrowthWaits();
     JavaRandom random_;
 
     // `World`'s field and `World`'s field: the update LCG and the constant it advances by. The

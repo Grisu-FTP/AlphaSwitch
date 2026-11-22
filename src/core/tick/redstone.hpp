@@ -112,6 +112,16 @@ void buttonTick(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
 // the thing it is attached to stops being an opaque cube.
 void switchNeighbourChanged(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
 
+// `BlockLever`'s and `BlockButton`'s onBlockRemoval -- a switch that is on when it
+// goes tells the cell it hung from, so wire or a door on the far side of the
+// support block stops being powered. Reads its own metadata, which
+// `TickWorld::writeBlock` has not yet cleared.
+void switchRemoved(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
+
+// `BlockPressurePlate`'s onBlockRemoval -- a plate that is down (metadata above
+// zero) notifies its own cell and the one below it.
+void plateRemoved(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
+
 // a method of another original class -- **setStateIfMobInteractsWithPlate**, and the whole of
 // what a pressure plate does.
 //

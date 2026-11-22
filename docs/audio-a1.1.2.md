@@ -415,7 +415,7 @@ an oversight:
 `soundCounter` starts at `nextInt(12000)` (from the LCG seed's generator, so the world's Random stream is not shifted), falls one a tick, and at zero each ticked chunk samples
 one cell off the update LCG. It plays `ambient.cave.cave` (`cave1..cave13`, volume 0.7, pitch
 `0.8 + r·0.2`, at the cell's centre) when the cell is air, `getBlockLightValue <= nextInt(8)`, its
-saved sky light is 0, and the closest player within 8 is **more than 4** away; the counter then
+saved sky light is 0, and the closest player within 8 is **more than 2** away (the jar tests the *squared* distance, `> 4.0`); the counter then
 becomes `nextInt(12000) + 6000`. The world's Random is drawn in the original's order (the `nextInt(8)`
 only for air). The player comes through `TickWorld::setListener` (the eye, as `posY` is in a1.1.2),
 set by `Game::tick`; a guest's body is not a candidate yet.

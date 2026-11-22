@@ -321,6 +321,19 @@ bool canProvidePower(BlockId b)
     }
 }
 
+void switchRemoved(TickWorld& world, i32 x, int y, i32 z, BlockId self)
+{
+    if ((int(world.dataAt(x, y, z)) & 8) == 0) return;
+    notifyAttached(world, x, y, z, self);
+}
+
+void plateRemoved(TickWorld& world, i32 x, int y, i32 z, BlockId self)
+{
+    if (world.dataAt(x, y, z) == 0) return;
+    world.notifyNeighbours(x, y, z, self);
+    world.notifyNeighbours(x, y - 1, z, self);
+}
+
 bool providesPowerTo(const TickWorld& world, i32 x, int y, i32 z, int side, BlockId self)
 {
     switch (block::def(self).tick) {

@@ -394,6 +394,36 @@ void TickWorld::runPendingAdds(world::ChunkColumn& column)
     }
 }
 
+void TickWorld::addGrowthWait(i32 x, int y, i32 z)
+{
+    constexpr size_t kMaxWaits = 16;
+    for (const GrowthWait& w : growthWaits_) {
+        if (w.x == x && w.y == y && w.z == z) return;
+    }
+    if (growthWaits_.size() >= kMaxWaits) growthWaits_.erase(growthWaits_.begin());
+    growthWaits_.push_back({x, y, z, 0});
+}
+
+void TickWorld::runGrowthWaits()
+{
+    // About a minute at one poll per half second, then the sapling goes back to
+    // waiting for an ordinary random tick.
+    constexpr int kMaxPolls = 120;
+    for (size_t i = 0; i < growthWaits_.size();) {
+        GrowthWait w = growthWaits_[i];
+        const block::BlockId id = blockAt(w.x, w.y, w.z);
+        bool done = block::def(id).tick != block::TickBehaviour::Sapling;
+        if (!done) done = tick::growSapling(*this, w.x, w.y, w.z, id, random_);
+        if (!done && ++w.polls > kMaxPolls) done = true;
+        if (done) {
+            growthWaits_.erase(growthWaits_.begin() + long(i));
+        } else {
+            growthWaits_[i] = w;
+            ++i;
+        }
+    }
+}
+
 void TickWorld::runScheduled()
 {
     // `World`'s method. The count is taken once, before anything runs, so updates a
@@ -498,7 +528,9 @@ void TickWorld::ambientCave(world::ChunkColumn& column)
     const double dz = listenerZ_ - cz;
     const double distSq = dx * dx + dy * dy + dz * dz;
     if (!(distSq < 8.0 * 8.0)) return;
-    if (!(std::sqrt(distSq) > 4.0)) return;
+    // `Entity.getDistanceSq` has no square root, so the jar's `> 4.0` is more than
+    // 2 blocks away, not 4.
+    if (!(distSq > 4.0)) return;
 
     playSoundAt("ambient.cave.cave", cx, cy, cz, 0.7f, 0.8f + random_.nextFloat() * 0.2f);
     soundCounter_ = random_.nextInt(12000) + 6000;
@@ -628,6 +660,7 @@ void TickWorld::tick(const Centre* centres, int centreCount, int radius)
         MC_SECTION("tick.deferred");
         drainDeferredNotifications();
     }
+    if (!growthWaits_.empty() && time_ % 10 == 0) runGrowthWaits();
 
     if (radius > kChunkTickRadius) radius = kChunkTickRadius;
     if (radius < 0) return;

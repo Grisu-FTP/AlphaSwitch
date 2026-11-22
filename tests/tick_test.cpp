@@ -62,11 +62,16 @@ public:
         access.ctx = this;
         access.column = &TestWorld::columnAt;
         access.changed = &TestWorld::onChanged;
+        access.demand = &TestWorld::onDemand;
         world_ = std::make_unique<TickWorld>(access, 12345LL);
     }
 
     TickWorld& w() { return *world_; }
     int changes() const { return changes_; }
+    int demands() const { return demands_; }
+    // Pretends only the columns within `radius` are resident until something
+    // demands the rest, which then arrive at once.
+    void restrictTo(i32 radius) { resident_ = radius; }
 
     void set(i32 x, int y, i32 z, mcver::Block b) { world_->setBlockRaw(x, y, z, bid(b)); }
     void set(i32 x, int y, i32 z, mcver::Block b, u8 metadata)
@@ -121,8 +126,19 @@ private:
     {
         auto* self = static_cast<TestWorld*>(ctx);
         if (cx < -kRadius || cx > kRadius || cz < -kRadius || cz > kRadius) return nullptr;
+        if (cx < -self->resident_ || cx > self->resident_ || cz < -self->resident_ ||
+            cz > self->resident_) {
+            return nullptr;
+        }
         const usize i = usize((cz + kRadius) * (kRadius * 2 + 1) + (cx + kRadius));
         return self->columns_[i].get();
+    }
+
+    static void onDemand(void* ctx, i32, i32, int)
+    {
+        auto* self = static_cast<TestWorld*>(ctx);
+        ++self->demands_;
+        self->resident_ = kRadius;
     }
 
     static void onChanged(void* ctx, i32, int, i32)
@@ -133,6 +149,8 @@ private:
     std::vector<std::unique_ptr<world::ChunkColumn>> columns_;
     std::unique_ptr<TickWorld> world_;
     int changes_ = 0;
+    int demands_ = 0;
+    i32 resident_ = kRadius;
 };
 
 }  // namespace
@@ -1846,4 +1864,99 @@ TEST(the_ambient_sound_needs_darkness_and_a_listener)
         for (int i = 0; i < 20000; ++i) t.w().tick(&centre, 1, 0);
         CHECK_EQ(catcher.countOf("ambient.cave.cave"), 0);
     }
+}
+
+// ---- removal of a powered switch --------------------------------------
+//
+// `BlockLever`, `BlockButton` and `BlockPressurePlate` each have an
+// `onBlockRemoval` that tells the cell the switch hung from. Without it, wire
+// or a door on the far side of the support block stayed powered for ever.
+
+TEST(breaking_a_lit_lever_unpowers_the_wire_behind_its_wall)
+{
+    TestWorld t;
+    t.floorOf(mcver::Block::Stone, 60);
+    t.set(1, 61, 0, mcver::Block::Stone);  // the wall the lever hangs on
+    t.w().setBlockAndDataWithNotify(0, 61, 0, bid(mcver::Block::Lever), 2 | 8);
+    placeWire(t, 2, 61, 0);
+    CHECK(t.dataAt(2, 61, 0) > 0);
+
+    t.w().setBlockWithNotify(0, 61, 0, bid(mcver::Block::Air));
+    CHECK_EQ(int(t.dataAt(2, 61, 0)), 0);
+}
+
+TEST(breaking_a_pressed_button_unpowers_the_wire_behind_its_wall)
+{
+    TestWorld t;
+    t.floorOf(mcver::Block::Stone, 60);
+    t.set(1, 61, 0, mcver::Block::Stone);
+    t.w().setBlockAndDataWithNotify(0, 61, 0, bid(mcver::Block::StoneButton), 2 | 8);
+    placeWire(t, 2, 61, 0);
+    CHECK(t.dataAt(2, 61, 0) > 0);
+
+    t.w().setBlockWithNotify(0, 61, 0, bid(mcver::Block::Air));
+    CHECK_EQ(int(t.dataAt(2, 61, 0)), 0);
+}
+
+TEST(breaking_a_pressed_plate_unpowers_the_wire_beside_the_block_under_it)
+{
+    TestWorld t;
+    t.floorOf(mcver::Block::Stone, 59);
+    t.floorOf(mcver::Block::Stone, 60);
+    t.set(1, 60, 0, mcver::Block::Air);
+    t.w().setBlockAndDataWithNotify(0, 61, 0, bid(mcver::Block::StonePressurePlate), 1);
+    placeWire(t, 1, 60, 0);
+    CHECK(t.dataAt(1, 60, 0) > 0);
+
+    t.w().setBlockWithNotify(0, 61, 0, bid(mcver::Block::Air));
+    CHECK_EQ(int(t.dataAt(1, 60, 0)), 0);
+}
+
+// ---- sapling ----------------------------------------------------------
+
+TEST(a_full_grown_sapling_becomes_a_tree)
+{
+    int trees = 0;
+    for (int i = 0; i < 20; ++i) {
+        TestWorld w;
+        w.floorOf(mcver::Block::Grass, 60);
+        w.set(0, 61, 0, mcver::Block::Sapling, 15);
+        for (int n = 0; n < 200 && w.get(0, 61, 0) == bid(mcver::Block::Sapling); ++n) {
+            tick::updateTick(w.w(), 0, 61, 0, bid(mcver::Block::Sapling), w.w().random());
+        }
+        if (w.get(0, 61, 0) == bid(mcver::Block::Log)) ++trees;
+    }
+    CHECK(trees == 20);
+}
+
+TEST(a_sapling_with_no_room_goes_back_to_being_a_sapling)
+{
+    TestWorld t;
+    t.floorOf(mcver::Block::Grass, 60);
+    t.set(0, 61, 0, mcver::Block::Sapling, 15);
+    for (i32 x = -1; x <= 1; ++x) {
+        for (i32 z = -1; z <= 1; ++z) t.set(x, 63, z, mcver::Block::Stone);
+    }
+    for (int n = 0; n < 400; ++n) {
+        tick::updateTick(t.w(), 0, 61, 0, bid(mcver::Block::Sapling), t.w().random());
+    }
+    CHECK_EQ((long long) t.get(0, 61, 0), (long long) bid(mcver::Block::Sapling));
+}
+
+TEST(a_sapling_at_the_edge_of_the_loaded_ground_asks_for_it_and_then_grows)
+{
+    TestWorld t;
+    t.floorOf(mcver::Block::Grass, 60);
+    t.set(30, 61, 0, mcver::Block::Sapling, 15);  // chunk 1, local 14: a tree reaches chunk 2
+    t.restrictTo(1);
+    for (int n = 0; n < 400 && t.demands() == 0; ++n) {
+        tick::updateTick(t.w(), 30, 61, 0, bid(mcver::Block::Sapling), t.w().random());
+    }
+    CHECK(t.demands() > 0);
+    // Nothing was spent: still a sapling, waiting.
+    CHECK_EQ((long long) t.get(30, 61, 0), (long long) bid(mcver::Block::Sapling));
+
+    const TickWorld::Centre centre{0, 0};
+    for (int i = 0; i < 40; ++i) t.w().tick(&centre, 1, 0);
+    CHECK_EQ((long long) t.get(30, 61, 0), (long long) bid(mcver::Block::Log));
 }

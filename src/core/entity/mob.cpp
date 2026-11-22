@@ -374,7 +374,7 @@ bool MobSystem::spawn(const tick::TickWorld& world, MobType type, double x, doub
         mob.body.setFeet(x, y, z);
     }
 
-    mob.light = packedLightAt(world, x, y + double(mob.body.height) * 0.5, z);
+    mob.light = packedLightAt(world, x, y + double(mob.body.height) * 0.66, z);
 
     Mob* slot = mobs_.push();
     if (slot == nullptr) {
@@ -1774,7 +1774,7 @@ void MobSystem::headingAndLight(const tick::TickWorld& world, Mob& mob, double b
     // sun. `EntityFX`/`RenderLiving` read the world's light at the entity on every frame; this
     // is the tick's share of that.
     mob.light = packedLightAt(world, mob.body.x,
-                              mob.body.y + double(mob.body.height) * 0.5, mob.body.z);
+                              mob.body.y + double(mob.body.height) * 0.66, mob.body.z);
 }
 
 void MobSystem::strikeGuest(void* ctx, int, DamageSource, double, double)

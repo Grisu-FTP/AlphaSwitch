@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 298 modules, 144,235 lines.**
+**24 directories, 301 modules, 144,939 lines.**
 
 ## `src/core/audio/`
 
@@ -58,7 +58,7 @@ weight is, not what is important.
 | `fire_entry.hpp` | 170 | **What sets an entity alight, and it is not the fire block** -- the tail of `Entity`'s method (Entity.moveEntity), which every moving entity in a1.1.2 runs and which this port had for the hiss alone. |
 | `item_entity.{hpp,cpp}` | 1102 | **A dropped item lying in the world** -- `EntityItem`, which is `EntityItem`, and the first entity in this project that is not a particle. |
 | `minecart.{hpp,cpp}` | 1542 | **A minecart** -- `EntityMinecart`, which is `EntityMinecart`, and the largest single entity in a1.1.2. "Boats and minecarts don't work (not even placeable)" was two bugs for the minecart and only one of them is the `spawns` bug. |
-| `mob.{hpp,cpp}` | 3463 | **All nine mobs in a1.1.2** -- the four peaceful (`mv` pig, `bo` sheep, `am` cow, `mz` chicken) and the five hostile (`mb` zombie, `cw` skeleton, `dd` creeper, `ax` spider, `ma` slime) -- and the classes above them: `ag` (EntityAnimal), `EntityMob` (EntityMob), `co` (IMob), `EntityCreature` (EntityCreature) and `EntityLiving` (EntityLiving). |
+| `mob.{hpp,cpp}` | 3462 | **All nine mobs in a1.1.2** -- the four peaceful (`mv` pig, `bo` sheep, `am` cow, `mz` chicken) and the five hostile (`mb` zombie, `cw` skeleton, `dd` creeper, `ax` spider, `ma` slime) -- and the classes above them: `ag` (EntityAnimal), `EntityMob` (EntityMob), `co` (IMob), `EntityCreature` (EntityCreature) and `EntityLiving` (EntityLiving). |
 | `mob_spawn.{hpp,cpp}` | 802 | **Where mobs come from** -- `SpawnerAnimals` (SpawnerAnimals) and `k` (its monster subclass), transcribed. |
 | `mob_spawner.{hpp,cpp}` | 643 | **The block that makes monsters** -- `TileEntityMobSpawner` (TileEntityMobSpawner), `r` (its renderer) and the half of `ic` they need. |
 | `painting.{hpp,cpp}` | 658 | **A painting on a wall** -- `EntityPainting`, which is `EntityPainting`, and the third entity in this project after the dropped item and the falling block. "Paintings don't work" turned out to mean something precise: item 321 has an `onItemUse` in this version and it does not place a block. |
@@ -221,11 +221,12 @@ weight is, not what is important.
 | `shadow_mesh.{hpp,cpp}` | 321 | **Entity shadows, as `Render.renderShadow` draws them** (a1.1.2_01: `ak.c` and `ak.a(ly, ...)`, called from `ak.b` when "fancyGraphics" is on, which it is by default). |
 | `sign_mesh.{hpp,cpp}` | 459 | **A sign as geometry** -- `jk` (ModelSign) through `in` (TileEntitySignRenderer), and the only thing in this project drawn from *two* textures in one logical object. |
 | `sky.{hpp,cpp}` | 372 | **The sky: two flat planes, a sun, a moon, and 780 stars.** a method of another original class -- RenderGlobal.renderSky -- built once into a buffer that never changes again. a1.1.2's sky has no dome in it and no gradient baked into anything. |
+| `snow_mesh.{hpp,cpp}` | 169 | **Falling snow, as `EntityRenderer.renderSnow` draws it** (a1.1.2_01: `iq.h(F)V`, called from `renderWorld` when `world.snowCovered` -- `cn.d` -- is set; the same flag the snow-and-ice tick reads). |
 | `spawner_mesh.{hpp,cpp}` | 274 | **The mob turning inside the cage** -- `r`, which is a1.1.2's TileEntityMobSpawnerRenderer and one of exactly two tile-entity renderers in the game (`in`, the sign, is the other). |
 | `vbo_pool.{hpp,cpp}` | 742 | The bounded pool of vertex memory that section meshes live in. |
 | `visible_set.{hpp,cpp}` | 768 | Deciding what to draw, and -- the part the measurement forced -- what to mesh. |
 | `water_overlay.{hpp,cpp}` | 122 | **The water over the view while the head is under it** -- `ItemRenderer`'s method, the last of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which runs it when `player.isInsideOfMaterial(Material.water)`. |
-| `world_streamer.{hpp,cpp}` | 5510 |  |
+| `world_streamer.{hpp,cpp}` | 5603 |  |
 
 ## `src/core/settings/` -- INI settings, console-wide and per-world
 
@@ -258,6 +259,7 @@ weight is, not what is important.
 | `png.{hpp,cpp}` | 404 | A PNG decoder, scoped to what a texture pack actually contains. |
 | `shadow_image.{hpp,cpp}` | 76 | **`shadow.png`, the disc an entity's shadow is stamped from.** At the root of the pack; a1.1.2's is 64 x 64, a hard-edged opaque circle -- the softness of a shadow is per-quad alpha (core/render/shadow_mesh.hpp), not the picture. |
 | `skin_list.{hpp,cpp}` | 363 | **Which player skins the card has**, for the Skins screen. |
+| `snow_image.{hpp,cpp}` | 80 | **`snow.png`, the picture the falling snow is drawn from.** `EntityRenderer.renderSnow` (a1.1.2_01: `iq.h(F)V`) binds `/snow.png` and draws a column of two crossed quads over every cell around the camera in a world that rolled `SnowCovered`. |
 | `texture_fx.{hpp,cpp}` | 365 | The tiles a1.1.2 **generates** instead of reading out of terrain.png. |
 | `tile_alpha.{hpp,cpp}` | 76 | Which tiles of a terrain atlas have holes: texels a1.1.2's alpha test drops. |
 | `tiled.hpp` | 116 | Where a texel lands in a PICA texture. |
@@ -269,17 +271,17 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `behaviour.{hpp,cpp}` | 1868 | What each kind of block does when the world ticks it, and when a neighbour changes under it. |
+| `behaviour.{hpp,cpp}` | 1926 | What each kind of block does when the world ticks it, and when a neighbour changes under it. |
 | `display.{hpp,cpp}` | 425 | **the block's random display tick, and the loop that drives it** -- `World`'s method, which `Minecraft.i()` calls once a tick round the player. |
 | `drop.{hpp,cpp}` | 328 | **What a block leaves on the ground when it goes** -- `Block`'s method, which is `dropBlockAsItem`, and the two generated methods it reads. |
 | `fire.{hpp,cpp}` | 218 | Fire: how it ages out, what it sets alight, and how far it jumps. |
 | `fluid.{hpp,cpp}` | 473 | Water and lava: how they spread, how they settle, and what they do to each other. |
 | `furnace.{hpp,cpp}` | 255 | **The furnace** -- TileEntityFurnace (`TileEntityFurnace`), the one tile entity in the column's own list that ticks, and BlockFurnace's lit/unlit swap (`BlockFurnace`'s field). |
 | `rail.{hpp,cpp}` | 455 | **Which way a rail lies, and what it does when the track beside it changes** -- `if` (BlockMinecartTrack) and `RailLogic` (RailLogic), the second of which is the largest single behaviour in a1.1.2's block set and the reason rails were the last shape in this port still drawn but not wired. |
-| `redstone.{hpp,cpp}` | 1051 | Redstone: the wire that carries a signal, and the torch that inverts one. |
+| `redstone.{hpp,cpp}` | 1074 | Redstone: the wire that carries a signal, and the torch that inverts one. |
 | `tick_scheduler.{hpp,cpp}` | 323 | Blocks that have asked to be updated at a stated tick, in the order the original would reach them. |
 | `tick_timer.{hpp,cpp}` | 116 | The 20 Hz clock: how many whole world ticks a rendered frame owes, and how far between two of them the frame is being drawn. |
-| `tick_world.{hpp,cpp}` | 1600 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
+| `tick_world.{hpp,cpp}` | 1661 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
 
 ## `src/core/util/` -- Small shared utilities
 
@@ -379,8 +381,9 @@ weight is, not what is important.
 | `alpha_nobiome/ore.{hpp,cpp}` | 204 | WorldGenMinable -- class `WorldGenMinable`. |
 | `alpha_nobiome/plants.{hpp,cpp}` | 231 | a1.1.2's reeds (`WorldGenReed`, WorldGenReed) and cactus (`WorldGenCactus`, WorldGenCactus). |
 | `alpha_nobiome/populate.{hpp,cpp}` | 336 | `ChunkProviderGenerate`'s method -- the population driver, which runs every generator in `src/impl/worldgen/alpha_nobiome/` in one fixed order over one chunk. |
-| `alpha_nobiome/population_view.{hpp,cpp}` | 400 | The writable window population works through. |
-| `alpha_nobiome/slot.hpp` | 28 | Binds the `worldgen` slot for versions whose generator has no biomes -- a1.1.2 and its neighbours, where terrain shape comes from noise alone and there is no temperature or humidity map anywhere in the game. |
+| `alpha_nobiome/population_view.{hpp,cpp}` | 431 | The writable window population works through. |
+| `alpha_nobiome/sapling_tree.{hpp,cpp}` | 71 | A grown sapling's tree: `WorldGenTrees` / `WorldGenBigTree` run against the live world. |
+| `alpha_nobiome/slot.hpp` | 32 | Binds the `worldgen` slot for versions whose generator has no biomes -- a1.1.2 and its neighbours, where terrain shape comes from noise alone and there is no temperature or humidity map anywhere in the game. |
 | `alpha_nobiome/trees.{hpp,cpp}` | 231 | a1.1.2's ordinary tree -- `WorldGenTrees` (WorldGenTrees). |
 
 ## `src/platform/host/` -- Linux/SDL2 harness
@@ -396,20 +399,20 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3176 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3193 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 479 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `clock.hpp` | 36 | The console's clocks. |
-| `container.{hpp,cpp}` | 1199 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
+| `container.{hpp,cpp}` | 1212 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
 | `creative.{hpp,cpp}` | 805 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 315 | The debug overlay's switches and the one thing behind them that needs a machine to ask: the performance readout. |
 | `entities.{hpp,cpp}` | 854 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
-| `game.{hpp,cpp}` | 2422 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
+| `game.{hpp,cpp}` | 2424 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `gpu.{hpp,cpp}` | 1421 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
 | `guest_play.{hpp,cpp}` | 403 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `gui_draw.{hpp,cpp}` | 454 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
 | `gui_sheets.{hpp,cpp}` | 334 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
 | `host_play.{hpp,cpp}` | 1222 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
-| `hud.{hpp,cpp}` | 338 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
+| `hud.{hpp,cpp}` | 343 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
 | `input.{hpp,cpp}` | 116 | The controls, as the rest of the platform layer reads them: one snapshot per frame of the buttons, the sticks and the touch screen. |
 | `keyboard.{hpp,cpp}` | 101 | The Switch's own on-screen keyboard (libnx's swkbd applet), for the text rows -- Create World's name and seed, the server address, the chat line, a sign. |
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
@@ -422,7 +425,7 @@ weight is, not what is important.
 | `online.{hpp,cpp}` | 527 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
-| `renderer.{hpp,cpp}` | 2602 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
+| `renderer.{hpp,cpp}` | 2680 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
 | `session_link.hpp` | 68 | What a session runs over, whichever radio that turns out to be. |
 | `user.{hpp,cpp}` | 247 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
 | `view.hpp` | 148 | Camera matrices for the Wii U renderer: row-major mc::Mat4 (clip = M * p), GL clip space (-w <= z <= w), which is GX2's default and what the frustum is built against (ClipRange::NegativeOneToOne). |

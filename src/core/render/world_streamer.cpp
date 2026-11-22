@@ -120,6 +120,7 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
     tickAccess.ctx = this;
     tickAccess.column = &WorldStreamer::tickColumn;
     tickAccess.changed = &WorldStreamer::tickBlockChanged;
+    tickAccess.demand = &WorldStreamer::tickDemand;
     tick_ = std::make_unique<tick::TickWorld>(tickAccess, level_.randomSeed);
     tick_->setTime(level_.time);
     tick_->setSnowCovered(level_.snowCovered);
@@ -136,6 +137,8 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
     tickDirtyCells_ = 0;
     served_.clear();
     servedAreaCount_ = 0;
+    hostAreaCount_ = 0;
+    demandCount_ = 0;
     servedOwed_ = 0;
     servedOwedScan_ = 0;
     servedCursor_ = 0;
@@ -157,6 +160,11 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
     builder_.reserveQuads(4096);
     startMeshPool();
     return true;
+}
+
+void WorldStreamer::tickDemand(void* ctx, i32 chunkX, i32 chunkZ, int radius)
+{
+    static_cast<WorldStreamer*>(ctx)->demandArea(chunkX, chunkZ, radius);
 }
 
 world::ChunkColumn* WorldStreamer::tickColumn(void* ctx, i32 chunkX, i32 chunkZ)
@@ -548,6 +556,54 @@ void WorldStreamer::flushTickDirty(SaveReport* report)
 // because nothing here is on this console's screen.
 
 void WorldStreamer::setServedAreas(const ServedArea* areas, int count)
+{
+    if (areas == nullptr || count < 0) {
+        count = 0;
+    }
+    if (count > kMaxServedAreas) {
+        count = kMaxServedAreas;
+    }
+    for (int i = 0; i < count; ++i) {
+        hostAreas_[i] = areas[i];
+    }
+    hostAreaCount_ = count;
+    applyServedAreas();
+}
+
+void WorldStreamer::demandArea(i32 chunkX, i32 chunkZ, int radius)
+{
+    for (int i = 0; i < demandCount_; ++i) {
+        ServedArea& a = demands_[i].area;
+        if (a.chunkX == chunkX && a.chunkZ == chunkZ && a.radius >= radius) {
+            demands_[i].ttl = kDemandFrames;
+            return;
+        }
+    }
+    // Full: the oldest (the front) goes.
+    if (demandCount_ >= kMaxDemands) {
+        for (int i = 1; i < kMaxDemands; ++i) demands_[i - 1] = demands_[i];
+        --demandCount_;
+    }
+    const int slot = demandCount_++;
+    demands_[slot].area = ServedArea{chunkX, chunkZ, radius};
+    demands_[slot].ttl = kDemandFrames;
+    applyServedAreas();
+}
+
+void WorldStreamer::applyServedAreas()
+{
+    ServedArea merged[kMaxServedAreas];
+    int count = 0;
+    for (int i = 0; i < hostAreaCount_ && count < kMaxServedAreas; ++i) {
+        merged[count++] = hostAreas_[i];
+    }
+    for (int i = 0; i < demandCount_ && count < kMaxServedAreas; ++i) {
+        merged[count++] = demands_[i].area;
+    }
+    installServedAreas(merged, count);
+}
+
+void WorldStreamer::installServedAreas(const ServedArea* areas, int count)
 {
     if (areas == nullptr) {
         count = 0;
@@ -1705,6 +1761,8 @@ void WorldStreamer::close(i64 nowMillis, void* progressContext, SaveProgressFn p
     }
     served_.clear();
     servedAreaCount_ = 0;
+    hostAreaCount_ = 0;
+    demandCount_ = 0;
     servedOwed_ = 0;
     servedOwedScan_ = 0;
     servedCursor_ = 0;
@@ -1794,6 +1852,8 @@ bool WorldStreamer::openRemote(int meshDistance)
     // A client serves nobody: the world it is looking at is not its own.
     served_.clear();
     servedAreaCount_ = 0;
+    hostAreaCount_ = 0;
+    demandCount_ = 0;
     servedOwed_ = 0;
     servedOwedScan_ = 0;
     servedCursor_ = 0;
@@ -2977,6 +3037,16 @@ void WorldStreamer::update(ChunkRenderer& renderer, i32 cameraChunkX, i32 camera
     // the expensive half -- is still strictly the camera's first, because
     // `refreshSlate` will not touch a served column until the camera's own
     // spiral is clear. One branch in single player. See `setServedAreas`.
+    if (demandCount_ > 0) {
+        int kept = 0;
+        for (int i = 0; i < demandCount_; ++i) {
+            if (--demands_[i].ttl > 0) demands_[kept++] = demands_[i];
+        }
+        if (kept != demandCount_) {
+            demandCount_ = kept;
+            applyServedAreas();
+        }
+    }
     if (!remote_) {
         pumpServed(budget.columnsPerFrame);
     }

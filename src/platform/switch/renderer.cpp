@@ -23,8 +23,10 @@
 #include "core/render/sign_mesh.hpp"
 #include "core/render/cloud_mesh.hpp"
 #include "core/render/shadow_mesh.hpp"
+#include "core/render/snow_mesh.hpp"
 #include "core/texture/cloud_image.hpp"
 #include "core/texture/shadow_image.hpp"
+#include "core/texture/snow_image.hpp"
 #include "core/render/sky.hpp"
 #include "core/render/spawner_mesh.hpp"
 #include "core/render/water_overlay.hpp"
@@ -211,7 +213,9 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         || !loadPipeline(&cloud_, shaders::kCloudVert, shaders::kCloudFrag, VertexLayout::Detail,
                          "cloud")
         || !loadPipeline(&shadow_, shaders::kDetailVert, shaders::kShadowFrag,
-                         VertexLayout::Detail, "shadow")) {
+                         VertexLayout::Detail, "shadow")
+        || !loadPipeline(&snow_, shaders::kSnowVert, shaders::kSnowFrag, VertexLayout::Detail,
+                         "snow")) {
         return false;
     }
 
@@ -273,6 +277,12 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         std::vector<u8> disc;
         texture::buildDevArtShadow(&disc);
         shadowSheet_.upload(disc.data());
+    }
+
+    // snow.png: filled by `setSnowSheet`; none without it.
+    if (!snowSheet_.create(texture::kSnowSheetWidth, texture::kSnowSheetHeight,
+                           Texture::Tiling::Tiled)) {
+        return false;
     }
 
     // The blit's four corners: clip space at 1024 units to the edge, the whole
@@ -349,7 +359,8 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         && bodyHeldBuf_[1].create(kMaxCarriedVertices, kDetail)
         && waterOverlayBuf_.create(render::kWaterOverlayVertices, kDetail)
         && fireOverlayBuf_.create(render::kFireOverlayVertices, kDetail)
-        && shadowBuf_.create(render::kShadowMaxVertices, kDetail);
+        && shadowBuf_.create(render::kShadowMaxVertices, kDetail)
+        && snowBuf_.create(render::kSnowMaxVertices, kDetail);
     if (!buffers) {
         logPrintf("renderer: no memory for the frame buffers");
         return false;
@@ -577,6 +588,15 @@ bool Renderer::setCloudSheet(const std::vector<u8>& rgba)
     return hasCloudSheet_;
 }
 
+bool Renderer::setSnowSheet(const std::vector<u8>& rgba)
+{
+    hasSnowSheet_ = rgba.size() == texture::kSnowSheetBytes && snowSheet_.valid();
+    if (hasSnowSheet_) {
+        snowSheet_.upload(rgba.data());
+    }
+    return hasSnowSheet_;
+}
+
 bool Renderer::setWaterOverlay(const std::vector<u8>& overlayRgba)
 {
     hasWaterOverlay_ =
@@ -642,12 +662,12 @@ void Renderer::entityOrigin(double* x, double* y, double* z) const
 void Renderer::shutdown()
 {
     for (Pipeline* p :
-         {&world_, &worldSolid_, &detail_, &sky_, &outline_, &blit_, &cloud_, &shadow_}) {
+         {&world_, &worldSolid_, &detail_, &sky_, &outline_, &blit_, &cloud_, &shadow_, &snow_}) {
         destroyProgram(&p->program);
         *p = Pipeline{};
     }
     for (Texture* t : {&terrain_, &cube_, &lightmap_, &items_, &entity_, &art_, &armour_,
-                       &particleSheet_, &font_, &waterOverlay_}) {
+                       &particleSheet_, &font_, &waterOverlay_, &snowSheet_}) {
         t->destroy();
     }
     hasItemSheet_ = false;
@@ -656,6 +676,7 @@ void Renderer::shutdown()
     hasArmourSheet_ = false;
     hasParticleSheet_ = false;
     hasWaterOverlay_ = false;
+    hasSnowSheet_ = false;
     skyVerts_.destroy();
     cloudGrid_.destroy();
     cloudGridVertices_ = 0;
@@ -760,7 +781,7 @@ void Renderer::prepareEntities()
     for (Scratch* b : {&itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &tntFlashBuf_,
                        &paintingBuf_, &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_,
                        &mobBuf_, &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_,
-                       &bodyHeldBuf_[0], &bodyHeldBuf_[1], &shadowBuf_}) {
+                       &bodyHeldBuf_[0], &bodyHeldBuf_[1], &shadowBuf_, &snowBuf_}) {
         b->clear();
     }
     itemTerrainCount_ = 0;
@@ -1085,6 +1106,24 @@ void Renderer::prepareEntities()
         shadowBuf_.wrote(frameParity_,
                          render::buildShadows(*scene_.world, casters, eyeX_, eyeY_, eyeZ_, ox, oy,
                                               oz, partial_, verts, shadowBuf_.max(), &view));
+    }
+
+    // **Falling snow**, `EntityRenderer.renderSnow`: only in a world that rolled `SnowCovered`.
+    // The jar picks the columns from the camera entity's current position and
+    // places them from its interpolated one; this has only the interpolated one,
+    // so the cell choice and the fade lag by at most one tick of movement.
+    if (scene_.world != nullptr && hasSnowSheet_ && snowBuf_.valid()) {
+        render::SnowView snow;
+        snow.posX = snow.camX = eyeX_;
+        snow.posY = snow.camY = eyeY_;
+        snow.posZ = snow.camZ = eyeZ_;
+        snow.originX = ox;
+        snow.originY = oy;
+        snow.originZ = oz;
+        snow.ticks = cloudTicks_;
+        snow.partial = partial_;
+        auto* verts = static_cast<mesh::DetailVertex*>(snowBuf_.write(frameParity_));
+        snowBuf_.wrote(frameParity_, render::buildSnow(*scene_.world, snow, verts, snowBuf_.max()));
     }
 
     // **Not into `stats_`**, which `App` resets between the build and the two
@@ -1548,6 +1587,34 @@ void Renderer::drawClouds()
               u32(cloudGridVertices_));
     stats_.drawCalls += 2;
     stats_.quads += usize(cloudGridVertices_) / 2;
+    gfx::blendOff();
+}
+
+// **`EntityRenderer.renderSnow` (iq.h)**: crossed quads round the camera, blended,
+// alpha-tested, no fog, drawn after the clouds and before the hand. Depth writes
+// stay on, as the jar leaves them.
+void Renderer::drawSnow()
+{
+    if (snowBuf_.count() < 4 || !snow_.loaded || !hasSnowSheet_ || scene_.world == nullptr) {
+        return;
+    }
+    double ox = 0.0, oy = 0.0, oz = 0.0;
+    entityOrigin(&ox, &oy, &oz);
+    bind(snow_);
+    setMvp(snow_, viewProjection_);
+    setOrigin(snow_, float(ox - double(originChunkX_) * 16.0), float(oy),
+              float(oz - double(originChunkZ_) * 16.0));
+    setAlphaTest(true);
+    if (snow_.sAtlas >= 0) {
+        gfx::bindTexture(snow_.sAtlas, snowSheet_.id(), Sampler::Repeat);
+    }
+    gfx::depth(true, true, gfx::Compare::LessEqual);
+    gfx::cull(false);
+    gfx::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    gfx::draw(snowBuf_.buffer(frameParity_), VertexLayout::Detail, Primitive::Quads, 0,
+              u32(snowBuf_.count()));
+    ++stats_.drawCalls;
+    stats_.quads += usize(snowBuf_.count()) / 4;
     gfx::blendOff();
 }
 
@@ -2022,6 +2089,8 @@ void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& dis
     MC_GPU_MARK("selection");
     drawClouds();
     MC_GPU_MARK("clouds");
+    drawSnow();
+    MC_GPU_MARK("snow");
     // **The last thing in the world and the first thing in front of it**, which
     // is where `EntityRenderer.renderWorld` leaves it: after everything the
     // world has and before the GUI.

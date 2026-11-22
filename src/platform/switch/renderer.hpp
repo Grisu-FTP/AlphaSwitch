@@ -287,6 +287,8 @@ public:
     bool setShadowSheet(const std::vector<u8>& rgba);
     // The pack's clouds.png (256 x 256 RGBA), or empty for none -- and then no clouds.
     bool setCloudSheet(const std::vector<u8>& rgba);
+    // The pack's snow.png (64 x 256 RGBA), or empty for none -- and then no snowfall.
+    bool setSnowSheet(const std::vector<u8>& rgba);
     // One call per game tick, as RenderGlobal's own counter; reset when the world closes.
     void advanceCloudTicks(int ticks) { cloudTicks_ += ticks; }
     void setEffects(bool shadows, bool clouds)
@@ -367,6 +369,8 @@ private:
     void drawSky();
     // RenderGlobal.renderClouds, after the translucent pass. See core/render/cloud_mesh.hpp.
     void drawClouds();
+    // Falling snow in a `SnowCovered` world: `EntityRenderer.renderSnow` (iq.h). See core/render/snow_mesh.hpp.
+    void drawSnow();
     // Entity shadows, before the entity pass: ak.c in the jar. See core/render/shadow_mesh.hpp.
     void drawShadows();
     void drawPass(const render::ChunkRenderer& chunks, Pass pass);
@@ -411,7 +415,7 @@ private:
 
     Config config_;
     float fogChunks_ = 0.0f;  // see setFogChunks
-    Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_, cloud_, shadow_;
+    Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_, cloud_, shadow_, snow_;
     // The pipeline `bind` last made current: the alpha test and the draws read it.
     const Pipeline* current_ = nullptr;
     const GlVboAllocator* allocator_ = nullptr;
@@ -431,7 +435,12 @@ private:
     bool hasCloudSheet_ = false;
     VertexStore cloudGrid_;
     int cloudGridVertices_ = 0;
-    // `RenderGlobal.x`: ticks since the world was opened.
+    // snow.png from the pack, and the columns built for it each frame.
+    Texture snowSheet_;
+    bool hasSnowSheet_ = false;
+    Scratch snowBuf_;
+    // `RenderGlobal.x`: ticks since the world was opened. The snow's own counter
+    // (`EntityRenderer.j`) is the same count from the same moment.
     int cloudTicks_ = 0;
     float cloudColour_[4] = {1, 1, 1, 1};
     // **The rows of each atlas that a tile push has rewritten**, as a half-open

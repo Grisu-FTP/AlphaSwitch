@@ -637,6 +637,14 @@ public:
 
     void setServedAreas(const ServedArea* areas, int count);
 
+    // **Ground the world itself needs**, as against ground a guest stands on: a
+    // sapling's tree reaching past the loaded square. Holds the columns within
+    // `radius` of the chunk as one more served area for a few seconds, which
+    // generates and ticks them exactly as a guest's would be, and lets them go
+    // again (saved, if the tree changed them) once nobody asks. Asked every
+    // poll while something waits, so the hold lasts as long as the wait does.
+    void demandArea(i32 chunkX, i32 chunkZ, int radius);
+
     // A column from a served area, or null. Separate from `residentColumn`
     // because the two answer different questions -- "is it on the screen" and
     // "does this process have it" -- and only the second one is what a server
@@ -1346,6 +1354,20 @@ private:
     };
     std::unordered_map<i64, ServedColumn> served_;
     ServedArea servedAreas_[kMaxServedAreas] = {};
+    // What `setServedAreas` was last given, and the demanded areas beside it;
+    // `servedAreas_` is the two together, host's first.
+    ServedArea hostAreas_[kMaxServedAreas] = {};
+    int hostAreaCount_ = 0;
+    static constexpr int kMaxDemands = 2;
+    static constexpr int kDemandFrames = 600;
+    struct Demand {
+        ServedArea area;
+        int ttl = 0;
+    };
+    Demand demands_[kMaxDemands] = {};
+    int demandCount_ = 0;
+    void installServedAreas(const ServedArea* areas, int count);
+    void applyServedAreas();
     int servedAreaCount_ = 0;
     int servedOwed_ = 0;
     // Counted over the current pass; published into `servedOwed_` when it wraps.
@@ -1749,6 +1771,7 @@ private:
     void enforceMemoryBudget(ChunkRenderer& renderer);
 
     static world::ChunkColumn* tickColumn(void* ctx, i32 chunkX, i32 chunkZ);
+    static void tickDemand(void* ctx, i32 chunkX, i32 chunkZ, int radius);
     static void tickBlockChanged(void* ctx, i32 x, int y, i32 z);
 
     // Recomputes the masks of the sections `tickBlockChanged` marked and hands

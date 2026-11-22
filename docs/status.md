@@ -3292,8 +3292,7 @@ and death, leaf decay, sapling and crop growth, flower and mushroom placement, f
 reverting, sugar cane, cactus, ice, both snows, torch support, sand and gravel falling, **the fluids, fire,
 and all of redstone but its inputs** -- wire, torch, ore, lever, button, pressure plate and door.
 Not ported: **the inputs themselves** (pressing, flipping, an entity on a plate, opening a door by
-hand), **rails**, and **a sapling actually becoming a tree** (both generators exist but write through `PopulationView`, so it wants an adapter
-rather than a call), and TNT, sponge and the tile-entity ticks.
+hand), **rails**, and TNT, sponge and the tile-entity ticks.
 
 #### The fluids, and the one thing about them that matters on this console
 

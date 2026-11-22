@@ -2,6 +2,33 @@
 
 Last verified: 2026-11-22. A compact handoff, not a substitute for inspecting the current diff.
 
+## Jar-parity fixes (2026-11-22)
+
+Checked against the a1.1.2_01 client jar and fixed (host suite passes, new tests in `tick_test.cpp`):
+
+* **Saplings grow.** `BlockSapling.updateTick` (`dt`): at metadata 15 the cell is cleared (`setBlock`), `WorldGenTrees` runs,
+  or `WorldGenBigTree` on `nextInt(10) == 0`, with the tick's Random at the sapling's cell, and the sapling is put back if
+  the generator declines. `PopulationView` has a live mode (`resetLive`) so the same generators write into the `TickWorld`
+  (`impl/worldgen/alpha_nobiome/sapling_tree.*`, reached as `mcver::growTreeInWorld`). A tree that reaches an unloaded
+  chunk used to be cut off; now a sapling whose tree would reach ground that is not resident **asks for it** and waits:
+  `growSapling` peeks the big-tree draw, and if `chunksExist` fails it calls `TickWorld::demandColumns` -> `TickAccess::demand`
+  -> `WorldStreamer::demandArea`, a served area (radius 1, ~10 s, refreshed while waiting) that the worker generates
+  and `tickColumn` answers from. `TickWorld::growthWaits_` polls every 10 ticks (max ~1 min). The jar generates the
+  chunk synchronously; this is the asynchronous equivalent. No demand hook (tests) = grow with what is loaded.
+* **Breaking a powered lever/button/plate updates the circuit** (`blockRemoved`): lever and button with bit 8 notify
+  their own cell and the cell they hang from; a plate with metadata > 0 notifies its own cell and the one below.
+* **Cave sound** minimum distance is `> 2` blocks (the jar tests the *squared* distance against 4.0). Doc fixed.
+* **Falling snow** (`EntityRenderer.renderSnow`, `iq.h(F)V`, called when `world.snowCovered`): `core/render/snow_mesh`
+  builds two crossed quads per cell in a 21x21 square (fancy graphics' radius 10, the jar default) from
+  `max(eyeY-10, precipitationHeight)` to `max(eyeY+10, ...)`, UVs scrolled by `ticks`/per-cell `Random` seeded from the cell,
+  colour = `lightBrightness` at y=128, alpha `(1-(d/10)^2)*0.7`. `Renderer::drawSnow` (after clouds, `shaders/snow.*`, repeat
+  sampler, no fog, depth writes on as the jar leaves them). **Needs `snow.png` from the pack/imported jar** (`texture::buildSnowSheet`,
+  resampled to 64x256); none without it. Differences: the jar picks cells from the entity's *current* position and places
+  them from the interpolated one, this uses the interpolated one for both; UVs are wrapped by whole repeats to fit 16 bits.
+  Host-tested mesh only -- **the renderer/shader/app wiring is Switch-only code that was not compiled here.** The jar's rain-splash
+  particles (`iq.c`, class `nf`, gated by `Minecraft.J`) are not ported.
+* **Not done: chunk `Entities` lists.** Entities are still saved in `3DAlphaEntities` only (see below).
+
 ## Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
 
 Options -> "Graphics..." (`Screen::Graphics`) now holds render distance, docked/handheld 3D resolution and FPS, GUI scale

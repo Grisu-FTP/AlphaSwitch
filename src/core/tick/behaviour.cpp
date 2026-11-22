@@ -12,6 +12,7 @@
 #include "core/tick/tick_world.hpp"
 #include "core/util/math_helper.hpp"
 #include "core/world/tile_entity.hpp"
+#include "version_slots.hpp"
 
 namespace mc::tick {
 
@@ -568,16 +569,12 @@ void leavesTick(TickWorld& world, i32 x, int y, i32 z, BlockId self, JavaRandom&
 
 // a method of another original class -- BlockSapling.updateTick.
 //
-// **Half implemented, and the missing half is named.** The metadata counter
-// and the light and roll conditions are exactly the original's. What is not
-// wired is the last step: at metadata 15 a1.1.2 clears the cell and runs
-// `WorldGenTrees`, or `WorldGenBigTree` on a one-in-ten roll, putting the
-// sapling back if the generator declines. Both generators exist in this tree
-// -- `src/impl/worldgen/alpha_nobiome/trees.cpp` and `big_tree.cpp` -- but
-// they write through `PopulationView`, a window sized and positioned for
-// population, and handing them a live world is an adapter rather than a call.
-// Until that exists the counter saturates at 15 and the sapling stays a
-// sapling, which is visibly wrong and deliberately not hidden.
+// The metadata counts up to 15 on a one-in-five roll in light 9 or more. On the
+// roll after that the cell is cleared (`setBlock`, no notification), a
+// `WorldGenTrees` is made, replaced by a `WorldGenBigTree` on `nextInt(10) == 0`,
+// and run at the sapling's own cell with the tick's Random; if it declines the
+// sapling is put back. The put-back is `setBlock(x, y, z, id)` -- and so is
+// the clear -- so what happens to the metadata is `TickWorld::setBlockRaw`'s.
 void saplingTick(TickWorld& world, i32 x, int y, i32 z, BlockId self, JavaRandom& rand)
 {
     checkPlantChange(world, x, y, z, self);
@@ -587,7 +584,14 @@ void saplingTick(TickWorld& world, i32 x, int y, i32 z, BlockId self, JavaRandom
     if (rand.nextInt(5) != 0) return;
 
     const u8 age = world.dataAt(x, y, z);
-    if (age < 15) world.setDataRaw(x, y, z, u8(age + 1));
+    if (age < 15) {
+        world.setDataRaw(x, y, z, u8(age + 1));
+        return;
+    }
+
+    // The roll is won. If the tree's ground is not there yet the sapling waits
+    // for it rather than being cut off at the edge of what is loaded.
+    if (!growSapling(world, x, y, z, self, rand)) world.addGrowthWait(x, y, z);
 }
 
 // `BlockCrops`'s method -- BlockCrops.updateTick.
@@ -1405,6 +1409,33 @@ void chestRemoved(TickWorld& world, i32 x, int y, i32 z)
 
 }  // namespace
 
+bool growSapling(TickWorld& world, i32 x, int y, i32 z, BlockId self, JavaRandom& rand)
+{
+    // **Peek at the draw that picks the tree, so the footprint is known before
+    // anything is spent.** The jar generates a missing chunk on the spot; here
+    // generation is asynchronous, so a tree that would cross into ground that
+    // is not resident asks for it and waits. A big tree reaches 16 blocks, an
+    // ordinary one 2 plus the canopy.
+    JavaRandom peek = rand;
+    const bool big = peek.nextInt(10) == 0;
+    const int reach = big ? 16 : 3;
+    if (!world.chunksExist(x - reach, 0, z - reach, x + reach, 127, z + reach) &&
+        world.demandColumns(x >> 4, z >> 4, 1)) {
+        return false;
+    }
+
+    // `BlockSapling.updateTick`: the cell is cleared (`setBlock`, no
+    // notification), a `WorldGenTrees` is made, replaced by a `WorldGenBigTree`
+    // on `nextInt(10) == 0`, and run at the sapling's own cell with the tick's
+    // Random; if it declines the sapling is put back.
+    world.setBlockRaw(x, y, z, kAir);
+    rand.nextInt(10);
+    if (!mcver::growTreeInWorld(world, rand, x, y, z, big)) {
+        world.setBlockRaw(x, y, z, self);
+    }
+    return true;
+}
+
 void blockRemoved(TickWorld& world, i32 x, int y, i32 z, BlockId old)
 {
     switch (block::def(old).tick) {
@@ -1424,6 +1455,14 @@ void blockRemoved(TickWorld& world, i32 x, int y, i32 z, BlockId old)
         break;
     case TickBehaviour::RedstoneTorch:
         redstoneTorchRemoved(world, x, y, z, old);
+        break;
+    case TickBehaviour::Lever:
+    case TickBehaviour::Button:
+        switchRemoved(world, x, y, z, old);
+        break;
+    case TickBehaviour::PressurePlateAll:
+    case TickBehaviour::PressurePlateMobs:
+        plateRemoved(world, x, y, z, old);
         break;
     case TickBehaviour::Sponge:
         spongeRemoved(world, x, y, z);

@@ -608,9 +608,6 @@ running jar over every constructed block:
 
 Named here rather than left to be discovered. Each is a subsystem, not a rule:
 
-- **A sapling becoming a tree**: the counter and its conditions are ported; the last step runs
-  `WorldGenTrees` or `WorldGenBigTree`, and both write through `PopulationView` rather than through
-  a live world. It needs an adapter, not a call.
 - The tile-entity ticks (furnace, mob spawner). **Not TNT any more**: `q` has no `updateTick` at
   all, and all four of the things that light it -- a break, a fire, a blast and a neighbour going
   live -- are ported, into `EntityTNTPrimed` (`core/entity/primed_tnt.hpp`). **Not sponge**: `BlockSponge`'s field walks a 5x5x5 box

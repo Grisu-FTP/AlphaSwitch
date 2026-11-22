@@ -19,6 +19,7 @@
 #include "core/texture/pack_list.hpp"
 #include "core/texture/cloud_image.hpp"
 #include "core/texture/shadow_image.hpp"
+#include "core/texture/snow_image.hpp"
 #include "core/texture/particle_sheet.hpp"
 #include "core/texture/png.hpp"
 #include "core/texture/skin_list.hpp"
@@ -910,6 +911,8 @@ void App::applyPack(const std::string& name)
     std::vector<u8> cloudSheet;
     // `shadow.png`: the pack's, else a stand-in disc of the same shape.
     std::vector<u8> shadowSheet;
+    // `snow.png`, the falling snow. Empty without one, and then it does not fall.
+    std::vector<u8> snowSheet;
 
     if (!name.empty()) {
         const std::string path = texture::packPath(texture::kPacksDir, name);
@@ -956,6 +959,7 @@ void App::applyPack(const std::string& name)
             texture::buildWaterOverlay(fs_, path, &waterOverlay);
             texture::buildCloudSheet(fs_, path, &cloudSheet);
             texture::buildShadowSheet(fs_, path, &shadowSheet);
+            texture::buildSnowSheet(fs_, path, &snowSheet);
             logPrintf("pack: %s", name.c_str());
         }
     }
@@ -1049,6 +1053,7 @@ void App::applyPack(const std::string& name)
     renderer_->setParticleSheet(particleSheet);
     renderer_->setWaterOverlay(waterOverlay);
     renderer_->setCloudSheet(cloudSheet);
+    renderer_->setSnowSheet(snowSheet);
     if (shadowSheet.empty()) {
         texture::buildShadowSheet(fs_, "", &shadowSheet);
     }

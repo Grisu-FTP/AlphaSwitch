@@ -85,7 +85,8 @@ public:
     // number of a1.1.2 GUI pixels the list has, and `h - 22` therefore lands a
     // border above the bottom of the panel rather than on it. Zero is the
     // original's own layout, to the pixel.
-    void open(List* list, int screenWidth, int screenHeight, int borderPercent = 0);
+    void open(List* list, int screenWidth, int screenHeight, int borderPercent = 0,
+              int scalePercent = 100);
 
     // A textured quad at GUI pixels (x, y, w, h), cut from (u, v, uw, vh) of a
     // `sheetWidth` x `sheetHeight` texture, tinted `argb`.
@@ -119,6 +120,8 @@ public:
 
     static void scaledResolution(int width, int height, int* scale, int* scaledWidth,
                                  int* scaledHeight);
+    // The scale `open` will use: a1.1.2's, times `scalePercent`, rounded to whole device pixels.
+    static int scaleFor(int width, int height, int scalePercent);
 
 private:
     mesh::DetailVertex* reserve(List* list, const Texture* texture, Blend blend, int vertices);

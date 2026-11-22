@@ -226,12 +226,10 @@ bool App::init()
     // **The list laid out once here**, so everything that measures in GUI
     // pixels -- a centred container window -- has real numbers on the first
     // frame rather than on the first draw.
-    gui_->open(&list_, tvWidth_, tvHeight_, settings_.tvBorder);
+    gui_->open(&list_, tvWidth_, tvHeight_, settings_.tvBorder, settings_.guiScale);
     // The icons are rasterised for the GUI scale -- a1.1.2's ScaledResolution,
     // which is 4 docked at 1080p and 2 in the hand at 720p.
-    int tvScale = 1, scaledWidth = 0, scaledHeight = 0;
-    GuiDraw::scaledResolution(tvWidth_, tvHeight_, &tvScale, &scaledWidth, &scaledHeight);
-    hud_->setIconScale(tvScale);
+    hud_->setIconScale(list_.scale);
 
     // **Audio, and nothing to dump for it**: audout is part of the system
     // software. The resources folder is the player's own, in a1.1.2's layout,
@@ -1782,7 +1780,8 @@ void App::frame(float dt)
 
     // The menus take the pad whenever one is up.
     if (mode_ == Mode::Menu || mode_ == Mode::Paused || mode_ == Mode::Dead) {
-        const MenuResult result = menu_->update(menuInput(pad, dt), tvWidth_, tvHeight_);
+        const MenuResult result = menu_->update(menuInput(pad, dt), list_.scale, list_.width, list_.height,
+                                                   list_.originX, list_.originY);
         switch (result) {
         case MenuResult::PlayWorld:
             if (openWorld()) {
@@ -1850,6 +1849,7 @@ void App::frame(float dt)
             break;
         case MenuResult::SettingsChanged:
             applyLook();
+            hud_->setIconScale(GuiDraw::scaleFor(tvWidth_, tvHeight_, settings_.guiScale));
             gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
                           settings_.handheldFpsLimit);
             if (sound_ != nullptr) {
@@ -2434,9 +2434,7 @@ void App::refreshDisplay()
     tvWidth_ = gfx::width();
     tvHeight_ = gfx::height();
     tvAspect_ = float(tvWidth_) / float(tvHeight_);
-    int scale = 1, scaledWidth = 0, scaledHeight = 0;
-    GuiDraw::scaledResolution(tvWidth_, tvHeight_, &scale, &scaledWidth, &scaledHeight);
-    hud_->setIconScale(scale);
+    hud_->setIconScale(GuiDraw::scaleFor(tvWidth_, tvHeight_, settings_.guiScale));
     if (renderer_ != nullptr) {
         renderer_->setViewportHeight(tvHeight_);
     }
@@ -2633,7 +2631,7 @@ void App::draw()
     gui_->begin();
     // **The border is the player's call**: a television crops, and a handheld
     // does not -- the row defaults to off.
-    gui_->open(&list_, tvWidth_, tvHeight_, settings_.tvBorder);
+    gui_->open(&list_, tvWidth_, tvHeight_, settings_.tvBorder, settings_.guiScale);
     GuiDraw::List* list = &list_;
     if (hudShown) {
         hud_->build(*gui_, list, hudState);

@@ -116,6 +116,11 @@ struct GameSettings {
     // everything else the player chose is.
     int tvBorder = 0;
 
+    // **The GUI scale as a percent of a1.1.2's own ScaledResolution** (100 = what the original
+    // would pick for the panel). `kMinGuiScale` to `kMaxGuiScale`; the platform layer turns it into
+    // a whole number of device pixels per GUI pixel so text and icons stay sharp. Key `gui_scale`.
+    int guiScale = 100;
+
     // **How tall the world is drawn, in lines, with the console docked: 0 = native, 2160
     // (4K and 1440, the Switch 2 only), 1080, 720, 480 or 240.** Native is whatever mode the console is set
     // to output; a smaller number renders the world at that height and scales it up to the
@@ -201,6 +206,12 @@ inline constexpr int kDefaultAutosaveSeconds = 45;
 // scaled screen can spare would be a setting that breaks the screens it is
 // meant to rescue. See `GameSettings::tvBorder`.
 inline constexpr int kMaxTvBorder = 8;
+
+// **The GUI scale row's range and step**, in percent of the automatic scale. 50 halves it (more
+// room); 150 is half again as big; the menus scroll to fit.
+inline constexpr int kMinGuiScale = 50;
+inline constexpr int kMaxGuiScale = 150;
+inline constexpr int kGuiScaleStep = 25;
 
 // **The render heights the docked row offers**, after "native" (0). 2160 is the
 // Switch 2's 4K: the world is drawn at the panel's own size and the console is kept at

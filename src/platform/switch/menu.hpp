@@ -262,7 +262,9 @@ public:
     void setScore(int score) { score_ = score; }
     void setLoading(const std::string& title, const std::string& stage, int percent);
 
-    MenuResult update(const MenuInput& input, int drcWidth, int drcHeight);
+    // `scale`, `w`, `h` and the origin are the GUI list's own (GuiDraw::List), so layout and touch
+    // match what is drawn whatever the border and GUI scale are.
+    MenuResult update(const MenuInput& input, int scale, int w, int h, int originX, int originY);
 
     // ---------------------------------------------------------------------
     // The second screen's picture -- platform/switch/menu_preview.hpp.
@@ -393,6 +395,7 @@ private:
     void refreshJars();
     std::string packLabel() const;
     // "Off", or the percentage of each television edge being kept clear.
+    std::string guiScaleLabel() const;
     std::string tvBorderLabel() const;
     // "Off", "2x" or "4x".
     std::string tvRenderHeightLabel() const;

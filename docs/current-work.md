@@ -2,6 +2,13 @@
 
 Last verified: 2026-11-20. A compact handoff, not a substitute for inspecting the current diff.
 
+## GUI scale row (2026-11-22)
+
+`gui_scale` (50-150 %, step 25, default 100) above "Screen border". Percent of a1.1.2's ScaledResolution, rounded to whole
+device pixels (`GuiDraw::scaleFor`) so text stays sharp; HUD icons re-rasterise on change. `Menu::update` now takes the
+GUI list's scale/size/origin (it used to recompute the unbordered size, so touch ignored border). Menus scroll to fit.
+Host suite passes, NRO builds; **not run on hardware.**
+
 ## Snowballs, snow layers, ice (2026-11-20)
 
 Three bugs, all read from the jar (`fd` snow layer, `he` ice, `bp`/`ao` snowball item/entity):

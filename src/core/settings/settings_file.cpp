@@ -94,6 +94,15 @@ bool loadSettings(io::FileSystem& fs, const char* path, GameSettings* out)
             }
             continue;
         }
+        if (key == "gui_scale") {
+            int percent = 0;
+            if (parseInt(value, &percent)) {
+                out->guiScale = percent < kMinGuiScale ? kMinGuiScale
+                                                       : (percent > kMaxGuiScale ? kMaxGuiScale
+                                                                                 : percent);
+            }
+            continue;
+        }
         if (key == "tv_render_height") {
             int lines = 0;
             if (parseInt(value, &lines)) {
@@ -228,6 +237,8 @@ bool saveSettings(io::FileSystem& fs, const char* path, const GameSettings& sett
     std::snprintf(line, sizeof(line), "swap_screens=%d\n", settings.swapScreens ? 1 : 0);
     text += line;
     std::snprintf(line, sizeof(line), "tv_border=%d\n", settings.tvBorder);
+    text += line;
+    std::snprintf(line, sizeof(line), "gui_scale=%d\n", settings.guiScale);
     text += line;
     std::snprintf(line, sizeof(line), "tv_render_height=%d\n", settings.tvRenderHeight);
     text += line;

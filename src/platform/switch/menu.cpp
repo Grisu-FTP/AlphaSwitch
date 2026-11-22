@@ -93,6 +93,7 @@ enum : int {
     kOptDistance = 600,
     kOptSensitivity,
     kOptControls,
+    kOptGuiScale,
     kOptTvBorder,
     kOptTvRenderHeight,
     kOptFpsLimit,
@@ -382,6 +383,13 @@ void Menu::refreshJars()
     texture::listJars(*fs_, dirs, 2, &jars_);
 }
 
+std::string Menu::guiScaleLabel() const
+{
+    char text[8];
+    std::snprintf(text, sizeof(text), "%d%%", settings_ != nullptr ? settings_->guiScale : 100);
+    return text;
+}
+
 std::string Menu::tvBorderLabel() const
 {
     if (settings_ == nullptr || settings_->tvBorder <= 0) {
@@ -663,6 +671,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
 #ifdef __SWITCH2__
         value(kOptHandheldFpsLimit, "Handheld FPS limit", handheldFpsLimitLabel());
 #endif
+        value(kOptGuiScale, "GUI scale", guiScaleLabel());
         value(kOptTvBorder, "Screen border", tvBorderLabel());
         value(kOptPack, "Texture pack", packLabel(), true, 1);
         value(kOptSkin, "Skin", skinLabel(), true, 1);
@@ -972,6 +981,9 @@ std::string Menu::explainRow(int id) const
         return "Which stick walks and which one turns.\n\xC2\xA7\x37"
                "Default: left walks, right looks.\n\xC2\xA7\x37"
                "ZR digs, ZL places, A jumps, L/R change slot.";
+    case kOptGuiScale:
+        return "How big the menus, hotbar and text are.\n\xC2\xA7\x37"
+               "100% is the original's own size for this screen.";
     case kOptTvBorder:
         return "Keeps the edges of the screen clear.\n\xC2\xA7\x37"
                "Raise it if the hotbar runs off the bottom:\n\xC2\xA7\x37"
@@ -2044,6 +2056,15 @@ MenuResult Menu::activate(int id, int step)
         settings_->swapSticks = !settings_->swapSticks;
         saveSettings();
         return MenuResult::SettingsChanged;
+    case kOptGuiScale: {
+        int percent = settings_->guiScale + forward * settings::kGuiScaleStep;
+        percent = percent < settings::kMinGuiScale
+                      ? settings::kMinGuiScale
+                      : (percent > settings::kMaxGuiScale ? settings::kMaxGuiScale : percent);
+        settings_->guiScale = percent;
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    }
     case kOptTvBorder: {
         // Two percent a step, and it stops at both ends rather than wrapping:
         // a player who has just found the edge of their picture is adjusting
@@ -2547,10 +2568,9 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
     }
 }
 
-MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
+MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int originX,
+                        int originY)
 {
-    int scale = 1, w = 0, h = 0;
-    GuiDraw::scaledResolution(drcWidth, drcHeight, &scale, &w, &h);
     std::vector<Row> list;
     rows(w, h, &list);
 
@@ -2601,7 +2621,7 @@ MenuResult Menu::update(const MenuInput& input, int drcWidth, int drcHeight)
     // highlight follows the finger, and sliding off a row before the lift
     // enters nothing.
     if ((input.touchHeld || input.touchUp)) {
-        const int id = rowAt(input.touchX / scale, input.touchY / scale, list, w, h);
+        const int id = rowAt((input.touchX - originX) / scale, (input.touchY - originY) / scale, list, w, h);
         int hit = -1;
         for (const Row& row : list) {
             if (row.id == id && row.enabled) {

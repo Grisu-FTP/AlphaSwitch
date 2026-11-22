@@ -98,7 +98,20 @@ void GuiDraw::end()
     }
 }
 
-void GuiDraw::open(List* list, int screenWidth, int screenHeight, int borderPercent)
+int GuiDraw::scaleFor(int width, int height, int scalePercent)
+{
+    int base = 1, w = 0, h = 0;
+    scaledResolution(width, height, &base, &w, &h);
+    const int percent = scalePercent < settings::kMinGuiScale
+                            ? settings::kMinGuiScale
+                            : (scalePercent > settings::kMaxGuiScale ? settings::kMaxGuiScale
+                                                                     : scalePercent);
+    int scale = (base * percent + 50) / 100;
+    return scale < 1 ? 1 : scale;
+}
+
+void GuiDraw::open(List* list, int screenWidth, int screenHeight, int borderPercent,
+                   int scalePercent)
 {
     list->batches.clear();
     list->deviceWidth = screenWidth;
@@ -106,7 +119,9 @@ void GuiDraw::open(List* list, int screenWidth, int screenHeight, int borderPerc
     // **a1.1.2's ScaledResolution over the whole panel**, border or not: the
     // scale is what decides how big a heart is, and a player asking for a
     // border is asking for the overlay to move, not to shrink.
-    scaledResolution(screenWidth, screenHeight, &list->scale, &list->width, &list->height);
+    list->scale = scaleFor(screenWidth, screenHeight, scalePercent);
+    list->width = screenWidth / list->scale;
+    list->height = screenHeight / list->scale;
     const int border = borderPercent < 0
                            ? 0
                            : (borderPercent > settings::kMaxTvBorder ? settings::kMaxTvBorder

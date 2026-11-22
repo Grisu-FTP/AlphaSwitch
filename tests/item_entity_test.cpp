@@ -641,3 +641,23 @@ TEST(handing_thrown_items_to_a_server_leaves_the_servers_own_alone)
     CHECK_EQ(g.items.removeUnowned(), 0);
     CHECK_EQ(g.items.count(), 1);
 }
+
+// `eu`'s two pickup paths both set the stack's `animationsToGo` to 5 (the
+// hotbar's squash-and-stretch), and `eu.b()` takes one off per player tick.
+TEST(a_pickup_starts_the_hotbar_pop_and_ticks_it_down)
+{
+    Inventory inv;
+    CHECK_EQ(inv.addStack(ItemId(4), 3), 0);  // an empty slot
+    const int slot = 0;
+    CHECK_EQ(int(inv.main[slot].animationsToGo), 5);
+    for (int i = 0; i < 5; ++i) {
+        inv.tickAnimations();
+    }
+    CHECK_EQ(int(inv.main[slot].animationsToGo), 0);
+    inv.tickAnimations();  // does not go negative
+    CHECK_EQ(int(inv.main[slot].animationsToGo), 0);
+
+    CHECK_EQ(inv.addStack(ItemId(4), 2), 0);  // merges into the same slot
+    CHECK_EQ(int(inv.main[slot].count), 5);
+    CHECK_EQ(int(inv.main[slot].animationsToGo), 5);
+}

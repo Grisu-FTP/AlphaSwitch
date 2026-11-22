@@ -30,6 +30,7 @@
 #include "core/block/block_def.hpp"
 #include "core/render/chunk_renderer.hpp"
 #include "core/render/fire_overlay.hpp"
+#include "core/render/inside_block_overlay.hpp"
 #include "core/render/held_item.hpp"
 #include "core/net/player_skin.hpp"
 #include "core/render/primed_tnt_mesh.hpp"
@@ -61,6 +62,9 @@ struct Camera {
     float bobWalk = 0.0f;
     float bobAmplitude = 0.0f;
     float bobTilt = 0.0f;
+    // `EntityRenderer.d(F)`: 70, 60 with the head in water, widened toward a
+    // pinch by death. Zero means "use the renderer's configured FOV".
+    float fovDegrees = 0.0f;
 };
 
 // **One frame's worth of dynamic geometry**, double buffered: at most one frame
@@ -251,6 +255,11 @@ public:
     // the water above. `PlayerVitals::fire` above zero and a body to burn; see
     // core/render/fire_overlay.hpp, which the port had never called.
     void setBurning(bool burning) { burning_ = burning; }
+    // **The block over the view while the eye is inside one** -- `ItemRenderer`'s
+    // method, asked after the flames and before the water. `tile` is the terrain
+    // atlas index of the block's side-2 texture, or negative for none. See
+    // core/render/inside_block_overlay.hpp.
+    void setInsideBlock(int tile) { insideBlockTile_ = tile; }
 
     // This frame's view: the matrix and frustum for `camera`, relative to the
     // camera's chunk. Call before ChunkRenderer::beginFrame with frustum().
@@ -387,6 +396,7 @@ private:
     // The flames over the screen while burning -- `ItemRenderer`'s method, straight after
     // the hand. See core/render/fire_overlay.hpp.
     void drawFireOverlay(int width, int height);
+    void drawInsideBlockOverlay(int width, int height);
     // The water over the screen, straight after the flames -- `ItemRenderer`'s method, the
     // last thing `renderOverlays` draws. See core/render/water_overlay.hpp.
     void drawWaterOverlay(int width, int height);
@@ -414,6 +424,8 @@ private:
     void entityOrigin(double* x, double* y, double* z) const;
 
     Config config_;
+    // This frame's vertical FOV, from the camera (see `Camera::fovDegrees`).
+    float fovDegrees_ = 70.0f;
     float fogChunks_ = 0.0f;  // see setFogChunks
     Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_, cloud_, shadow_, snow_;
     // The pipeline `bind` last made current: the alpha test and the draws read it.
@@ -503,6 +515,10 @@ private:
     // only per-frame state the flames need.
     bool burning_ = false;
 
+    // Set by `setInsideBlock`; the quad is rebuilt per frame (the tile changes),
+    // into `insideBlockBuf_`.
+    int insideBlockTile_ = -1;
+
     Scratch outlineBuf_, breakBuf_;
 
     // **The entity buffers.** One per pool, plus the four second passes that
@@ -510,7 +526,7 @@ private:
     // spider's eyes, a cart's cargo block and TNT's white flash.
     Scratch itemBuf_, particleBuf_, fallingBuf_, tntBuf_, tntFlashBuf_, paintingBuf_;
     Scratch arrowBuf_, boatBuf_, cartBuf_, cartBlockBuf_, mobBuf_, mobShellBuf_, mobEyeBuf_;
-    Scratch fireBuf_, signBuf_, heldBuf_, waterOverlayBuf_, fireOverlayBuf_;
+    Scratch fireBuf_, signBuf_, heldBuf_, waterOverlayBuf_, fireOverlayBuf_, insideBlockBuf_;
     // What bodies wear (armour sheet) and carry (terrain and items sheets).
     Scratch bodyArmourBuf_, bodyHeldBuf_[2];
 

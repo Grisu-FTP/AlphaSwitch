@@ -154,10 +154,16 @@ across the fade distance. That is a *library* rule rather than a jar one and it 
 of this that could not be read out of the class file — it is transcribed from what the constant
 means, and named as such in `audio::positionalGain`.
 
-**What is not carried across the seam is stereo.** Panning needs a listener *orientation*, and
-`audio::Backend` has only `playSample(id, gain, pitch)`. So a sound here is attenuated by
-distance and centred, and a footstep behind you sounds like a footstep beside you. The seam is
-where that would be fixed, not the caller.
+**Stereo (2026-11-22).** `audio::Backend::playSamplePanned(id, gain, pitch, pan)` carries a
+-1..1 pan; the default plays centred. `SoundEngine::setListenerYaw` is fed the camera yaw each
+frame. The jar orients the listener from the view entity's yaw alone (`SoundManager`'s
+`setListenerOrientation(-sin y, 0, cos y, 0, 1, 0)`, read from `of.class`), so the right-hand
+axis is `(-cos y, 0, -sin y)` and `audio::positionalPan` is the sine of the azimuth: that axis
+dotted with the unit direction to the source. `audio::panGains` is unity at the centre
+(centred sounds are unchanged) and constant-power across. **Approximation:** OpenAL's own
+panning law and its treatment of sources behind the listener are not transcribed; a sound
+directly behind is centred here. Only effects pan; a record on the streaming voice keeps one
+gain. Switch backend only (the host `.wav` backend plays centred).
 
 ## Interface sounds — `SoundManager`'s method
 
@@ -409,7 +415,6 @@ an oversight:
 | Sound | Blocked on |
 |---|---|
 | Everything not preloaded | A decode queue on the audio worker — see *Effects are loaded before they are asked for*. The list is `audio::preloadEffects` and it is **measured**, not estimated: `--audio-list` against a real resources folder decodes **110 samples / 6.9 MB** since the display tick landed (108 / 6.6 MB after the monsters, 72 / 3.4 MB before them), and `ctr::kMaxSamples` is 128 |
-| Positional panning | A listener orientation the backend seam does not carry. Distance attenuation is transcribed; the stereo placement paulscode does around it is not |
 
 **The ambient cave row left on 2026-11-19.** `TickWorld::ambientCave` is `World`'s method's first block:
 `soundCounter` starts at `nextInt(12000)` (from the LCG seed's generator, so the world's Random stream is not shifted), falls one a tick, and at zero each ticked chunk samples

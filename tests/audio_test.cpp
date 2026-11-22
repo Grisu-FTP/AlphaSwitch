@@ -682,6 +682,15 @@ public:
 
     void update() override {}
 
+    void setListener(double x, double y, double z, float yaw) override
+    {
+        listenerCalls++;
+        lastListener[0] = x; lastListener[1] = y; lastListener[2] = z; lastYaw = yaw;
+    }
+    int listenerCalls = 0;
+    double lastListener[3] = {0, 0, 0};
+    float lastYaw = 0.0f;
+
     struct Play {
         SampleId id;
         float gain;
@@ -697,6 +706,48 @@ public:
 // nothing here may go and read it on the frame that asked. It is the same
 // degradation as an absent resources folder, and this is the path the menus
 // take on a console with no `sound/` on the card.
+// The stereo half of the positional path: the jar's listener faces
+// (-sin yaw, 0, cos yaw), so at yaw 0 it looks down +z and its right hand is -x.
+TEST(aSoundOnTheListenersRightPansRight)
+{
+    CHECK(positionalPan(-3.0, 0.0, 0.0, 0.0f) > 0.99f);   // yaw 0: right is -x
+    CHECK(positionalPan(3.0, 0.0, 0.0, 0.0f) < -0.99f);
+    CHECK(positionalPan(0.0, 0.0, 3.0, 0.0f) > -0.01f && positionalPan(0.0, 0.0, 3.0, 0.0f) < 0.01f);
+    // Facing west (yaw 90: look = -x): right is -z... north is on the right? look
+    // (-1,0,0), up +y: right = (-look.z, 0, look.x) = (0,0,-1).
+    CHECK(positionalPan(0.0, 0.0, -2.0, 90.0f) > 0.99f);
+    // On top of the listener, and straight above: centred.
+    CHECK_EQ(positionalPan(0.0, 0.0, 0.0, 33.0f), 0.0f);
+    CHECK(positionalPan(0.0, 5.0, 0.0, 33.0f) == 0.0f);
+}
+
+// A sound must keep following the listener, so the engine hands the backend the
+// listener (and yaw) every time it moves, not just at the sound's start.
+TEST(theEngineForwardsTheListenerToTheBackend)
+{
+    io::PosixFileSystem fs;
+    RecordingBackend backend;
+    SoundEngine engine(fs, backend, 1);
+    engine.setListenerYaw(90.0f);
+    engine.setListener(1.0, 2.0, 3.0);
+    CHECK_EQ(backend.listenerCalls, 1);
+    CHECK_EQ(backend.lastListener[1], 2.0);
+    CHECK_EQ(backend.lastYaw, 90.0f);
+}
+
+TEST(panGainsAreUnityAtTheCentreAndSilenceTheFarSide)
+{
+    float l = 0.0f, r = 0.0f;
+    panGains(0.0f, &l, &r);
+    CHECK(l > 0.999f && r > 0.999f);
+    panGains(1.0f, &l, &r);
+    CHECK(l < 0.001f && r > 0.999f);
+    panGains(-1.0f, &l, &r);
+    CHECK(l > 0.999f && r < 0.001f);
+    panGains(5.0f, &l, &r);  // clamped
+    CHECK(l < 0.001f && r > 0.999f);
+}
+
 TEST(anEffectThatWasNeverPreloadedIsSilence)
 {
     io::PosixFileSystem fs;

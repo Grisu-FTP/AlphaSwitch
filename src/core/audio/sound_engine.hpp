@@ -69,10 +69,24 @@ float interfaceGain(float volume, float soundVolume);
 //
 // **The falloff itself is the library's, not the jar's.** `ATTENUATION_LINEAR`
 // is paulscode's, and paulscode fades a source linearly to nothing across the
-// distance it is given. That rule is transcribed here; what cannot be is the
-// stereo panning around it, which needs a listener orientation the seam does
-// not carry. So a sound in this port is attenuated by distance and centred.
+// distance it is given. That rule is transcribed here. The stereo placement
+// around it is `positionalPan` / `panGains` below, carried to the backend by
+// `playSamplePanned`.
 float positionalGain(float volume, float distance, float soundVolume);
+
+// **The stereo half of paulscode's 3D source**: where a sound at `(dx, dy, dz)`
+// from the listener sits between the ears, -1 (left) .. 1 (right). The jar
+// orients the listener from the view entity's yaw alone (`SoundManager`'s
+// method: look = (-sin yaw, 0, cos yaw), up = +y), so the right-hand axis is
+// (-cos yaw, 0, -sin yaw) and the pan is the sine of the azimuth: that axis
+// dotted with the unit direction to the source. A source on top of the
+// listener is centred.
+float positionalPan(double dx, double dy, double dz, float listenerYawDegrees);
+
+// Left and right gain for a pan, unity at the centre (a centred sound plays
+// exactly as before) and constant-power across: at hard right the left side is
+// silent and the right is full.
+void panGains(float pan, float* left, float* right);
 
 class SoundEngine {
 public:
@@ -137,6 +151,10 @@ public:
     // listener is at the origin -- which is a real position, so a game that
     // forgets to call it is quiet rather than silent.
     void setListener(double x, double y, double z);
+    // The listener's facing, a1.1.2 yaw degrees (see `positionalPan`); sounds
+    // placed with `playSoundAt` are panned against it.
+    // Call before `setListener` each frame: that is what forwards both to the backend.
+    void setListenerYaw(float yawDegrees) { listenerYaw_ = yawDegrees; }
 
     // How many decoded effects the backend is holding -- the options screen's
     // way of saying whether a click will actually make a noise.
@@ -240,6 +258,7 @@ private:
     double listenerX_ = 0.0;
     double listenerY_ = 0.0;
     double listenerZ_ = 0.0;
+    float listenerYaw_ = 0.0f;
 };
 
 }  // namespace mc::audio

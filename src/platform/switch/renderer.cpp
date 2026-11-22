@@ -359,6 +359,7 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         && bodyHeldBuf_[1].create(kMaxCarriedVertices, kDetail)
         && waterOverlayBuf_.create(render::kWaterOverlayVertices, kDetail)
         && fireOverlayBuf_.create(render::kFireOverlayVertices, kDetail)
+        && insideBlockBuf_.create(render::kInsideBlockOverlayVertices, kDetail)
         && shadowBuf_.create(render::kShadowMaxVertices, kDetail)
         && snowBuf_.create(render::kSnowMaxVertices, kDetail);
     if (!buffers) {
@@ -1376,6 +1377,7 @@ void Renderer::setWorldTime(i64 timeTicks, float partialTicks, world::FogMedium 
 void Renderer::setCamera(const Camera& camera, float aspect)
 {
     aspect_ = aspect > 0.0f ? aspect : aspect_;
+    fovDegrees_ = camera.fovDegrees > 0.0f ? camera.fovDegrees : config_.fovDegrees;
     originChunkX_ = i32(std::floor(camera.x / 16.0));
     originChunkZ_ = i32(std::floor(camera.z / 16.0));
     const Vec3 eye{float(camera.x - double(originChunkX_) * 16.0), float(camera.y),
@@ -1388,7 +1390,7 @@ void Renderer::setCamera(const Camera& camera, float aspect)
     // up to sqrt(2) times further than its edges, so at a diagonal glance a
     // plane at the edge distance sliced through terrain, even mid-polygon.
     const float farPlane = float(config_.meshDistance + 1) * 16.0f * 1.4143f;
-    const Mat4 projection = perspective(config_.fovDegrees, aspect, kNearPlane, farPlane);
+    const Mat4 projection = perspective(fovDegrees_, aspect, kNearPlane, farPlane);
     // The lean goes between the projection and the view, which is where GL put
     // it -- outside the camera's own rotation, inside the projection.
     Mat4 view = lookView(eye, camera.yaw, camera.pitch);
@@ -1663,7 +1665,7 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
         // a third.
         const float lines = worldHeight_ > 0 ? float(worldHeight_) : float(config_.viewportHeight);
         const float focalPixels =
-            lines * 0.5f / std::tan(config_.fovDegrees * (3.14159265358979f / 360.0f));
+            lines * 0.5f / std::tan(fovDegrees_ * (3.14159265358979f / 360.0f));
         const float seam[4] = {kSeamPixels / focalPixels, kSeamFloorBlocks,
                                0.0f, 0.0f};
         if (pipeline.uSeam >= 0) {
@@ -1857,7 +1859,7 @@ void Renderer::drawHeldItem(int width, int height)
         gfx::uniform4(detail_.uFogColour, fogColour_, 1);
     }
     const float farPlane = float(config_.meshDistance + 1) * 16.0f;
-    setMvp(detail_, multiply(perspective(config_.fovDegrees, aspect_, kHeldNearPlane, farPlane),
+    setMvp(detail_, multiply(perspective(fovDegrees_, aspect_, kHeldNearPlane, farPlane),
                              handEffect_));
     setOrigin(detail_, 0.0f, 0.0f, 0.0f);
     if (detail_.sLightmap >= 0) {
@@ -1922,7 +1924,7 @@ void Renderer::drawFireOverlay(int width, int height)
         gfx::uniform4(detail_.uFogColour, fogColour_, 1);
     }
     const float farPlane = float(config_.meshDistance + 1) * 16.0f;
-    setMvp(detail_, perspective(config_.fovDegrees, aspect_, kHeldNearPlane, farPlane));
+    setMvp(detail_, perspective(fovDegrees_, aspect_, kHeldNearPlane, farPlane));
     setOrigin(detail_, 0.0f, 0.0f, 0.0f);
     if (detail_.sLightmap >= 0) {
         gfx::bindTexture(detail_.sLightmap, lightmap_.id(), Sampler::Nearest);
@@ -1948,6 +1950,51 @@ void Renderer::drawFireOverlay(int width, int height)
     // The whole range back, for whatever draws onto this panel next.
     gfx::viewport(0, 0, width, height);
     gfx::depthRange(0.0f, 1.0f);
+}
+
+// **The block over the view** while the eye is inside an opaque one -- the quad the
+// jar draws with the colour 0.1 and blending off, after the flames and before the
+// water. Depth-tested against the hand's slice like the flames, writing none.
+void Renderer::drawInsideBlockOverlay(int width, int height)
+{
+    if (insideBlockTile_ < 0 || !insideBlockBuf_.valid()) {
+        return;
+    }
+    auto* verts = static_cast<mesh::DetailVertex*>(insideBlockBuf_.write(frameParity_));
+    const int count = render::buildInsideBlockOverlay(insideBlockTile_, verts,
+                                                      insideBlockBuf_.max());
+    insideBlockBuf_.wrote(frameParity_, count);
+    if (count < render::kInsideBlockOverlayVertices) {
+        return;
+    }
+
+    bind(detail_);
+    if (detail_.uFog >= 0) {
+        const float clear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        gfx::uniform4(detail_.uFog, clear, 1);
+    }
+    if (detail_.uFogColour >= 0) {
+        gfx::uniform4(detail_.uFogColour, fogColour_, 1);
+    }
+    const float farPlane = float(config_.meshDistance + 1) * 16.0f;
+    setMvp(detail_, perspective(fovDegrees_, aspect_, kHeldNearPlane, farPlane));
+    setOrigin(detail_, 0.0f, 0.0f, 0.0f);
+    if (detail_.sLightmap >= 0) {
+        gfx::bindTexture(detail_.sLightmap, lightmap_.id(), Sampler::Nearest);
+    }
+    if (detail_.sAtlas >= 0) {
+        gfx::bindTexture(detail_.sAtlas, terrain_.id(), Sampler::Nearest);
+    }
+    gfx::viewport(0, 0, width, height);
+    gfx::depthRange(0.0f, 1.0f);
+    gfx::depth(false, false, gfx::Compare::Always);
+    gfx::cull(false);
+    gfx::blendOff();
+    setAlphaTest(false);
+    gfx::draw(insideBlockBuf_.buffer(frameParity_), VertexLayout::Detail, Primitive::Quads, 0,
+              u32(count));
+    ++stats_.drawCalls;
+    stats_.quads += usize(count) / 4;
 }
 
 // **The water over the view** while the head is under it -- `ItemRenderer`'s method, the
@@ -1981,7 +2028,7 @@ void Renderer::drawWaterOverlay(int width, int height)
         gfx::uniform4(detail_.uFogColour, fogColour_, 1);
     }
     const float farPlane = float(config_.meshDistance + 1) * 16.0f;
-    setMvp(detail_, perspective(config_.fovDegrees, aspect_, kHeldNearPlane, farPlane));
+    setMvp(detail_, perspective(fovDegrees_, aspect_, kHeldNearPlane, farPlane));
     setOrigin(detail_, 0.0f, 0.0f, 0.0f);
     if (detail_.sLightmap >= 0) {
         gfx::bindTexture(detail_.sLightmap, lightmap_.id(), Sampler::Nearest);
@@ -2098,6 +2145,8 @@ void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& dis
                  target != nullptr ? target->height() : display.height);
     drawFireOverlay(target != nullptr ? target->width() : display.width,
                     target != nullptr ? target->height() : display.height);
+    drawInsideBlockOverlay(target != nullptr ? target->width() : display.width,
+                           target != nullptr ? target->height() : display.height);
     drawWaterOverlay(target != nullptr ? target->width() : display.width,
                      target != nullptr ? target->height() : display.height);
     MC_GPU_MARK("hand");

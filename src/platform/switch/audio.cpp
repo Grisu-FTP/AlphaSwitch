@@ -1,5 +1,6 @@
 #include "platform/switch/audio.hpp"
 
+#include "core/audio/sound_engine.hpp"
 #include "core/util/worker.hpp"
 #include "platform/switch/log.hpp"
 
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -170,6 +172,16 @@ void AudioOutBackend::mix(i16* out, u32 frames)
             if (voice.pcm == nullptr) {
                 continue;
             }
+            if (voice.positional) {
+                const double dx = voice.sx - listenerX_;
+                const double dy = voice.sy - listenerY_;
+                const double dz = voice.sz - listenerZ_;
+                voice.gain = audio::positionalGain(
+                    voice.volume, float(std::sqrt(dx * dx + dy * dy + dz * dz)),
+                    voice.soundVolume);
+                audio::panGains(audio::positionalPan(dx, dy, dz, listenerYaw_), &voice.left,
+                                &voice.right);
+            }
             for (u32 i = 0; i < frames; ++i) {
                 const u64 whole = u64(voice.position);
                 if (whole + 1 >= voice.frames) {
@@ -179,9 +191,8 @@ void AudioOutBackend::mix(i16* out, u32 frames)
                 const float frac = float(voice.position - double(whole));
                 const float s = float(voice.pcm[whole])
                                 + (float(voice.pcm[whole + 1]) - float(voice.pcm[whole])) * frac;
-                const int v = int(s * voice.gain);
-                accumulator[i * 2] += v;
-                accumulator[i * 2 + 1] += v;
+                accumulator[i * 2] += int(s * voice.gain * voice.left);
+                accumulator[i * 2 + 1] += int(s * voice.gain * voice.right);
                 voice.position += voice.step;
             }
         }
@@ -346,6 +357,11 @@ audio::SampleId AudioOutBackend::addSample(const audio::Sample& sample)
 
 void AudioOutBackend::playSample(audio::SampleId id, float gain, float pitch)
 {
+    playSamplePanned(id, gain, pitch, 0.0f);
+}
+
+void AudioOutBackend::playSamplePanned(audio::SampleId id, float gain, float pitch, float pan)
+{
     if (!ready_ || id < 0 || usize(id) >= samples_.size() || gain <= 0.0f) {
         return;
     }
@@ -363,6 +379,38 @@ void AudioOutBackend::playSample(audio::SampleId id, float gain, float pitch)
     voice.position = 0.0;
     voice.step = double(rate) / double(kOutputRate);
     voice.gain = gain;
+    voice.positional = false;
+    audio::panGains(pan, &voice.left, &voice.right);
+}
+
+void AudioOutBackend::playSampleAt(audio::SampleId id, float pitch, float volume,
+                                   float soundVolume, double x, double y, double z, float gain0,
+                                   float pan0)
+{
+    // Effects are only played from the main thread, so `nextVoice_` moving is
+    // exactly "the sample was accepted"; a refusal leaves it alone.
+    const usize before = nextVoice_;
+    playSamplePanned(id, gain0, pitch, pan0);
+    std::lock_guard<std::mutex> lock(voiceMutex_);
+    if (nextVoice_ == before) {
+        return;
+    }
+    Voice& voice = voices_[(nextVoice_ + kEffectVoices - 1) % kEffectVoices];
+    voice.positional = true;
+    voice.volume = volume;
+    voice.soundVolume = soundVolume;
+    voice.sx = x;
+    voice.sy = y;
+    voice.sz = z;
+}
+
+void AudioOutBackend::setListener(double x, double y, double z, float yawDegrees)
+{
+    std::lock_guard<std::mutex> lock(voiceMutex_);
+    listenerX_ = x;
+    listenerY_ = y;
+    listenerZ_ = z;
+    listenerYaw_ = yawDegrees;
 }
 
 }  // namespace mc::nx

@@ -4,12 +4,19 @@
 // never spent.
 
 #include "core/util/memory_plan.hpp"
+#include "core/tick/tick_world.hpp"
 #include "framework.hpp"
 
 using namespace mc;
 
 namespace {
 constexpr usize kMB = 1u << 20;
+}
+
+// The plan sizes columns for the jar's tick area, which the tick code owns.
+TEST(the_plans_simulation_distance_is_the_tick_radius)
+{
+    CHECK_EQ(kSimulationDistance, tick::TickWorld::kChunkTickRadius);
 }
 
 TEST(a_roomy_heap_gives_a_bigger_view_bigger_budgets)

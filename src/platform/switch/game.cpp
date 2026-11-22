@@ -80,7 +80,17 @@ void Game::playTickSound(void* ctx, const char* key, double x, double y, double 
 // engine takes both. The cell's centre is where the source stands.
 void Game::playRecordSound(void* ctx, const char* track, i32 x, int y, i32 z)
 {
-    static_cast<audio::SoundEngine*>(ctx)->playRecord(track, double(x), double(y), double(z));
+    Game* self = static_cast<Game*>(ctx);
+    // `RenderGlobal.playRecord(name, ...)`: a non-null name shows
+    // "Now playing: C418 - <name>" over the hotbar for 60 ticks.
+    if (track != nullptr) {
+        std::snprintf(self->recordMessage_, sizeof(self->recordMessage_),
+                      "Now playing: C418 - %s", track);
+        self->recordMessageTicks_ = 60;
+    }
+    if (self->sound_ != nullptr) {
+        self->sound_->playRecord(track, double(x), double(y), double(z));
+    }
 }
 
 // **The screens a chest, a workbench and a furnace open.** Without this sink
@@ -244,7 +254,7 @@ void Game::begin()
         // The world's own voice. `setSound` runs before a world is open, so
         // this is where the sinks actually land.
         tick->setSoundSink(sound_ != nullptr ? &Game::playTickSound : nullptr, sound_);
-        tick->setRecordSink(sound_ != nullptr ? &Game::playRecordSound : nullptr, sound_);
+        tick->setRecordSink(&Game::playRecordSound, this);
         tick->setContainerSink(&Game::requestContainer, this);
         tick->setColumnModifiedSink(&Game::markTileEntityColumn, &streamer_);
         // **Without this a pressure plate never arms.** `anyEntityIn` is
@@ -384,7 +394,7 @@ void Game::setSound(audio::SoundEngine* sound)
     sound_ = sound;
     if (tick::TickWorld* tick = world()) {
         tick->setSoundSink(sound != nullptr ? &Game::playTickSound : nullptr, sound);
-        tick->setRecordSink(sound != nullptr ? &Game::playRecordSound : nullptr, sound);
+        tick->setRecordSink(&Game::playRecordSound, this);
     }
 }
 
@@ -630,6 +640,19 @@ Camera Game::camera(float partial) const
             camera.hurtYaw = vitals_.attackedAtYaw;
         }
     }
+    // `EntityRenderer.d(F)`: 70 degrees, 60 with the head in water, and while
+    // dead the angle is divided by `(1 - 500 / (deathTime + partial + 500)) * 2 + 1`,
+    // which zooms in as the death animation runs.
+    camera.fovDegrees = 70.0f;
+    if (!spectator_) {
+        if (eyeInWater()) {
+            camera.fovDegrees = 60.0f;
+        }
+        if (!vitals_.alive()) {
+            const float t = float(vitals_.deathTime) + partial;
+            camera.fovDegrees /= (1.0f - 500.0f / (t + 500.0f)) * 2.0f + 1.0f;
+        }
+    }
     if (viewBobbing_ && !spectator_) {
         const float walked = body_.distanceWalked - bobPrevWalked_;
         camera.bobWalk = body_.distanceWalked + walked * partial;
@@ -753,6 +776,20 @@ u8 Game::waterOverlayLight() const
     const int wy = int(MathHelper::floorDouble(probeY));
     const i32 wz = MathHelper::floorDouble(body_.z);
     return u8((tick->skyLightAt(wx, wy, wz) << 4) | tick->blockLightAt(wx, wy, wz));
+}
+
+int Game::insideBlockTile() const
+{
+    const tick::TickWorld* tick = world();
+    if (tick == nullptr || !entity::playerInsideOpaqueBlock(*tick, body_)) {
+        return -1;
+    }
+    // The jar looks the block up at (posX, posY, posZ) -- not at the eye probe
+    // `isEntityInsideOpaqueBlock` used -- and draws nothing if that cell is air.
+    const block::BlockId id = tick->blockAt(MathHelper::floorDouble(body_.x),
+                                            int(MathHelper::floorDouble(body_.posY)),
+                                            MathHelper::floorDouble(body_.z));
+    return id == block::kAir ? -1 : int(block::def(id).faces[2]);
 }
 
 void Game::frame(const GameInput& input, float dt, i64 nowTick, float partial)
@@ -1477,6 +1514,10 @@ void Game::tick(const GameInput& input, int ticks)
                 }
             }
 
+            inventory_.tickAnimations();
+            if (recordMessageTicks_ > 0) {
+                --recordMessageTicks_;
+            }
             bool inWater = false;
             if (!spawnHolding) {
                 inWater = body_.updateWaterEntry(*tick).inWater;

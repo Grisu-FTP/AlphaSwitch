@@ -30,7 +30,11 @@ MemoryPlan planMemory(usize freeBytes, usize totalBytes, int meshDistance)
 
     // The grid is one ring wider than the view (a section cannot be meshed until
     // its eight neighbours are in), the view is the diameter itself.
-    const usize side = usize(2 * meshDistance + 3);
+    // **Never narrower than the simulated area**: a1.1.2 ticks (and so holds) 19x19
+    // chunks whatever the render distance, so the column budget and the cache are
+    // sized for that even when fewer are drawn. The meshes still follow the view.
+    const int heldDistance = meshDistance > kSimulationDistance ? meshDistance : kSimulationDistance;
+    const usize side = usize(2 * heldDistance + 3);
     const usize columns = side * side;
     const usize viewColumns = usize(2 * meshDistance + 1) * usize(2 * meshDistance + 1);
 

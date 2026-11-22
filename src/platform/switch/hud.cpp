@@ -6,6 +6,7 @@
 #include "core/gui/paint.hpp"
 #include "core/render/hud_mesh.hpp"
 
+#include <cmath>
 #include <cstdio>
 
 namespace mc::nx {
@@ -207,12 +208,55 @@ void Hud::build(GuiDraw& gui, GuiDraw::List* list, const HudState& state) const
         }
         const int x = centre - 90 + slot * 20 + 2;
         const int y = h - 16 - 3;
-        gui.quad(list, iconsTexture, GuiDraw::Blend::Alpha, x, y, kIconUnits, kIconUnits,
+        // **The pickup pop**: `GuiIngame.renderSlot` scales the icon by
+        // (1/f, (f+1)/2) about (x+8, y+12), f = 1 + (animationsToGo - partial)/5.
+        int qx = x, qy = y, qw = kIconUnits, qh = kIconUnits;
+        const float pop = float(stack.animationsToGo) - state.partial;
+        if (pop > 0.0f) {
+            const float f = 1.0f + pop / 5.0f;
+            const float sx = 1.0f / f, sy = (f + 1.0f) * 0.5f;
+            qx = int(std::lround(float(x + 8) - 8.0f * sx));
+            qy = int(std::lround(float(y + 12) - 12.0f * sy));
+            qw = int(std::lround(float(kIconUnits) * sx));
+            qh = int(std::lround(float(kIconUnits) * sy));
+        }
+        gui.quad(list, iconsTexture, GuiDraw::Blend::Alpha, qx, qy, qw, qh,
                  slot * cell, 0, cell, cell, iconsTexture->width(), iconsTexture->height());
         if (stack.count > 1) {
             char text[8];
             std::snprintf(text, sizeof(text), "%d", int(stack.count));
             gui.text(list, x + 17 - gui.textWidth(text), y + 9, text, 0xFFFFFFFFu);
+        }
+    }
+
+    // **"Now playing: C418 - 13"**: `GuiIngame`'s record message, 60 ticks, at
+    // (w/2, h-48) with the text's y at -4. Fades over its last 20/256 of a
+    // second's worth (alpha = f * 256 / 20, capped at 255) and cycles hue with
+    // f / 50 at saturation 0.7, brightness 0.6 (`Color.HSBtoRGB`).
+    if (state.recordTicksLeft > 0 && state.recordMessage != nullptr
+        && state.recordMessage[0] != '\0') {
+        const float f = float(state.recordTicksLeft) - state.partial;
+        int alpha = int(f * 256.0f / 20.0f);
+        alpha = alpha > 255 ? 255 : alpha;
+        if (alpha > 0) {
+            const float hue = f / 50.0f - std::floor(f / 50.0f);
+            const float s = 0.7f, v = 0.6f;
+            const float hh = (hue - std::floor(hue)) * 6.0f;
+            const float fr = hh - std::floor(hh);
+            const float p = v * (1.0f - s), q = v * (1.0f - s * fr), t = v * (1.0f - s * (1.0f - fr));
+            float r = v, g = t, b = p;
+            switch (int(hh)) {
+            case 0: r = v; g = t; b = p; break;
+            case 1: r = q; g = v; b = p; break;
+            case 2: r = p; g = v; b = t; break;
+            case 3: r = p; g = q; b = v; break;
+            case 4: r = t; g = p; b = v; break;
+            default: r = v; g = p; b = q; break;
+            }
+            const u32 rgb = (u32(r * 255.0f + 0.5f) << 16) | (u32(g * 255.0f + 0.5f) << 8)
+                            | u32(b * 255.0f + 0.5f);
+            gui.centredText(list, centre, h - 48 - 4, state.recordMessage,
+                            rgb | (u32(alpha) << 24));
         }
     }
 }

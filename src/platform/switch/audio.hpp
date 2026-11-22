@@ -53,6 +53,10 @@ public:
 
     audio::SampleId addSample(const audio::Sample& sample) override;
     void playSample(audio::SampleId id, float gain, float pitch) override;
+    void playSamplePanned(audio::SampleId id, float gain, float pitch, float pan) override;
+    void playSampleAt(audio::SampleId id, float pitch, float volume, float soundVolume, double x,
+                      double y, double z, float gain0, float pan0) override;
+    void setListener(double x, double y, double z, float yawDegrees) override;
 
     void update() override {}
 
@@ -68,7 +72,16 @@ private:
         double position = 0.0;
         double step = 0.0;
         float gain = 0.0f;
+        float left = 1.0f;   // per-channel factors from the pan; 1, 1 is centred
+        float right = 1.0f;
+        // A positional voice is re-attenuated and re-panned against the
+        // listener every mix block, as paulscode does.
+        bool positional = false;
+        float volume = 0.0f, soundVolume = 0.0f;
+        double sx = 0.0, sy = 0.0, sz = 0.0;
     };
+    double listenerX_ = 0.0, listenerY_ = 0.0, listenerZ_ = 0.0;
+    float listenerYaw_ = 0.0f;  // guarded by voiceMutex_
 
     static void mixerEntry(void* self) { static_cast<AudioOutBackend*>(self)->runMixer(); }
     static void musicEntry(void* self) { static_cast<AudioOutBackend*>(self)->runMusic(); }

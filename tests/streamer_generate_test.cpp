@@ -157,9 +157,10 @@ TEST(a_streamer_fills_an_empty_world_and_saves_what_it_makes)
     CHECK(stats.columnsResident > 0);
     CHECK_EQ(stats.columnsMissing, 0);
 
-    // The whole grid, and it is (2 * (2 + 1) + 1)^2 -- the load radius is one
-    // ring wider than the render distance.
-    CHECK_EQ(stats.columnsResident, 49);
+    // The whole grid. The load radius is one ring wider than the render
+    // distance, but a simulated world never holds less than the jar's 19x19
+    // tick area plus its neighbour ring: (2 * (9 + 1) + 1)^2.
+    CHECK_EQ(stats.columnsResident, 441);
 
     // The generator's own invariant, carried out to where a debug page can see
     // it. A non-zero count here means the cache was too small and columns came
@@ -411,7 +412,9 @@ TEST(generation_is_off_by_default_and_an_empty_world_stays_empty)
     CHECK(!streamer.stats().workerRunning);
     CHECK_EQ(streamer.stats().columnsResident, 0);
     CHECK_EQ(streamer.stats().generatedThisFrame, 0);
-    CHECK_EQ(streamer.stats().columnsMissing, 25);
+    // At least the view's own 5x5: the held area is wider now (the tick area), and
+    // how many of its columns have been probed by then depends on the frame budget.
+    CHECK(streamer.stats().columnsMissing >= 25);
     streamer.close(kNow);
 
     io::PosixFileSystem fs;

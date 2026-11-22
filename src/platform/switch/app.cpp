@@ -2313,6 +2313,7 @@ void App::frame(float dt)
     // Where the ears are: a1.1.2 sets this from the render view entity every
     // frame, and `playSoundAt` is attenuated against it.
     sound_->setListener(camera.x, camera.y, camera.z);
+    sound_->setListenerYaw(camera.yaw);
     renderer_->setCamera(camera, tvAspect_);
     const i32 cx = chunkOf(camera.x), cz = chunkOf(camera.z);
     int sectionY = int(std::floor(camera.y / 16.0));
@@ -2423,6 +2424,8 @@ void App::frame(float dt)
     // **The flames over the view** while the fire counter runs -- `ItemRenderer`'s method
     // asks nothing else. Spectator has no body to be alight.
     renderer_->setBurning(!game_->spectating() && game_->vitals().fire > 0);
+    // **The block over the view** while the eye is inside an opaque one.
+    renderer_->setInsideBlock(game_->spectating() ? -1 : game_->insideBlockTile());
     // **The water over the view** while the head is under -- the same question
     // the fog above just asked. Spectator has no head to put under, as it has
     // no body to set alight either.
@@ -2651,6 +2654,9 @@ void App::draw()
         hudState.air = vitals.air;
         hudState.eyeInWater = game_->eyeInWater();
         hudState.ticks = u32(tickCount_);
+        hudState.partial = partial_;
+        hudState.recordMessage = game_->recordMessage();
+        hudState.recordTicksLeft = game_->recordMessageTicks();
         hudState.showCrosshair = !game_->thirdPerson();
         hudState.inventory = &game_->inventory();
         hudState.inventorySerial = game_->inventorySerial();

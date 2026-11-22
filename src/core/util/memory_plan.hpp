@@ -59,6 +59,10 @@ inline constexpr usize kMinCleanCache = 8u << 20;
 inline constexpr usize kMinDirtyCache = 4u << 20;
 inline constexpr usize kMinColumnBudget = 32u << 20;
 
+// The chunk radius the world is simulated to whatever the render distance --
+// `tick::TickWorld::kChunkTickRadius`, which a core util may not include.
+inline constexpr int kSimulationDistance = 9;
+
 // `freeBytes` is what the heap has left now, `totalBytes` its whole size.
 MemoryPlan planMemory(usize freeBytes, usize totalBytes, int meshDistance);
 

@@ -2,6 +2,26 @@
 
 Last verified: 2026-11-22. A compact handoff, not a substitute for inspecting the current diff.
 
+## Jar-parity round 2 (2026-11-22)
+
+Host suite passes (2193 incl. new tests); the NRO built before the simulation-radius change, and **none of this has run on hardware**.
+
+* **FOV** (`iq.d(F)`): `Camera::fovDegrees` from `Game::camera` -- 70, 60 with the eye in water, divided by `(1 - 500/(deathTime+partial+500))*2+1`
+  while dead. `Renderer::fovDegrees_` replaces `config_.fovDegrees` everywhere (world, seam sizing, held item, overlays).
+* **Inside-a-block overlay** (`jh.a(F,int)`): `core/render/inside_block_overlay`, drawn between the flames and the water.
+  Opaque (blending is off in the jar at that point), colour 0.1, the **side-2 tile of the block at (posX, posY, posZ)**. The jar's UVs
+  are kept as-is: it forgets to multiply `tile % 16` by 16, so it samples a 16-pixel window of the atlas's top-left corner, not the tile.
+* **"Now playing: C418 - <track>"** (`lu.b`): 60 ticks, hue `f/50` at S 0.7 / B 0.6, alpha `f*256/20`, at (w/2, h-48), y -4.
+  `Game` owns the text; the record sink's ctx is now `Game` (it is installed even with no sound engine).
+* **Pickup pop** (`ev.b`/`eu`): `ItemStack::animationsToGo` = 5 on both `addStack` paths, `Inventory::tickAnimations` once per player tick;
+  the hotbar icon is scaled `(1/f, (f+1)/2)` about (x+8, y+12), `f = 1 + (anim - partial)/5`, rounded to whole GUI pixels.
+* **Stereo panning**: see `docs/audio-a1.1.2.md`.
+* **Simulation radius**: a simulated world now holds `max(meshDistance+1, 10)` rings (`WorldStreamer::loadRadiusFor`) so the 19x19 tick area
+  is real at any render distance (it generates what is missing, as the jar does). Columns past the view are held and ticked but not meshed
+  (`publishIfReady` gates on `renderer.inRange`). A guest's mirror is unchanged. `planMemory` sizes columns/cache for `max(meshDistance, 9)`;
+  the memory budget still narrows `admitRadius()` under pressure, which shrinks the simulated area with it. **Costs more generation and
+  heap at low render distances -- measure on hardware.**
+
 ## Jar-parity fixes (2026-11-22)
 
 Checked against the a1.1.2_01 client jar and fixed (host suite passes, new tests in `tick_test.cpp`):

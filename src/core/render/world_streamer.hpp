@@ -1756,6 +1756,18 @@ private:
     // distinction `gridColumnRadius` above is about. See `tickColumn`.
     Cell* loadedCell(i32 chunkX, i32 chunkZ);
 
+    // **How many rings of columns to hold for a render distance.** The view's
+    // distance plus the ring its edge meshes need, but for a world that is
+    // simulated -- not a guest's mirror of one -- never less than the jar's
+    // tick area (`TickWorld::kChunkTickRadius`, the 19x19 chunks around the
+    // player) plus its own neighbour ring.
+    static int loadRadiusFor(int meshDistance, bool remote)
+    {
+        const int view = meshDistance + 1;
+        const int simulated = tick::TickWorld::kChunkTickRadius + 1;
+        return remote || view >= simulated ? view : simulated;
+    }
+
     int admitRadius() const
     {
         if (memoryBudget_ == 0) {

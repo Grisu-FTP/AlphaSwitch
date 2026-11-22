@@ -53,7 +53,7 @@ bool WorldStreamer::open(const char* worldDir, int meshDistance, i64 nowMillis)
     open_ = true;
 
     meshDistance_ = meshDistance;
-    loadRadius_ = meshDistance + 1;
+    loadRadius_ = loadRadiusFor(meshDistance, false);
     // The budget starts wide at every distance change; an over-budget pass is
     // what narrows it again, and a radius chosen against the old distance says
     // nothing about the new one.
@@ -376,12 +376,13 @@ void WorldStreamer::stepTicks(ChunkRenderer& renderer, int ticks)
     }
 
     // a1.1.2 ticks a 19x19 square of chunks around the player regardless of
-    // render distance. We cannot tick a column we do not hold, so the radius
-    // is the smaller of the two -- and at the render distances this console
-    // runs, ours is the smaller one. The consequence is stated rather than
-    // hidden: at render distance 6 a world simulates 13x13 chunks where the
-    // original simulates 19x19, so crops at the edge of view grow while the
-    // original's grow a little further out still.
+    // render distance, generating whatever is missing in it. `loadRadius_` is
+    // therefore never less than the tick radius plus the ring a column needs
+    // around it (see `loadRadiusFor`): columns past the render distance are
+    // held and ticked but not meshed (`publishIfReady` gates on the renderer's
+    // range). The memory budget can still narrow `admitRadius()` below this on
+    // a console that is short of heap, and then the simulated area shrinks with
+    // it -- a column that is not held cannot be ticked.
     int radius = loadRadius_;
     if (radius > tick::TickWorld::kChunkTickRadius) {
         radius = tick::TickWorld::kChunkTickRadius;
@@ -1458,7 +1459,7 @@ void WorldStreamer::setMeshDistance(int meshDistance, ChunkRenderer& renderer)
     std::vector<Cell> previous = std::move(cells_);
 
     meshDistance_ = meshDistance;
-    loadRadius_ = meshDistance + 1;
+    loadRadius_ = loadRadiusFor(meshDistance, remote_);
     // The budget starts wide at every distance change; an over-budget pass is
     // what narrows it again, and a radius chosen against the old distance says
     // nothing about the new one.
@@ -1871,7 +1872,7 @@ bool WorldStreamer::openRemote(int meshDistance)
     open_ = true;
 
     meshDistance_ = meshDistance;
-    loadRadius_ = meshDistance + 1;
+    loadRadius_ = loadRadiusFor(meshDistance, true);
     memoryRadius_ = loadRadius_;
     // See the same line in `open`.
     centreSet_ = false;

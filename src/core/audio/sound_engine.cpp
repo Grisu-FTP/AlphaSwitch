@@ -32,6 +32,30 @@ float positionalGain(float volume, float distance, float soundVolume)
     return clamp01(volume) * clamp01(soundVolume) * fade;
 }
 
+float positionalPan(double dx, double dy, double dz, float listenerYawDegrees)
+{
+    const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (distance < 1.0e-4) {
+        return 0.0f;
+    }
+    const double yaw = double(listenerYawDegrees) * 0.017453292519943295;
+    const double rightX = -std::cos(yaw);
+    const double rightZ = -std::sin(yaw);
+    const double pan = (dx * rightX + dz * rightZ) / distance;
+    return float(pan < -1.0 ? -1.0 : (pan > 1.0 ? 1.0 : pan));
+}
+
+void panGains(float pan, float* left, float* right)
+{
+    pan = pan < -1.0f ? -1.0f : (pan > 1.0f ? 1.0f : pan);
+    const float angle = (pan + 1.0f) * 0.78539816339744831f;  // 0 .. pi/2
+    const float root2 = 1.41421356237f;
+    const float l = root2 * std::cos(angle);
+    const float r = root2 * std::sin(angle);
+    *left = l > 1.0f ? 1.0f : l;
+    *right = r > 1.0f ? 1.0f : r;
+}
+
 SoundEngine::SoundEngine(io::FileSystem& fs, Backend& backend, i64 seed)
     : fs_(fs), backend_(backend), ticker_(seed)
 {
@@ -159,6 +183,7 @@ void SoundEngine::setListener(double x, double y, double z)
     listenerX_ = x;
     listenerY_ = y;
     listenerZ_ = z;
+    backend_.setListener(listenerX_, listenerY_, listenerZ_, listenerYaw_);
 }
 
 void SoundEngine::playSoundAt(std::string_view key, double x, double y, double z,
@@ -191,7 +216,8 @@ void SoundEngine::playSoundAt(std::string_view key, double x, double y, double z
     if (gain <= 0.0f) {
         return;  // out of range: a voice spent on silence is a voice lost
     }
-    backend_.playSample(id, gain, pitch);
+    backend_.playSampleAt(id, pitch, volume, soundVolume_, x, y, z, gain,
+                          positionalPan(dx, dy, dz, listenerYaw_));
 }
 
 void SoundEngine::tick(int elapsedTicks)

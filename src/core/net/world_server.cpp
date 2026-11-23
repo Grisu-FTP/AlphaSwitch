@@ -1639,6 +1639,32 @@ void WorldServer::arrowStruck(i32 victimEntityId, entity::Arrow& arrow)
     // Named before it is spent, so the guest can find it: an arrow loosed at
     // point blank strikes on its first tick, before `syncArrows` has run.
     announceArrow(arrow);
+
+    // **Named by who shot it**, as the jar hands `attackEntityFrom` the shooter:
+    // their place is the push, and what they are decides the scaling. A shooter
+    // the guests were never told about falls back to the older "that arrow hit
+    // you", which is priced and pushed from the arrow.
+    i32 shooterId = 0;
+    bool named = true;
+    if (arrow.shooterMob != 0) {
+        named = false;
+        const entity::MobSystem* mobs = world_->mobs();
+        for (int i = 0; mobs != nullptr && i < mobs->count(); ++i) {
+            if ((*mobs)[i].handle == arrow.shooterMob) {
+                shooterId = (*mobs)[i].entityId;
+                named = shooterId != 0;
+                break;
+            }
+        }
+    } else if (arrow.shooterPlayer == entity::kLocalShooter) {
+        shooterId = players_[0].entityId;
+    } else if (arrow.shooterPlayer > 0) {
+        shooterId = arrow.shooterPlayer;
+    }
+    if (named) {
+        write(*victim, makeUseEntityShot(shooterId, victim->entityId));
+        return;
+    }
     write(*victim, makeUseEntity(arrow.entityId, victim->entityId, true));
 }
 

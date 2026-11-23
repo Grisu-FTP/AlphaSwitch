@@ -2656,7 +2656,10 @@ TEST(an_arrow_that_strikes_a_guest_is_named_to_them)
     CHECK_EQ(i32(spawned.integer(0)), arrow.entityId);
     const Packet blow = sink.last(kGuest, packet::UseEntity);
     CHECK(blow.id == packet::UseEntity);
-    CHECK_EQ(i32(blow.integer(0)), arrow.entityId);  // "that arrow hit you"
+    // "That player shot you": the shooter is the attacker, as the jar hands it
+    // to `attackEntityFrom`, and the host is the one who loosed this.
+    CHECK_EQ(i32(blow.integer(0)), 1);
+    CHECK_EQ(i32(blow.integer(2)), kUseShot);
     CHECK_EQ(i32(blow.integer(1)), i32(kGuest));
     server.close();
 }

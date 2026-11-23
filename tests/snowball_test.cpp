@@ -203,3 +203,52 @@ TEST(a_flying_snowball_meshes_into_one_quad_and_none_when_there_are_none)
     CHECK(range.snowballs.throwFrom(range.w(), 0.0, 70.0, 0.0, 0.0f, 0.0f));
     CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 0.0, 64.0, 0.0, 1.0f, out, 16), 4);
 }
+
+namespace {
+struct PlayerHits {
+    int calls = 0;
+    int amount = -1;
+    static void sink(void* ctx, int amount, mc::entity::DamageSource, double, double)
+    {
+        PlayerHits& self = *static_cast<PlayerHits*>(ctx);
+        ++self.calls;
+        self.amount = amount;
+    }
+};
+}  // namespace
+
+TEST(a_snowball_thrown_straight_up_comes_down_on_its_thrower)
+{
+    // Every entity with `canBeCollidedWith` is a target, the thrower included
+    // once the snowball is five ticks old. It is spent on them for 0.
+    Range range;
+    PlayerHits hit;
+    ArrowTargets targets;
+    targets.playerPresent = true;
+    targets.playerBox = AABB{0.2, 64.0, 0.2, 0.8, 65.8, 0.8};
+    targets.hurtPlayer = &PlayerHits::sink;
+    targets.hurtPlayerCtx = &hit;
+
+    CHECK(range.snowballs.throwFrom(range.w(), 0.5, 64.0 + 1.62, 0.5, 0.0f, -90.0f));
+    range.run(400, targets);
+    CHECK_EQ(range.snowballs.count(), 0);
+    CHECK_EQ(hit.calls, 1);
+    CHECK_EQ(hit.amount, 0);
+    CHECK_EQ(range.poofs.poof, entity::kSnowballPoofs);
+}
+
+TEST(a_snowball_does_not_hit_its_thrower_on_the_way_out)
+{
+    Range range;
+    PlayerHits hit;
+    ArrowTargets targets;
+    targets.playerPresent = true;
+    targets.playerBox = AABB{0.2, 64.0, 0.2, 0.8, 65.8, 0.8};
+    targets.hurtPlayer = &PlayerHits::sink;
+    targets.hurtPlayerCtx = &hit;
+
+    CHECK(range.snowballs.throwFrom(range.w(), 0.5, 64.0 + 1.62, 0.5, 0.0f, 0.0f));
+    range.run(4, targets);
+    CHECK_EQ(hit.calls, 0);
+    CHECK_EQ(range.snowballs.count(), 1);
+}

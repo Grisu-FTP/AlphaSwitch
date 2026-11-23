@@ -646,7 +646,8 @@ void HostPlay::useItem(const UseRequest& request)
         if (effects_->entities.snowballs != nullptr
             && effects_->entities.snowballs->throwFrom(*world, request.eyeX, request.eyeY,
                                                        request.eyeZ, request.yawDegrees,
-                                                       request.pitchDegrees)) {
+                                                       request.pitchDegrees,
+                                                       request.shooterEntityId)) {
             item::playSnowballSound(*effects_, request.eyeX, request.eyeY, request.eyeZ);
         }
         return;

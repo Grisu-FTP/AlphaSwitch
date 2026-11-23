@@ -1789,6 +1789,9 @@ void Game::finishPlayerTick(tick::TickWorld* tick)
             from.source = hit.mobDamage > 0
                               ? (hit.monster ? entity::DamageSource::Monster
                                              : entity::DamageSource::Other)
+                          : hit.shot  ? (hit.monster      ? entity::DamageSource::Monster
+                                         : hit.noAttacker ? entity::DamageSource::World
+                                                          : entity::DamageSource::Other)
                           : hit.arrow ? entity::DamageSource::Arrow
                                       : entity::DamageSource::Other;
             from.x = hit.fromX;

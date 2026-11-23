@@ -490,6 +490,43 @@ bool RemoteEntities::hitFrom(i32 attackerId, IncomingHit* out)
     return false;
 }
 
+bool RemoteEntities::shotFrom(i32 shooterId, IncomingHit* out)
+{
+    *out = IncomingHit{};
+    out->arrow = true;
+    out->shot = true;
+    if (shooterId == 0) {
+        out->present = true;
+        out->noAttacker = true;
+        return true;
+    }
+    if (shooterId == self_) {
+        // Their own arrow, come back down on them: pushed from where they stand.
+        out->present = true;
+        out->fromX = localFeet_[0];
+        out->fromZ = localFeet_[2];
+        return true;
+    }
+    for (int i = 0; i < playerCount_; ++i) {
+        if (players_[i].id == shooterId) {
+            out->present = true;
+            out->fromX = players_[i].x;
+            out->fromZ = players_[i].z;
+            return true;
+        }
+    }
+    const entity::Mob* mob = mobs_ != nullptr ? mobs_->findById(shooterId) : nullptr;
+    if (mob != nullptr) {
+        out->present = true;
+        out->monster = true;
+        out->fromX = mob->body.x;
+        out->fromZ = mob->body.z;
+        return true;
+    }
+    *out = IncomingHit{};
+    return false;
+}
+
 int RemoteEntities::driveReport(Packet* out)
 {
     if (owesRelease_ && driving_.id == 0) {

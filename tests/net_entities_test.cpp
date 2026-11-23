@@ -1275,3 +1275,30 @@ TEST(a_blow_named_to_this_player_is_priced_by_whoever_the_attacker_is)
     CHECK(!entities.hitFrom(999, &hit));
     CHECK(!hit.present);
 }
+
+TEST(a_shot_is_pushed_from_the_shooter_and_priced_by_what_the_shooter_is)
+{
+    // `kUseShot`: the first field is who shot, and `attackEntityFrom(shooter, 4)`
+    // measures the push from them -- scaled by difficulty only for an `EntityMob`.
+    test::SceneWorld scene(0, 0);
+    entity::MobSystem herd(99);
+    RemoteEntities entities;
+    entities.bindMobs(&herd);
+    CHECK(entities.apply(namedSpawn(3, "Other", 1.5, 64.0, 0.5, 0, 0, 276), &scene.w()));
+    CHECK(entities.apply(mobSpawn(77, 51), &scene.w()));  // a skeleton
+
+    IncomingHit hit;
+    CHECK(entities.shotFrom(3, &hit));
+    CHECK(hit.arrow && hit.shot && !hit.monster && !hit.noAttacker);
+    CHECK(near(hit.fromX, 1.5));
+
+    CHECK(entities.shotFrom(77, &hit));
+    CHECK(hit.shot && hit.monster);
+
+    // Nobody fired it: neither scaled nor a push.
+    CHECK(entities.shotFrom(0, &hit));
+    CHECK(hit.shot && hit.noAttacker);
+
+    CHECK(!entities.shotFrom(999, &hit));
+    CHECK(!hit.present);
+}

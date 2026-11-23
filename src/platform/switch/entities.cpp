@@ -428,6 +428,8 @@ void Entities::tick(tick::TickWorld& world, const Player& player, const Rules& r
     hits.boats = &boats_;
     hits.minecarts = &minecarts_;
     hits.mobs = &mobs_;
+    hits.tnt = &tnt_;
+    hits.sand = &falling_;
     if (player.hasBody && player.alive) {
         hits.playerPresent = true;
         hits.playerBox = player.box;
@@ -445,12 +447,12 @@ void Entities::tick(tick::TickWorld& world, const Player& player, const Rules& r
     arrows_.tick(world, hits);
 
     // **Thrown snowballs**, against the same targets and the same ray. They hurt
-    // for nothing, so the player and the guests are left out of `hits` for them.
-    entity::ArrowTargets snowHits;
-    snowHits.paintings = &paintings_;
-    snowHits.boats = &boats_;
-    snowHits.minecarts = &minecarts_;
-    snowHits.mobs = &mobs_;
+    // for nothing, but the player and the guests are still things they land on
+    // (the thrower included once five ticks old), so the boxes go in; the guests'
+    // health is theirs and a 0 blow needs no `hurtRemote`.
+    entity::ArrowTargets snowHits = hits;
+    snowHits.hurtRemote = nullptr;
+    snowHits.hurtRemoteCtx = nullptr;
     snowballs_.tick(world, snowHits);
 
     // Same tail, per item: a wooden plate is pressed by a dropped stack and a

@@ -269,6 +269,13 @@ Packet makeArmSwing(i32 entityId);
 // See `packet::UseEntity`. `leftClick` false is a right click, which nothing
 // sends yet.
 Packet makeUseEntity(i32 fromEntityId, i32 toEntityId, bool leftClick);
+// **"That entity shot you"**: Use Entity with `kUseShot` as its third field, which
+// a host sends for an arrow or a snowball that landed on a guest. The first field
+// is the *shooter* -- `attackEntityFrom(shootingEntity, n)` measures the push from
+// them and asks what they are -- or 0 for an arrow nobody fired. A host from before
+// this sends 1 and the arrow's own id, which `RemoteEntities::hitFrom` still reads.
+inline constexpr i32 kUseShot = 2;
+Packet makeUseEntityShot(i32 shooterEntityId, i32 victimEntityId);
 
 // See `packet::EntityStatus`. `status` is `entity::kStatusHurt` or
 // `entity::kStatusDead`.

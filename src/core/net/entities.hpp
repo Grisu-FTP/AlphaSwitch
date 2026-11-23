@@ -223,6 +223,13 @@ struct IncomingHit {
     // **An arrow, not a hand**: `kArrowDamage` as `DamageSource::Arrow`. The
     // host names the arrow as the attacker -- see `WorldServer::arrowStruck`.
     bool arrow = false;
+    // **Shot by a named shooter** (`kUseShot`): `arrow` is also set, and who they
+    // are decides the rest as the jar's does -- `monster` means a skeleton (scaled
+    // by difficulty), `noAttacker` an arrow nobody fired (neither scaled nor a
+    // push), and anything else is a player's (a push, not scaled). `fromX/Z` is
+    // the shooter's place.
+    bool shot = false;
+    bool noAttacker = false;
     // What the attacker was holding, for `ItemDef::damageVsEntity`.
     int item = 0;
     // **One of the host's mobs**, and what its blow costs, worked out from the
@@ -328,6 +335,9 @@ public:
     // (`WorldServer::arrowStruck`) or one of its mobs (`mobStruck`). False for
     // an id this console was never told about, which is then no hit at all.
     bool hitFrom(i32 attackerId, IncomingHit* out);
+    // `kUseShot`: the first field names whoever shot, or 0 for nobody. False for a
+    // shooter this console was never told about.
+    bool shotFrom(i32 shooterId, IncomingHit* out);
 
     // **Whether the host shares its vehicles at all**: true once it has said
     // anything about who rides what, which a host that does says to every

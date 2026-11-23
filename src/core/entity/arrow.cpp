@@ -8,9 +8,11 @@
 #include "core/block/fluid_flow.hpp"
 #include "core/block/registry.hpp"
 #include "core/entity/boat.hpp"
+#include "core/entity/falling_block.hpp"
 #include "core/entity/minecart.hpp"
 #include "core/entity/painting.hpp"
 #include "core/entity/particle.hpp"
+#include "core/entity/primed_tnt.hpp"
 #include "core/entity/ray_trace.hpp"
 #include "core/item/inventory.hpp"
 #include "core/tick/tick_world.hpp"
@@ -57,7 +59,7 @@ float wrapPreviousAngle(float previous, float target)
 }
 
 struct EntityHit {
-    enum Kind { None, Painting, Boat, Minecart, Mob, Player, RemotePlayer };
+    enum Kind { None, Painting, Boat, Minecart, Mob, Player, RemotePlayer, Obstacle };
     Kind kind = None;
     int index = -1;
     double distance = 0.0;
@@ -76,18 +78,23 @@ bool strike(tick::TickWorld& world, const ArrowTargets& targets, const EntityHit
     case EntityHit::Minecart:
         return targets.minecarts->attack(world, hit.index, kArrowDamage);
     case EntityHit::Mob:
-        // **`fromPlayer` is true for any arrow**, and that is not a shortcut:
-        // the flag stands for "an `EntityLiving` did the hitting", which is
-        // what a method of another original class tests before it sheds wool -- and both a player
-        // and a skeleton are one. `knockback` likewise: `EntityLiving`'s method runs
-        // for an arrow exactly as it does for a fist, measured from where the
-        // arrow is.
-        return targets.mobs->attack(world, hit.index, kArrowDamage, true, a.x, a.z, true,
-                                    a.shooter == ArrowShooter::Skeleton);
+        // **Everything the jar asks is asked of the shooter**: `attackEntityFrom`
+        // is handed `shootingEntity`, so the shear, the push and the hurt-tilt
+        // all come from where *it* stands. `fromPlayer` stands for "an
+        // `EntityLiving` did the hitting", which a player and a skeleton both
+        // are; an arrow with no shooter is neither, and pushes nobody.
+        return targets.mobs->attack(world, hit.index, kArrowDamage, a.hasShooter(), a.shooterX,
+                                    a.shooterZ, a.hasShooter(),
+                                    a.shooter == ArrowShooter::Skeleton && a.shooterMob != 0);
     case EntityHit::Player:
         if (targets.hurtPlayer != nullptr) {
-            targets.hurtPlayer(targets.hurtPlayerCtx, kArrowDamage, DamageSource::Arrow, a.x,
-                               a.z);
+            // `EntityPlayer` scales only for an `EntityMob` attacker; `EntityLiving`
+            // pushes whenever there is one at all.
+            const DamageSource source = a.shooterMob != 0 ? DamageSource::Monster
+                                        : a.hasShooter()  ? DamageSource::Other
+                                                          : DamageSource::World;
+            targets.hurtPlayer(targets.hurtPlayerCtx, kArrowDamage, source, a.shooterX,
+                               a.shooterZ);
         }
         // **An arrow that reaches the player is spent whether or not anything
         // took the damage**, which is what `attackEntityFrom` returning true
@@ -104,6 +111,9 @@ bool strike(tick::TickWorld& world, const ArrowTargets& targets, const EntityHit
                                targets.remotePlayers[hit.index].entityId, a);
         }
         return true;
+    case EntityHit::Obstacle:
+        // `attackEntityFrom` on primed TNT or falling sand refuses.
+        return false;
     case EntityHit::None:
         break;
     }
@@ -152,6 +162,8 @@ bool ArrowSystem::shoot(const tick::TickWorld& world, double eyeX, double eyeY, 
     // `new kg(world, player)` keeps the player as `shootingEntity`, which is
     // what lets them take it back. See `Arrow::shooterPlayer`.
     a.shooterPlayer = shooter;
+    a.shooterX = eyeX;
+    a.shooterZ = eyeZ;
 
     // The launch heading, straight out of the constructor. Note motionX uses
     // **-sin(yaw)** and motionZ **+cos(yaw)** -- the opposite pairing to the
@@ -225,6 +237,8 @@ bool ArrowSystem::shootFrom(const tick::TickWorld& world, double x, double y, do
     a.prevY = y;
     a.prevZ = z;
     a.shooterMob = shooterMob;
+    a.shooterX = x;
+    a.shooterZ = z;
     a.shooterGrace = i8(kArrowSelfGrace);
 
     // `EntityArrow`'s method -- setThrowableHeading, the same method the player's shot
@@ -567,6 +581,10 @@ void ArrowSystem::tick(tick::TickWorld& world, const ArrowTargets& targets)
             if (targets.mobs != nullptr) {
                 for (int n = 0; n < targets.mobs->count(); ++n) {
                     const Mob& m = (*targets.mobs)[n];
+                    if (a.shooterMob != 0 && m.handle == a.shooterMob) {
+                        a.shooterX = m.body.x;
+                        a.shooterZ = m.body.z;
+                    }
                     if (!m.alive) {
                         continue;
                     }
@@ -574,18 +592,57 @@ void ArrowSystem::tick(tick::TickWorld& world, const ArrowTargets& targets)
                 }
             }
             if (targets.playerPresent) {
+                if (a.shooterPlayer == kLocalShooter) {
+                    a.shooterX = (targets.playerBox.minX + targets.playerBox.maxX) * 0.5;
+                    a.shooterZ = (targets.playerBox.minZ + targets.playerBox.maxZ) * 0.5;
+                }
                 consider(EntityHit::Player, -1, targets.playerBox);
             }
             for (int n = 0; n < targets.remotePlayerCount; ++n) {
+                if (a.shooterPlayer > 0
+                    && targets.remotePlayers[n].entityId == a.shooterPlayer) {
+                    a.shooterX = (targets.remotePlayers[n].box.minX
+                                  + targets.remotePlayers[n].box.maxX) * 0.5;
+                    a.shooterZ = (targets.remotePlayers[n].box.minZ
+                                  + targets.remotePlayers[n].box.maxZ) * 0.5;
+                }
                 consider(EntityHit::RemotePlayer, n, targets.remotePlayers[n].box,
                          u32(targets.remotePlayers[n].entityId));
             }
-            if (nearest.kind != EntityHit::None && strike(world, targets, nearest, a)) {
-                playStruck(world, a);
-                arrows_.swapRemove(i);
-                continue;
+            // **Primed TNT and falling sand**: `canBeCollidedWith` is true for both,
+            // so they are struck like anything else and refuse the blow.
+            if (targets.tnt != nullptr) {
+                for (int n = 0; n < targets.tnt->count(); ++n) {
+                    if ((*targets.tnt)[n].alive()) {
+                        consider(EntityHit::Obstacle, n, (*targets.tnt)[n].box);
+                    }
+                }
             }
-            if (hit.hit) {
+            if (targets.sand != nullptr) {
+                for (int n = 0; n < targets.sand->count(); ++n) {
+                    if ((*targets.sand)[n].alive()) {
+                        consider(EntityHit::Obstacle, n, (*targets.sand)[n].box);
+                    }
+                }
+            }
+            if (nearest.kind != EntityHit::None) {
+                if (strike(world, targets, nearest, a)) {
+                    playStruck(world, a);
+                    arrows_.swapRemove(i);
+                    continue;
+                }
+                // **Refused, so it bounces** -- and does not stick, whatever block
+                // the ray also reached: the jar's block branch is the `else` of
+                // the entity branch. A tenth of the motion, turned about, with
+                // the five ticks of grace starting again (`ticksInAir = 0`).
+                a.motionX *= -0.10000000149011612;
+                a.motionY *= -0.10000000149011612;
+                a.motionZ *= -0.10000000149011612;
+                a.yaw += 180.0f;
+                a.prevYaw += 180.0f;
+                a.ticksInAir = 0;
+                a.shooterGrace = i8(kArrowSelfGrace);
+            } else if (hit.hit) {
                 a.tileX = hit.x;
                 a.tileY = hit.y;
                 a.tileZ = hit.z;

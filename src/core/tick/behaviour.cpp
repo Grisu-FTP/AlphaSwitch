@@ -543,7 +543,7 @@ void leafPass(TickWorld& world, i32 x, int y, i32 z, BlockId self)
         if (world.blockAt(nx, ny, nz) != self) continue;
         const int theirs = int(world.dataAt(nx, ny, nz));
         // only a neighbour sitting exactly one below our old value; one still at 0 is left alone.
-        if (theirs != recorded - 1) continue;
+        if (theirs == 0 || theirs != recorded - 1) continue;
         leafPass(world, nx, ny, nz, self);
     }
 }

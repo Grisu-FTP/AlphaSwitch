@@ -25,9 +25,14 @@
 // check on the world being a client's. The sound and the stack are the
 // caller's (`item::useItem`, `Game`); this file is the entity.
 //
-// **Not modelled:** the player and other players as targets (a snowball that
-// comes down on its thrower hurts them for 0, which nothing observes), and the
-// jar's tile fields (a snowball never sticks, so they would be empty).
+// **Players are targets**, as every entity with `canBeCollidedWith` is: the
+// thrower too once the snowball is five ticks old, so one thrown straight up
+// comes down on its thrower. It is spent on them, but the player's damage method
+// returns false for a scaled amount of 0 (before any push), so nothing else
+// happens. Primed TNT and falling sand are targets that take nothing.
+//
+// **Not modelled:** the jar's tile fields (a snowball never sticks, so they would
+// be empty).
 //
 // **Saved** with the other pools (`PersistentEntities`): position and motion,
 // so a world closed mid-flight resumes it. Remote ones (a guest's copies of the
@@ -38,6 +43,7 @@
 #include "core/util/segmented_pool.hpp"
 #include "core/util/types.hpp"
 
+#include "core/entity/arrow.hpp"
 #include "core/entity/water_entry.hpp"
 
 namespace mc::tick {
@@ -63,6 +69,8 @@ inline constexpr float kSnowballGravity = 0.03f;
 inline constexpr int kSnowballDamage = 0;
 // An entity's box is widened by this before the segment is tested against it.
 inline constexpr double kSnowballTargetGrow = 0.30000001192092896;
+// `ticksInAir >= 5` -- how long a snowball ignores whoever threw it.
+inline constexpr int kSnowballThrowerGrace = 5;
 // `snowballpoof`, thrown when it ends.
 inline constexpr int kSnowballPoofs = 8;
 inline constexpr double kSnowballVoidFloor = -64.0;
@@ -74,6 +82,14 @@ struct Snowball {
     AABB box{};
     WaterEntry water{};
     int ticksInAir = 0;
+
+    // **Who threw it**, as `Arrow::shooterPlayer`: `kLocalShooter` for this
+    // console's player, a guest's entity id for one thrown on a guest's behalf,
+    // 0 for nobody (one read back off the card). `attackEntityFrom(thrower, 0)` measures
+    // the push from the thrower, so their last known place rides along; not saved.
+    // The thrower is spared for five ticks, as an arrow's shooter is.
+    i32 thrower = 0;
+    double throwerX = 0.0, throwerZ = 0.0;
     // The packed sky/block light at the entity, as the item sprite wants it.
     u8 light = 0;
     bool alive = false;
@@ -106,7 +122,7 @@ public:
     // (eyeX, eyeY, eyeZ) and who faces `yawDegrees`/`pitchDegrees`. False when
     // the heap would not give a slot (counted in `refused`).
     bool throwFrom(const tick::TickWorld& world, double eyeX, double eyeY, double eyeZ,
-                   float yawDegrees, float pitchDegrees);
+                   float yawDegrees, float pitchDegrees, i32 thrower = kLocalShooter);
 
     // One 20 Hz tick of `EntitySnowball.onUpdate` for every snowball. The
     // targets are the arrow's: the paintings, boats, carts and mobs it may

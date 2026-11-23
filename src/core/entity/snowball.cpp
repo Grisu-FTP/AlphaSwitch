@@ -7,10 +7,12 @@
 #include "core/block/fluid_flow.hpp"
 #include "core/entity/arrow.hpp"
 #include "core/entity/boat.hpp"
+#include "core/entity/falling_block.hpp"
 #include "core/entity/minecart.hpp"
 #include "core/entity/mob.hpp"
 #include "core/entity/painting.hpp"
 #include "core/entity/particle.hpp"
+#include "core/entity/primed_tnt.hpp"
 #include "core/entity/ray_trace.hpp"
 #include "core/tick/tick_world.hpp"
 #include "core/util/math_helper.hpp"
@@ -34,7 +36,7 @@ u8 packedLightAt(const tick::TickWorld& world, double x, double y, double z)
 }
 
 struct Struck {
-    enum Kind { None, Painting, Boat, Minecart, Mob };
+    enum Kind { None, Painting, Boat, Minecart, Mob, Player, RemotePlayer, Obstacle };
     Kind kind = None;
     int index = -1;
     double distance = 0.0;
@@ -57,8 +59,23 @@ void strike(tick::TickWorld& world, const ArrowTargets& targets, const Struck& h
         break;
     case Struck::Mob:
         // A player threw it, so `fromPlayer`; the knockback is `EntityLiving`'s
-        // and is measured from the snowball.
-        targets.mobs->attack(world, hit.index, kSnowballDamage, true, s.x, s.z, true, false);
+        // and is measured from the thrower. One with no thrower pushes nobody.
+        targets.mobs->attack(world, hit.index, kSnowballDamage, s.thrower != 0, s.throwerX,
+                             s.throwerZ, s.thrower != 0, false);
+        break;
+    case Struck::Player:
+        // 0 damage: the player's method refuses before the push, so this is a
+        // formality that keeps the call in the jar's shape.
+        if (targets.hurtPlayer != nullptr) {
+            targets.hurtPlayer(targets.hurtPlayerCtx, kSnowballDamage,
+                               s.thrower != 0 ? DamageSource::Other : DamageSource::World,
+                               s.throwerX, s.throwerZ);
+        }
+        break;
+    case Struck::RemotePlayer:
+    case Struck::Obstacle:
+        // Spent on them and nothing more: the blow is 0, and another console's
+        // player refuses it the same way.
         break;
     case Struck::None:
         break;
@@ -68,7 +85,7 @@ void strike(tick::TickWorld& world, const ArrowTargets& targets, const Struck& h
 }  // namespace
 
 bool SnowballSystem::throwFrom(const tick::TickWorld& world, double eyeX, double eyeY,
-                               double eyeZ, float yawDegrees, float pitchDegrees)
+                               double eyeZ, float yawDegrees, float pitchDegrees, i32 thrower)
 {
     Snowball* slot = snowballs_.push();
     if (slot == nullptr) {
@@ -78,6 +95,9 @@ bool SnowballSystem::throwFrom(const tick::TickWorld& world, double eyeX, double
 
     Snowball s{};
     s.alive = true;
+    s.thrower = thrower;
+    s.throwerX = eyeX;
+    s.throwerZ = eyeZ;
 
     const float yawRad = yawDegrees / 180.0f * kPiF;
     const float pitchRad = pitchDegrees / 180.0f * kPiF;
@@ -235,6 +255,13 @@ void SnowballSystem::tick(tick::TickWorld& world, const ArrowTargets& targets)
 
             Struck nearest{};
             auto consider = [&](Struck::Kind kind, int index, const AABB& box) {
+                // `entity != thrower || ticksInAir >= 5`, by identity.
+                if (s.ticksInAir < kSnowballThrowerGrace
+                    && ((kind == Struck::Player && s.thrower == kLocalShooter)
+                        || (kind == Struck::RemotePlayer && s.thrower > 0
+                            && targets.remotePlayers[index].entityId == s.thrower))) {
+                    return;
+                }
                 double distance = 0.0;
                 if (segmentBoxHit(box.expand(kSnowballTargetGrow, kSnowballTargetGrow,
                                              kSnowballTargetGrow),
@@ -269,6 +296,36 @@ void SnowballSystem::tick(tick::TickWorld& world, const ArrowTargets& targets)
                     const Mob& m = (*targets.mobs)[n];
                     if (m.alive) {
                         consider(Struck::Mob, n, m.body.box);
+                    }
+                }
+            }
+            if (targets.playerPresent) {
+                if (s.thrower == kLocalShooter) {
+                    s.throwerX = (targets.playerBox.minX + targets.playerBox.maxX) * 0.5;
+                    s.throwerZ = (targets.playerBox.minZ + targets.playerBox.maxZ) * 0.5;
+                }
+                consider(Struck::Player, -1, targets.playerBox);
+            }
+            for (int n = 0; n < targets.remotePlayerCount; ++n) {
+                if (s.thrower > 0 && targets.remotePlayers[n].entityId == s.thrower) {
+                    s.throwerX = (targets.remotePlayers[n].box.minX
+                                  + targets.remotePlayers[n].box.maxX) * 0.5;
+                    s.throwerZ = (targets.remotePlayers[n].box.minZ
+                                  + targets.remotePlayers[n].box.maxZ) * 0.5;
+                }
+                consider(Struck::RemotePlayer, n, targets.remotePlayers[n].box);
+            }
+            if (targets.tnt != nullptr) {
+                for (int n = 0; n < targets.tnt->count(); ++n) {
+                    if ((*targets.tnt)[n].alive()) {
+                        consider(Struck::Obstacle, n, (*targets.tnt)[n].box);
+                    }
+                }
+            }
+            if (targets.sand != nullptr) {
+                for (int n = 0; n < targets.sand->count(); ++n) {
+                    if ((*targets.sand)[n].alive()) {
+                        consider(Struck::Obstacle, n, (*targets.sand)[n].box);
                     }
                 }
             }

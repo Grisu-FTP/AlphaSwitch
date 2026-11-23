@@ -110,7 +110,9 @@ TEST(the_overlay_stands_just_off_the_block_it_covers)
 TEST(a_small_block_cracks_at_the_tiles_pixel_scale)
 {
     auto v = buffer();
-    const int n = render::buildBreakOverlay(block::BlockId(Block::StoneButton), 0, 0, v.data(),
+    // Metadata 1 is a real facing; metadata 0 is no facing at all, which the
+    // selection table leaves as a unit cube.
+    const int n = render::buildBreakOverlay(block::BlockId(Block::StoneButton), 1, 0, v.data(),
                                             render::kBreakOverlayMaxVertices);
     CHECK(n > 0);
     for (int i = 0; i < n; ++i) {

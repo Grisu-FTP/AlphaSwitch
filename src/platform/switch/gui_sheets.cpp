@@ -214,6 +214,17 @@ void GuiSheets::setWindow(gui::ArtSheet sheet, const std::vector<u8>& rgba)
     hasWindow[i] = true;
 }
 
+void GuiSheets::setVignette(const std::vector<u8>& rgba)
+{
+    if (rgba.size() != usize(kGuiSheetEdge) * kGuiSheetEdge * 4
+        || (!vignette.valid() && !vignette.create(kGuiSheetEdge, kGuiSheetEdge))) {
+        hasVignette = false;
+        return;
+    }
+    vignette.upload(rgba.data());
+    hasVignette = true;
+}
+
 void GuiSheets::setIcons(const std::vector<u8>& iconsRgba)
 {
     if (iconsRgba.size() == usize(kGuiSheetEdge) * kGuiSheetEdge * 4) {
@@ -237,6 +248,8 @@ void GuiSheets::shutdown()
     gui.destroy();
     icons.destroy();
     background.destroy();
+    vignette.destroy();
+    hasVignette = false;
     for (int i = 0; i < kWindowSheetCount; ++i) {
         window[i].destroy();
         hasWindow[i] = false;

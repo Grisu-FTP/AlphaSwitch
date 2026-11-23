@@ -1,6 +1,14 @@
 # Current work
 
-Last verified: 2026-11-22. A compact handoff, not a substitute for inspecting the current diff.
+Last verified: 2026-11-23. A compact handoff, not a substitute for inspecting the current diff.
+
+## Round 3 (2026-11-23), none of it run on hardware
+
+* **Vignette** (`lu.a(F,II)`): Graphics toggle (default on), `misc/vignette.png` from the pack (no stand-in), level `1 - eyeBrightness` eased 0.01/frame, blend ZERO/ONE_MINUS_SRC_COLOR, drawn first.
+* **Pathfinder has no node cap** (the jar's map is unbounded): buffers grow to a high-water mark; `growths()` replaces `exhausted()`.
+* **Arrow rotation** now follows `kg.e_`: prev = current at tick start, current = prev + 0.2 * (heading - prev). The old order made falling arrows' tilt and stuck arrows saw-tooth.
+* **Break overlay** uses `glPolygonOffset(-3,-3)` (`gfx::polygonOffset`) with `expand = 0`; core's default still lifts 0.002 for ports with no offset.
+* `~WorldStreamer` stops its worker (a failed CHECK that skipped `close()` used to hang the suite). The load radius is 10 for simulated worlds, so four streamer tests were updated.
 
 ## Jar-parity round 2 (2026-11-22)
 

@@ -56,6 +56,11 @@ namespace mc::render {
 
 class WorldStreamer {
 public:
+    // **Stops the worker thread if a caller let go without `close()`.** Destroying
+    // `wake_` under a thread still waiting on it blocks for ever, and a joinable
+    // `std::thread` destroyed would terminate: either way an early return that
+    // skipped `close()` took the whole process with it.
+    ~WorldStreamer() { stopWorker(nullptr); }
     struct Budget {
         int columnsPerFrame = 1;
         int meshesPerFrame = 4;

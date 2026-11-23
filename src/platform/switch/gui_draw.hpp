@@ -32,6 +32,7 @@ public:
     enum class Blend {
         Alpha,   // straight alpha
         Invert,  // a1.1.2's crosshair: ONE_MINUS_DST_COLOR, ONE_MINUS_SRC_COLOR
+        Vignette,  // `GuiIngame`'s vignette: ZERO, ONE_MINUS_SRC_COLOR
     };
 
     struct List {

@@ -778,6 +778,18 @@ u8 Game::waterOverlayLight() const
     return u8((tick->skyLightAt(wx, wy, wz) << 4) | tick->blockLightAt(wx, wy, wz));
 }
 
+float Game::eyeBrightness() const
+{
+    const tick::TickWorld* tick = world();
+    if (tick == nullptr) {
+        return 1.0f;
+    }
+    const double probeY = body_.box.minY + (body_.box.maxY - body_.box.minY) * 0.66;
+    return world::lightBrightness(tick->lightValue(MathHelper::floorDouble(body_.x),
+                                                   int(MathHelper::floorDouble(probeY)),
+                                                   MathHelper::floorDouble(body_.z)));
+}
+
 int Game::insideBlockTile() const
 {
     const tick::TickWorld* tick = world();

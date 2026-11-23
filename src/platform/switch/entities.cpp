@@ -175,7 +175,7 @@ EntityStats Entities::stats()
     out.drops = drops_.count();
     out.vehicles = boats_.count() + minecarts_.count();
     out.searches = int(mobs_.pathFinder().searches());
-    out.exhausted = int(mobs_.pathFinder().exhausted());
+    out.exhausted = int(mobs_.pathFinder().growths());
     out.peakSearches = mobs_.peakSearchesPerTick();
     out.spawned = monsterSpawns_.spawned;
     out.chunksTried = monsterSpawns_.chunksTried;

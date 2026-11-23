@@ -6,6 +6,8 @@
 #include "core/render/break_overlay.hpp"
 #include "framework.hpp"
 
+#include <algorithm>
+
 #include "blocks.hpp"  // generated; see tools/configure.py
 
 #include <vector>
@@ -42,8 +44,44 @@ TEST(every_face_samples_the_stage_tile_in_the_last_row)
     const int u0 = (tile % mesh::kAtlasTilesPerEdge) * mesh::kUvUnitsPerTile;
     const int v0 = (tile / mesh::kAtlasTilesPerEdge) * mesh::kUvUnitsPerTile;
     for (int i = 0; i < n; ++i) {
-        CHECK(int(v[i].u) >= u0 && int(v[i].u) <= u0 + mesh::kUvUnitsPerTile);
-        CHECK(int(v[i].v) >= v0 && int(v[i].v) <= v0 + mesh::kUvUnitsPerTile);
+        // A full cube takes the cube atlas's eighth-of-a-texel shift toward the
+        // start, so the range is the tile moved by `kUvInset`, not shrunk.
+        CHECK(int(v[i].u) >= u0 - mesh::kUvInset
+              && int(v[i].u) <= u0 + mesh::kUvUnitsPerTile - mesh::kUvInset);
+        CHECK(int(v[i].v) >= v0 - mesh::kUvInset
+              && int(v[i].v) <= v0 + mesh::kUvUnitsPerTile - mesh::kUvInset);
+    }
+}
+
+TEST(a_cube_crack_has_the_texel_grid_the_cube_atlas_gives_the_block)
+{
+    auto v = buffer();
+    const int n = render::buildBreakOverlay(block::BlockId(Block::Stone), 0, 0, v.data(),
+                                            render::kBreakOverlayMaxVertices, 0.0);
+    const int tile = render::kBreakOverlayFirstTile;
+    const int u0 = (tile % mesh::kAtlasTilesPerEdge) * mesh::kUvUnitsPerTile;
+    int lowest = 1 << 30, highest = -(1 << 30);
+    for (int i = 0; i < n; ++i) {
+        lowest = std::min(lowest, int(v[i].u));
+        highest = std::max(highest, int(v[i].u));
+    }
+    // `cubeUvStart` / `cubeUvEnd`: both ends moved by the inset, so one block is
+    // exactly one tile of UV and the grids agree.
+    CHECK_EQ(lowest, u0 - mesh::kUvInset);
+    CHECK_EQ(highest, u0 + mesh::kUvUnitsPerTile - mesh::kUvInset);
+}
+
+TEST(with_polygon_offset_the_overlay_lies_exactly_on_the_block)
+{
+    auto v = buffer();
+    const int n = render::buildBreakOverlay(block::BlockId(Block::Stone), 0, 0, v.data(),
+                                            render::kBreakOverlayMaxVertices, 0.0);
+    CHECK_EQ(n, 24);
+    for (int i = 0; i < n; ++i) {
+        for (int axis = 0; axis < 3; ++axis) {
+            const int u = axis == 0 ? v[i].x : axis == 1 ? v[i].y : v[i].z;
+            CHECK(u == 0 || u == mesh::kDetailUnitsPerBlock);
+        }
     }
 }
 

@@ -289,6 +289,7 @@ private:
     // world. See `App::frame`'s use of `WorldStreamer::completeRadius`.
     float fogChunks_ = 0.0f;
     float partial_ = 0.0f;
+    float vignetteLevel_ = 0.0f;  // `GuiIngame.c`, eased 0.01 of the way per frame
     int loadingFrames_ = 0;
     // Frames since the server placed the player, for the ground grace on the
     // Downloading Terrain screen.

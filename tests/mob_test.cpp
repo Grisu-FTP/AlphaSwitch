@@ -488,6 +488,36 @@ TEST(the_pathfinder_refuses_a_target_it_cannot_reach_and_allocates_nothing_twice
     CHECK_EQ(finder.highWater(), high);
 }
 
+TEST(the_pathfinder_has_no_node_ceiling_and_keeps_its_buffers)
+{
+    // A target sealed in a box 20 blocks away, with a search range wide enough
+    // to explore the whole open field around it: well over 1,024 cells, which
+    // the old arena would have stopped at.
+    Field field;
+    for (i32 x = 18; x <= 22; ++x) {
+        for (i32 z = -2; z <= 2; ++z) {
+            for (int y = 64; y <= 66; ++y) {
+                if (x == 18 || x == 22 || z == -2 || z == 2 || y == 66) {
+                    field.scene.place(x, y, z, bid(mcver::Block::Stone), 0);
+                }
+            }
+        }
+    }
+    entity::PathFinder finder;
+    entity::PathRoute route;
+    const AABB start{0.05, Field::kGround, 0.05, 0.95, Field::kGround + 0.9, 0.95};
+    // An unreachable target still answers with the nearest node it reached.
+    finder.find(field.w(), start, 0.9f, 0.9f, 20.5, Field::kGround, 0.5, 40.0f, &route);
+    CHECK(finder.highWater() > 1024);
+
+    // The buffers are kept: a second identical search grows nothing.
+    const u32 grown = finder.growths();
+    const int high = finder.highWater();
+    finder.find(field.w(), start, 0.9f, 0.9f, 20.5, Field::kGround, 0.5, 40.0f, &route);
+    CHECK_EQ(finder.growths(), grown);
+    CHECK_EQ(finder.highWater(), high);
+}
+
 TEST(two_animals_in_the_same_spot_push_each_other_apart)
 {
     // `EntityLiving`'s method's tail: everything within a box a fifth of a block wider gets

@@ -846,9 +846,10 @@ TEST(no_budget_changes_nothing)
 
     CHECK(runUntilSettled(streamer, renderer, 0, 0, budget, 20000) < 20000);
 
-    // The same 49 the older test asserts, and nothing evicted. This is the
-    // guard on every documented --fly number: the budget ships off.
-    CHECK_EQ(streamer.stats().columnsResident, 49);
+    // The same grid the older test asserts (441: the tick area's 19x19 plus its
+    // ring), and nothing evicted. This is the guard on every documented --fly
+    // number: the budget ships off.
+    CHECK_EQ(streamer.stats().columnsResident, 441);
     CHECK_EQ(int(streamer.stats().evictedForMemory), 0);
     CHECK_EQ(streamer.stats().admitRadius, streamer.loadRadius());
 
@@ -1189,9 +1190,10 @@ TEST(a_guest_just_past_the_hosts_render_distance_is_served_and_not_starved)
     budget.generatedPerFrame = 1;
     budget.meshesPerFrame = 8;
 
-    // A mesh distance of 2 is a load radius of 3 and a cell array of 6, so
-    // chunk 5 is inside the array and outside anything the grid will ever fill.
-    constexpr i32 kBandX = 5;
+    // A mesh distance of 2 is a load radius of 10 (the tick area's, see
+    // `loadRadiusFor`) and a cell array of 13, so chunk 12 is inside the array
+    // and outside anything the grid will ever fill.
+    constexpr i32 kBandX = 12;
     constexpr i32 kBandZ = 0;
     constexpr i32 kBlockX = kBandX * 16 + 7;
     constexpr i32 kBlockZ = kBandZ * 16 + 7;

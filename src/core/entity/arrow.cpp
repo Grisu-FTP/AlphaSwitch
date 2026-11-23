@@ -42,11 +42,9 @@ u8 packedLightAt(const tick::TickWorld& world, double x, double y, double z)
     return u8((world.skyLightAt(bx, by, bz) << 4) | world.blockLightAt(bx, by, bz));
 }
 
-// The wrap-then-lerp the last twenty lines of `onUpdate` apply to both angles:
-// the current angle becomes the new heading, while `prev` moves a fifth of the
-// way toward it.  The renderer interpolates between those two fields, so
-// smoothing the current field instead produces a visible one-tick lag.
-float approachPreviousAngle(float previous, float target)
+// `prev` wrapped to within half a turn of `target`, as the class file does to
+// its own previous-angle field before the lerp below.
+float wrapPreviousAngle(float previous, float target)
 {
     float prev = previous;
     while (target - prev < -180.0f) {
@@ -55,7 +53,7 @@ float approachPreviousAngle(float previous, float target)
     while (target - prev >= 180.0f) {
         prev += 360.0f;
     }
-    return prev + (target - prev) * kArrowTurnRate;
+    return prev;
 }
 
 struct EntityHit {
@@ -372,6 +370,11 @@ void ArrowSystem::tick(tick::TickWorld& world, const ArrowTargets& targets)
         a.prevX = a.x;
         a.prevY = a.y;
         a.prevZ = a.z;
+        // `Entity.onEntityUpdate`'s `prevRotation = rotation`, which `kg.e_`
+        // reaches through `super.e_()` before anything else -- including on a
+        // stuck arrow's tick, which is what keeps it still.
+        a.prevYaw = a.yaw;
+        a.prevPitch = a.pitch;
 
         // **A guest's copy moves only where the host says**, and draws from
         // where it was to there. See `Arrow::remote`.
@@ -619,10 +622,17 @@ void ArrowSystem::tick(tick::TickWorld& world, const ArrowTargets& targets)
         const float targetYaw = float(std::atan2(a.motionX, a.motionZ) * kRadiansToDegrees);
         const float targetPitch =
             float(std::atan2(a.motionY, double(horizontal)) * kRadiansToDegrees);
-        a.prevPitch = approachPreviousAngle(a.prevPitch, targetPitch);
-        a.prevYaw = approachPreviousAngle(a.prevYaw, targetYaw);
-        a.pitch = targetPitch;
-        a.yaw = targetYaw;
+        // **The jar's order, read off `kg.e_`**: `Entity.onEntityUpdate` has
+        // already made prev = current (top of this loop), the heading is then
+        // wrapped against prev, and the *current* angle becomes a fifth of the
+        // way from prev to it. Moving prev instead left it lagging the heading
+        // for ever, so the interpolated angle snapped back every tick -- a
+        // falling arrow's tilt jittered, and a stuck one saw-toothed between
+        // two fields nothing was updating.
+        a.prevPitch = wrapPreviousAngle(a.prevPitch, targetPitch);
+        a.prevYaw = wrapPreviousAngle(a.prevYaw, targetYaw);
+        a.pitch = a.prevPitch + (targetPitch - a.prevPitch) * kArrowTurnRate;
+        a.yaw = a.prevYaw + (targetYaw - a.prevYaw) * kArrowTurnRate;
 
         float drag = kArrowAirDrag;
         // `g_()` -- handleWaterMovement.

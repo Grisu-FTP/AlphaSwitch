@@ -149,6 +149,13 @@ void Hud::build(GuiDraw& gui, GuiDraw::List* list, const HudState& state) const
     const Texture* sheet = &sheets_->gui;
     const Texture* icons = &sheets_->icons;
 
+    if (state.vignette >= 0.0f && sheets_->hasVignette) {
+        const u32 c = u32(state.vignette * 255.0f + 0.5f);
+        gui.quad(list, &sheets_->vignette, GuiDraw::Blend::Vignette, 0, 0, w, h, 0, 0,
+                 kGuiSheetEdge, kGuiSheetEdge, kGuiSheetEdge, kGuiSheetEdge,
+                 0xFF000000u | (c << 16) | (c << 8) | c);
+    }
+
     // `GuiIngame`'s method, in its order: hotbar, selection, crosshair, then the rows.
     gui.quad(list, sheet, GuiDraw::Blend::Alpha, centre - 91, h - 22, 182, 22, 0, 0, 182, 22,
              kGuiSheetEdge, kGuiSheetEdge);

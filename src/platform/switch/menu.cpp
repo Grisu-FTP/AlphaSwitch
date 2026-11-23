@@ -119,6 +119,7 @@ enum : int {
     kGfxBobbing = 1750,
     kGfxShadows,
     kGfxClouds,
+    kGfxVignette,
     kGfxBack,
 
     kDebugCoords = 750,
@@ -713,6 +714,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kGfxBobbing, "View bobbing", settings_->viewBobbing ? "ON" : "OFF", true, 1);
         value(kGfxShadows, "Entity shadows", settings_->entityShadows ? "ON" : "OFF", true, 1);
         value(kGfxClouds, "Clouds", settings_->clouds ? "ON" : "OFF", true, 1);
+        value(kGfxVignette, "Vignette", settings_->vignette ? "ON" : "OFF", true, 1);
         button(kGfxBack, "Back", true, 2);
         break;
 
@@ -1126,7 +1128,8 @@ std::string Menu::explainRow(int id) const
         return "Settings that fit nowhere else.";
     case kOptGraphics:
         return "Render distance, resolution, frame rate, GUI scale,\n\xC2\xA7\x37"
-               "screen border, view bobbing, shadows and clouds.";
+               "screen border, view bobbing, shadows, clouds\n\xC2\xA7\x37"
+               "and the vignette.";
     case kGfxBobbing:
         return "Sways the view and the held item as you walk.";
     case kGfxShadows:
@@ -1134,6 +1137,9 @@ std::string Menu::explainRow(int id) const
                "and other entities.";
     case kGfxClouds:
         return "Draws the cloud layer in the sky.";
+    case kGfxVignette:
+        return "Darkens the screen's edges in dim light,\n\xC2\xA7\x37"
+               "as the real game does on fancy graphics.";
     case kOptInfo:
         return "Version, licence and the notices this build owes.";
     case kWsInfo:
@@ -2192,6 +2198,10 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::SettingsChanged;
     case kGfxClouds:
         settings_->clouds = !settings_->clouds;
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    case kGfxVignette:
+        settings_->vignette = !settings_->vignette;
         saveSettings();
         return MenuResult::SettingsChanged;
     case kGfxBack:

@@ -51,6 +51,12 @@ struct GuiSheets {
     // draws it already knows where every socket is (`gui::ContainerArt`), so
     // a pack with no `inventory.png` gets the same panel drawn as fills rather
     // than a second, worse copy of the picture. See container.cpp.
+    // `misc/vignette.png`, scaled to 256 x 256. No stand-in: a pack without it
+    // has no vignette, and the jar's file is never shipped.
+    Texture vignette;
+    bool hasVignette = false;
+    void setVignette(const std::vector<u8>& rgba);
+
     Texture window[kWindowSheetCount];
     bool hasWindow[kWindowSheetCount] = {};
 

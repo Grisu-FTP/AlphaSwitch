@@ -199,7 +199,7 @@ TEST(an_arrow_comes_loose_when_the_block_it_stuck_in_is_mined)
     CHECK(range.arrows.count() == 0 || range.arrows[0].y < y);
 }
 
-TEST(a_released_arrow_keeps_its_current_heading_and_interpolates_from_the_previous_one)
+TEST(a_released_arrow_turns_a_fifth_of_the_way_from_its_previous_angle_to_its_heading)
 {
     Range range;
     CHECK(range.arrows.shoot(range.w(), 0.0, 70.0, 0.0, 0.0f, 0.0f));
@@ -219,8 +219,23 @@ TEST(a_released_arrow_keeps_its_current_heading_and_interpolates_from_the_previo
     const float horizontal = float(std::sqrt(mx * mx + mz * mz));
     const float heading = float(std::atan2(my, double(horizontal)) * 180.0
                                 / 3.1415927410125732);
-    CHECK(std::fabs(a.pitch - heading) < 1e-5f);
+    // `kg.e_`: prev was the old current, and current is a fifth of the way from
+    // it to the heading.
+    CHECK(std::fabs(a.pitch - (a.prevPitch + (heading - a.prevPitch) * 0.2f)) < 1e-4f);
     CHECK(std::fabs(a.prevPitch - a.pitch) > 1e-5f);
+}
+
+TEST(a_stuck_arrow_has_the_same_angle_this_tick_and_last)
+{
+    Range range;
+    CHECK(range.arrows.shoot(range.w(), 0.0, 70.0, 0.0, 0.0f, 0.0f));
+    range.run(200);
+    CHECK(range.arrows[0].inGround);
+    range.run(3);
+    const Arrow& a = range.arrows[0];
+    CHECK_EQ(a.prevPitch, a.pitch);
+    CHECK_EQ(a.prevYaw, a.yaw);
+    CHECK_EQ(a.prevX, a.x);
 }
 
 TEST(a_stuck_arrow_dies_after_a_minute)

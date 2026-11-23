@@ -889,6 +889,7 @@ void App::applyPack(const std::string& name)
     std::vector<u8> icons;
     std::vector<u8> tile;
     std::vector<u8> guiSheet;
+    std::vector<u8> vignetteSheet;
     std::vector<u8> windows[kWindowSheetCount];
     texture::FontImage font;
     texture::AtlasImage atlas;
@@ -944,6 +945,7 @@ void App::applyPack(const std::string& name)
                 }
             };
             readSquare("gui/gui.png", &guiSheet);
+            readSquare("misc/vignette.png", &vignetteSheet);
             for (int i = 0; i < kWindowSheetCount; ++i) {
                 readSquare(kWindowSheetPaths[i], &windows[i]);
             }
@@ -1061,6 +1063,7 @@ void App::applyPack(const std::string& name)
     renderer_->setFont(font);
     sheets_->setIcons(icons);
     sheets_->setGui(guiSheet);
+    sheets_->setVignette(vignetteSheet);
     for (int i = 0; i < kWindowSheetCount; ++i) {
         sheets_->setWindow(gui::ArtSheet(i), windows[i]);
     }
@@ -2658,6 +2661,12 @@ void App::draw()
         hudState.recordMessage = game_->recordMessage();
         hudState.recordTicksLeft = game_->recordMessageTicks();
         hudState.showCrosshair = !game_->thirdPerson();
+        if (settings_.vignette) {
+            // `GuiIngame`'s method: 1 - brightness, clamped, eased per frame.
+            const float target = std::min(1.0f, std::max(0.0f, 1.0f - game_->eyeBrightness()));
+            vignetteLevel_ = float(double(vignetteLevel_) + double(target - vignetteLevel_) * 0.01);
+            hudState.vignette = vignetteLevel_;
+        }
         hudState.inventory = &game_->inventory();
         hudState.inventorySerial = game_->inventorySerial();
         hud_->update(hudState);

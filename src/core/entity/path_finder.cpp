@@ -60,9 +60,9 @@ void PathRoute::position(float width, double* x, double* y, double* z) const
 
 PathFinder::PathFinder()
 {
-    nodes_.reserve(kMaxNodes);
-    heap_.reserve(kMaxNodes);
-    table_.assign(kTableSize, -1);
+    nodes_.reserve(kInitialNodes);
+    heap_.reserve(kInitialNodes);
+    table_.assign(kInitialTable, -1);
 }
 
 void PathFinder::tableClear()
@@ -72,10 +72,25 @@ void PathFinder::tableClear()
     }
 }
 
+void PathFinder::tableGrow()
+{
+    ++growths_;
+    table_.assign(table_.size() * 2, -1);
+    const u32 mask = u32(table_.size() - 1);
+    for (usize i = 0; i < nodes_.size(); ++i) {
+        u32 index = cellHash(nodes_[i].x, int(nodes_[i].y), nodes_[i].z) & mask;
+        while (table_[index] >= 0) {
+            index = (index + 1) & mask;
+        }
+        table_[index] = int(i);
+    }
+}
+
 int* PathFinder::tableSlot(i32 x, int y, i32 z)
 {
-    u32 index = cellHash(x, y, z) & u32(kTableSize - 1);
-    for (int probe = 0; probe < kTableSize; ++probe) {
+    const u32 mask = u32(table_.size() - 1);
+    u32 index = cellHash(x, y, z) & mask;
+    for (usize probe = 0; probe < table_.size(); ++probe) {
         int& slot = table_[index];
         if (slot < 0) {
             return &slot;
@@ -84,7 +99,7 @@ int* PathFinder::tableSlot(i32 x, int y, i32 z)
         if (node.x == x && int(node.y) == y && node.z == z) {
             return &slot;
         }
-        index = (index + 1) & u32(kTableSize - 1);
+        index = (index + 1) & mask;
     }
     return nullptr;
 }
@@ -92,14 +107,20 @@ int* PathFinder::tableSlot(i32 x, int y, i32 z)
 int PathFinder::openPoint(i32 x, int y, i32 z)
 {
     int* slot = tableSlot(x, y, z);
+    if (slot != nullptr && *slot >= 0) {
+        return *slot;
+    }
+    // A new node. Keep the table under half full, then look the slot up again:
+    // growing moved every entry.
+    if ((nodes_.size() + 1) * 2 > table_.size()) {
+        tableGrow();
+        slot = tableSlot(x, y, z);
+    }
     if (slot == nullptr) {
         return -1;
     }
-    if (*slot >= 0) {
-        return *slot;
-    }
-    if (int(nodes_.size()) >= kMaxNodes) {
-        return -1;
+    if (nodes_.size() == nodes_.capacity()) {
+        ++growths_;
     }
     PathPoint point;
     point.x = x;
@@ -334,13 +355,6 @@ bool PathFinder::find(const tick::TickWorld& world, const AABB& box, float width
             }
         }
 
-        if (int(nodes_.size()) >= kMaxNodes) {
-            // Out of arena. Answer with the nearest node reached, which is
-            // what the original does when it runs out of candidates -- the mob
-            // walks part of the way and asks again.
-            ++exhausted_;
-            break;
-        }
     }
 
     if (int(nodes_.size()) > highWater_) {

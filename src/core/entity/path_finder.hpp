@@ -134,12 +134,12 @@ struct PathPoint {
 
 class PathFinder {
 public:
-    // The arena, taken once. **1,024 nodes** is the ceiling on one search, and
-    // it is a budget rather than a transcription: the original's `IntHashMap`
-    // grows without bound and a search that explores a thousand cells has
-    // already spent more of a 20 Hz tick than a wandering pig is worth. A
-    // search that fills it stops and answers with the nearest node it reached.
-    static constexpr int kMaxNodes = 1024;
+    // **There is no ceiling on a search**, as in the original, whose `IntHashMap`
+    // grows without bound. The arena, the heap and the table are kept between
+    // searches and only grow when one needs more than any earlier one did, so
+    // a steady state allocates nothing; `growths()` counts the exceptions.
+    // This is the starting capacity, not a limit.
+    static constexpr int kInitialNodes = 1024;
 
     PathFinder();
 
@@ -157,18 +157,15 @@ public:
               double targetX, double targetY, double targetZ, float maxDistance,
               PathRoute* out);
 
-    // How many searches have run and how many of those hit `kMaxNodes`. Read
-    // by the debug page; the second one going up means the budget is the thing
-    // shaping mob movement rather than the world is.
+    // How many searches have run and how many times a buffer had to grow. Read
+    // by the debug page; growths should stop climbing a few seconds into play.
     u32 searches() const { return searches_; }
-    u32 exhausted() const { return exhausted_; }
-    // The largest node count any one search has needed, so the budget above can
-    // be checked against a real world rather than argued about.
+    u32 growths() const { return growths_; }
+    // The largest node count any one search has needed.
     int highWater() const { return highWater_; }
 
 private:
     // `PathFinder`'s method -- openPoint: the node for this cell, made on first ask.
-    // -1 when the arena is full.
     int openPoint(i32 x, int y, i32 z);
 
     // `PathFinder`'s method -- getVerticalOffset. 1 is free, 0 is blocked,
@@ -190,8 +187,10 @@ private:
 
     // Open addressing on the original's `x | y << 10 | z << 20`, compared by
     // coordinate. See the header.
-    static constexpr int kTableSize = 2048;  // a power of two > kMaxNodes
+    // The table is a power of two kept under half full; `tableGrow` doubles it.
+    static constexpr int kInitialTable = 2048;
     void tableClear();
+    void tableGrow();
     int* tableSlot(i32 x, int y, i32 z);
 
     std::vector<PathPoint> nodes_;
@@ -199,7 +198,7 @@ private:
     std::vector<int> table_;
 
     u32 searches_ = 0;
-    u32 exhausted_ = 0;
+    u32 growths_ = 0;
     int highWater_ = 0;
 };
 

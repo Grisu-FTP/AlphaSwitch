@@ -22,7 +22,7 @@ i16 toUnits(double blocks)
 }  // namespace
 
 int buildBreakOverlay(block::BlockId id, u8 metadata, int stage, mesh::DetailVertex* out,
-                      int maxVertices)
+                      int maxVertices, double expand)
 {
     if (stage < 0 || stage >= kBreakOverlayStages) {
         return 0;
@@ -44,6 +44,11 @@ int buildBreakOverlay(block::BlockId id, u8 metadata, int stage, mesh::DetailVer
         const AABB& box = boxes[b];
         const double lo[3] = {box.minX, box.minY, box.minZ};
         const double hi[3] = {box.maxX, box.maxY, box.maxZ};
+        // What the mesher sends through the cube atlas: a render-type-cube block
+        // whose box is the whole cell.
+        const bool cubeFace = block::def(shape).render == block::RenderType::Cube
+                              && box.minX == 0.0 && box.minY == 0.0 && box.minZ == 0.0
+                              && box.maxX == 1.0 && box.maxY == 1.0 && box.maxZ == 1.0;
         for (int face = 0; face < mesh::kFaceCount; ++face) {
             if ((masks[b] & (1 << face)) == 0) {
                 continue;
@@ -54,7 +59,18 @@ int buildBreakOverlay(block::BlockId id, u8 metadata, int stage, mesh::DetailVer
             // The face's own slice of the crack tile, as `renderBlockUsingTexture`
             // takes it: a button's crack is the button's few texels at the
             // tile's pixel scale, not the whole tile squeezed onto it.
-            const mesh::BoxTileUv slice = mesh::boxTileUv(tile, box, face);
+            mesh::BoxTileUv slice = mesh::boxTileUv(tile, box, face);
+            // **A full cube is drawn through the cube atlas, which moves the whole
+            // tile an eighth of a texel toward its start** (`cubeUvStart`/`cubeUvEnd`:
+            // both ends shifted, none shrunk). `boxTileUv` instead pulls both ends in,
+            // so the crack's texel grid drifted from the block's by up to a quarter
+            // texel across the face -- a crack that looked offset to the top left.
+            // Undo the pull-in and apply the cube's own shift.
+            if (cubeFace) {
+                slice.u0 = i16(slice.u0 - 2 * mesh::kUvInset);
+                slice.v0 = i16(slice.v0 - 2 * mesh::kUvInset);
+                // u1/v1 were pulled in by the inset and the cube shifts them by it.
+            }
             // Lifted off the block along the face's normal only. Growing every
             // axis would push the edges into the neighbours above, below and
             // beside, and the crack would be drawn over a sliver of them.
@@ -68,8 +84,7 @@ int buildBreakOverlay(block::BlockId id, u8 metadata, int stage, mesh::DetailVer
                 for (int axis = 0; axis < 3; ++axis) {
                     pos[axis] = hiCorner[axis] != 0 ? hi[axis] : lo[axis];
                     if (axis == normal) {
-                        pos[axis] += hiCorner[axis] != 0 ? kBreakOverlayExpand
-                                                         : -kBreakOverlayExpand;
+                        pos[axis] += hiCorner[axis] != 0 ? expand : -expand;
                     }
                 }
                 mesh::DetailVertex& v = out[written++];

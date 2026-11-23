@@ -255,6 +255,8 @@ void scissorOff();
 // Clears the depth buffer alone.
 void clearDepth();
 void depthRange(float nearValue, float farValue);
+// `glPolygonOffset(factor, units)` for filled polygons; (0, 0) turns it off.
+void polygonOffset(float factor, float units);
 
 enum class Compare { Always, Less, LessEqual };
 void depth(bool test, bool write, Compare compare);

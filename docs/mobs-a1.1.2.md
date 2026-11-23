@@ -181,9 +181,9 @@ The rest is an ordinary A*: four neighbours, no diagonals, a step up of one **on
 above the node being left is clear**, a drop of at most four, and a `maxDistance` (10 for an
 animal) measured from the **target**, not from the mob.
 
-**One budget is ours** and it is named in `core/entity/path_finder.hpp`: 1,024 nodes per search.
-It stays because the jar's `IntHashMap` grows without bound and an unbounded arena means allocating
-inside the 20 Hz tick, which the platform forbids; `PathFinder::exhausted()` says when it binds.
+**There is no node ceiling**, as in the jar, whose `IntHashMap` grows without bound. (A 1,024-node
+cap was removed 2026-11-22.) The arena, heap and table are kept between searches and grow only to
+a new high-water mark, so steady state allocates nothing; `PathFinder::growths()` counts the growths.
 
 There was a second -- one search per tick across every mob in the world -- and it was **removed on
 2026-09-17**. It never bound on fifteen animals (0.4 searches a tick between them) and bound hard
@@ -631,9 +631,7 @@ and the model's own lift:
 
 ## What is this port's and not a1.1.2's
 
-- The **pathfinder's node ceiling** (1,024 per search) and its coordinate identity. The ceiling
-  stays because an unbounded search allocates inside the 20 Hz tick, which the platform forbids;
-  `PathFinder::exhausted()` says when it binds.
+- The pathfinder's coordinate identity. (Its 1,024-node ceiling was removed 2026-11-22.)
   **The one-search-a-tick budget is gone** (2026-09-17). It never bound on fifteen animals and
   bound hard on two hundred monsters -- ten requests a tick against a budget of one, so nine mobs
   in ten got no path and fell back to the aimless wander -- and it sat in *front* of the wander's

@@ -922,6 +922,16 @@ void depthRange(float nearValue, float farValue)
     glDepthRangef(nearValue, farValue);
 }
 
+void polygonOffset(float factor, float units)
+{
+    if (factor == 0.0f && units == 0.0f) {
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        return;
+    }
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(factor, units);
+}
+
 void depth(bool test, bool write, Compare compare)
 {
     if (test) {

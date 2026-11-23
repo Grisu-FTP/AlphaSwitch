@@ -38,6 +38,9 @@ struct HudState {
     // Off in third person, where the camera is not the player's eye and a
     // crosshair at the screen's middle aims at nothing.
     bool showCrosshair = true;
+    // `GuiIngame`'s eased vignette level, 0..1, or negative for none. Drawn
+    // first, under everything else, as the jar does.
+    float vignette = -1.0f;
     int health = 20;
     int prevHealth = 20;
     int hurtResistant = 0;

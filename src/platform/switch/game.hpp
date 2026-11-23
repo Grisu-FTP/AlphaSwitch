@@ -302,6 +302,8 @@ public:
     // The light at the eye's cell, two thirds of the way up the body --
     // `getEntityBrightness`'s own probe -- for the water overlay's tint.
     u8 waterOverlayLight() const;
+    // `getEntityBrightness` at the same probe, 0..1, for the vignette.
+    float eyeBrightness() const;
     // The terrain-atlas tile `ItemRenderer` lays over the view while the eye is
     // inside an opaque block (that block's side-2 texture), or -1 when it is not.
     int insideBlockTile() const;

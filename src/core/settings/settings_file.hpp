@@ -152,6 +152,8 @@ struct GameSettings {
     bool viewBobbing = true;
     bool entityShadows = true;
     bool clouds = true;
+    // `GuiIngame`'s vignette, which the jar draws only on fancy graphics.
+    bool vignette = true;
 
     // **Which stick walks and which one turns** -- see
     // core/settings/control_scheme.hpp for the three pairings and why there

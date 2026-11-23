@@ -296,6 +296,8 @@ void GuiDraw::draw(const List& list)
         }
         if (batch.blend == Blend::Invert) {
             gfx::blend(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
+        } else if (batch.blend == Blend::Vignette) {
+            gfx::blend(GL_ZERO, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
         } else {
             gfx::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
         }

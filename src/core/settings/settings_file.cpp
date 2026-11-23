@@ -132,12 +132,14 @@ bool loadSettings(io::FileSystem& fs, const char* path, GameSettings* out)
             }
             continue;
         }
-        if (key == "view_bobbing" || key == "entity_shadows" || key == "clouds") {
+        if (key == "view_bobbing" || key == "entity_shadows" || key == "clouds"
+            || key == "vignette") {
             int on = 0;
             if (parseInt(value, &on)) {
                 bool& flag = key == "view_bobbing"     ? out->viewBobbing
                              : key == "entity_shadows" ? out->entityShadows
-                                                       : out->clouds;
+                                                       : key == "clouds"         ? out->clouds
+                                                       : out->vignette;
                 flag = on != 0;
             }
             continue;
@@ -265,6 +267,8 @@ bool saveSettings(io::FileSystem& fs, const char* path, const GameSettings& sett
     std::snprintf(line, sizeof(line), "entity_shadows=%d\n", settings.entityShadows ? 1 : 0);
     text += line;
     std::snprintf(line, sizeof(line), "clouds=%d\n", settings.clouds ? 1 : 0);
+    text += line;
+    std::snprintf(line, sizeof(line), "vignette=%d\n", settings.vignette ? 1 : 0);
     text += line;
 
     text += "controls=";

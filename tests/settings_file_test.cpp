@@ -486,12 +486,13 @@ TEST(graphics_toggles_default_on_and_round_trip)
     const std::string path = dir.at("settings.ini");
 
     GameSettings fresh;
-    CHECK(fresh.viewBobbing && fresh.entityShadows && fresh.clouds);
+    CHECK(fresh.viewBobbing && fresh.entityShadows && fresh.clouds && fresh.vignette);
 
     GameSettings off;
     off.viewBobbing = false;
     off.entityShadows = false;
     off.clouds = false;
+    off.vignette = false;
     CHECK(settings::saveSettings(fs, path.c_str(), off));
 
     GameSettings back;
@@ -499,4 +500,5 @@ TEST(graphics_toggles_default_on_and_round_trip)
     CHECK(!back.viewBobbing);
     CHECK(!back.entityShadows);
     CHECK(!back.clouds);
+    CHECK(!back.vignette);
 }

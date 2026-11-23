@@ -111,7 +111,7 @@ struct EntityStats {
     int drops = 0;
     int vehicles = 0;    // boats and carts together
     int searches = 0;    // path-finder searches this session
-    int exhausted = 0;   // ...and the ones that ran out of nodes
+    int exhausted = 0;   // ...and the times a buffer grew
     int peakSearches = 0;
     i32 spawned = 0;     // monsters the natural spawner placed
     i32 chunksTried = 0;

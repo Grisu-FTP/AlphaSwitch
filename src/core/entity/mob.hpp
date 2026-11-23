@@ -977,8 +977,8 @@ public:
 
     // **The most searches any one tick has run**, since the per-tick cap became
     // a count. This is the number that says what removing it costs: against a
-    // 50 ms tick, a search that hits `PathFinder::kMaxNodes` is the expensive
-    // case and this says how many of them landed together. The debug page
+    // 50 ms tick, a large search is the expensive case and this says how
+    // many of them landed together. The debug page
     // carries it beside `path`/`ex`.
     int peakSearchesPerTick() const { return peakSearchesPerTick_; }
 
@@ -1134,10 +1134,8 @@ private:
     // `nextInt` calls the original makes. Every mob ticked after it in that
     // world saw a different stream from the one a1.1.2 would have given it.
     //
-    // The ceiling that remains is `PathFinder::kMaxNodes`, which is a fixed
-    // arena rather than a refusal and is the one budget this port still keeps:
-    // an unbounded search means allocating inside the 20 Hz tick, which the
-    // platform does not allow. `PathFinder::exhausted()` says when it binds.
+    // A search has no node ceiling either: `PathFinder`'s buffers grow to the
+    // largest search seen and are kept, as the jar's hash map would be.
     int searchesThisTick_ = 0;
     int peakSearchesPerTick_ = 0;
 };

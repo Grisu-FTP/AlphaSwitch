@@ -749,7 +749,7 @@ void Renderer::prepareFrame()
         auto* verts = static_cast<mesh::DetailVertex*>(breakBuf_.write(frameParity_));
         breakBuf_.wrote(frameParity_, render::buildBreakOverlay(breakBlock_, breakMeta_,
                                                                breakStage_, verts,
-                                                               breakBuf_.max()));
+                                                               breakBuf_.max(), 0.0));
     }
     prepareEntities();
 
@@ -1307,8 +1307,11 @@ void Renderer::drawBreak()
     setAlphaTest(false);
     gfx::blend(GL_DST_COLOR, GL_SRC_COLOR,
                GL_DST_ALPHA, GL_SRC_ALPHA);
+    // `glPolygonOffset(-3, -3)`, as the jar does, instead of growing the boxes.
+    gfx::polygonOffset(-3.0f, -3.0f);
     gfx::draw(breakBuf_.buffer(frameParity_), VertexLayout::Detail, Primitive::Quads, 0,
               u32(breakBuf_.count()));
+    gfx::polygonOffset(0.0f, 0.0f);
     gfx::blendOff();
     ++stats_.drawCalls;
 }

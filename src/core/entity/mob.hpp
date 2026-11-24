@@ -481,6 +481,10 @@ inline constexpr double kPushScale = 0.05000000074505806;
 // a wheat use, an age field, a half-size model and an exception to the despawn
 // above, none of which this version has.
 
+// `Mob::target` for "the player". Handles are issued from 1 upward and will not
+// reach this.
+inline constexpr u32 kTargetPlayer = 0xFFFFFFFFu;
+
 // One animal.
 struct Mob {
     // **`EntityLiving`'s body**, which is the player's physics with different
@@ -606,13 +610,16 @@ struct Mob {
 
     // ---- the monsters ---------------------------------------------------
 
-    // **`EntityCreature`'s `f` -- entityToAttack, as a flag.** The only entity a monster
-    // can target in this build is the player: `EntityMob`'s method asks
-    // `World.getClosestPlayer`, and nothing else in a1.1.2 ever writes the
-    // field except `EntityMob`'s method, which sets it to whoever hit this -- and
-    // the only thing that hits a monster here is the player too. So a
-    // reference would have exactly two states and this is the honest width.
-    bool targetingPlayer = false;
+    // **`EntityCreature`'s `f` -- entityToAttack.** Zero is none, `kTargetPlayer` is
+    // the player (the one `EntityMob`'s method finds with `getClosestPlayer`), and
+    // anything else is the `Mob::handle` of another mob. The jar holds an `Entity`
+    // here, and `EntityMob`'s attackEntityFrom writes it with *whoever hit this*, so
+    // a zombie shot by a skeleton turns on the skeleton and a skeleton whose
+    // arrow landed on a zombie is hunted by it. A handle rather than an index
+    // because the pool swap-removes; a target that is gone (despawned, dead, or
+    // exploded) resolves to nothing and is dropped, as `isEntityAlive` does.
+    u32 target = 0;
+    bool targetsPlayer() const { return target == kTargetPlayer; }
 
     // `EntityCreature`'s `g` -- hasAttacked, cleared at the top of `updatePlayerActionState`
     // and set by the skeleton and the creeper. It does two things: it stops the
@@ -867,9 +874,13 @@ public:
     // leaves the monster with no reason to come after whoever threw it. It is
     // what a Creative fist is, and defaults to true so that everything that
     // was already a provocation -- an arrow, a Survival punch -- still is.
+    // `attacker` is the `Mob::handle` of a mob that did the hitting (zero when
+    // none did): `EntityMob`'s attackEntityFrom makes a monster target *whatever*
+    // hit it, so a monster hit by a mob turns on that mob, except its own
+    // rider and mount.
     bool attack(tick::TickWorld& world, int index, int amount, bool fromPlayer,
                 double fromX = 0.0, double fromZ = 0.0, bool knockback = false,
-                bool fromSkeleton = false, bool provokes = true);
+                bool fromSkeleton = false, bool provokes = true, u32 attacker = 0);
 
     // **The right-click**, which is `Entity`'s method -- interact -- plus the
     // `ItemStack.useItemOnEntity` that runs when interact refuses. Three
@@ -1043,8 +1054,13 @@ private:
     // `EntityMob`'s method and the four overrides of it. `distance` is
     // `getDistanceToEntity`, which is measured between *positions* and not
     // between boxes.
+    // `them` is the target as a position and a box, and `themMob` the pool
+    // index when it is another mob (-1 for the player).
     void attackTarget(tick::TickWorld& world, int index, const MobSurroundings& around,
-                      float distance);
+                      const MobPlayer& them, int themMob, float distance);
+
+    // The pool index of the live mob holding `handle`, or -1.
+    int indexOfHandle(u32 handle) const;
 
     // a method of another original class -- the slime's whole action state, which is not `EntityCreature`'s at all:
     // no path, no `moveSpeed`, one hop every 10 to 30 ticks.

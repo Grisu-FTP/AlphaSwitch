@@ -86,7 +86,7 @@ int buildShadow(const tick::TickWorld& world, const ShadowCaster& e, double came
                 if (under == block::kAir || written + 4 > max) {
                     continue;
                 }
-                if (world.lightValue(x, y, z) <= 3 || !block::def(under).opaque) {
+                if (world.lightValue(x, y, z) <= 3 || !block::def(under).fullCube) {
                     continue;
                 }
                 // `(opacity - (centreY - top) / 2) * 0.5 * brightness`.
@@ -170,6 +170,22 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
             add({m.body.renderX(partial), m.body.renderEyeY(partial), m.body.renderZ(partial),
                  m.body.height / 2.0f, mobShadowSize(m.type), 1.0f});
         }
+    }
+    // A player's `posY` is the eye, 1.62 above the feet, and `h_()` is half the
+    // 1.8-block height on top of that: the centre sits 2.52 above the floor, so
+    // a player standing on flat ground casts nothing (alpha goes negative) and
+    // one under a low ceiling or on a ledge does -- which is what the jar draws.
+    const auto addPlayer = [&](const net::RemotePlayer& pl) {
+        add({pl.renderX(partial), pl.renderY(partial) + double(entity::kEyeHeight),
+             pl.renderZ(partial), entity::kPlayerHeight / 2.0f, kPlayerShadowSize, 1.0f});
+    };
+    if (scene.players != nullptr) {
+        for (int i = 0; i < scene.players->playerCount(); ++i) {
+            addPlayer(scene.players->player(i));
+        }
+    }
+    if (scene.self != nullptr) {
+        addPlayer(*scene.self);
     }
     if (scene.items != nullptr) {
         for (int i = 0; i < scene.items->count(); ++i) {

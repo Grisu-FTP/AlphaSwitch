@@ -800,7 +800,7 @@ void write(nbt::Writer& w, const Mob& e)
     // **The monsters' five.** `Size` is spelled the way a method of another original class spells it
     // -- and stored **one less**, because the jar writes `size - 1` and reads
     // `+ 1`. `Fuse` and `Ignited` are `dd`'s two; `Target` is whether this was
-    // chasing the player, which a1.1.2 does not save at all (a reloaded monster
+    // chasing the player (a mob target is not saved: handles are reissued on load), which a1.1.2 does not save at all (a reloaded monster
     // re-acquires within a tick) and which is kept here because the port's
     // reload is a session restore rather than a world load. `Riding` is the
     // spider jockey's index, and it survives because the pool is written and
@@ -808,7 +808,7 @@ void write(nbt::Writer& w, const Mob& e)
     w.writeByte("Size", static_cast<i8>(int(e.slimeSize) - 1));
     w.writeShort("Fuse", e.fuse);
     w.writeByte("Ignited", static_cast<i8>(e.creeperState));
-    w.writeByte("Target", static_cast<i8>(e.targetingPlayer ? 1 : 0));
+    w.writeByte("Target", static_cast<i8>(e.targetsPlayer() ? 1 : 0));
     w.writeShort("HopDelay", e.hopDelay);
     w.writeShort("Riding", e.mountIndex);
 }
@@ -884,7 +884,7 @@ bool read(nbt::Reader& r, Mob* out, bool* keep)
             e.creeperState = static_cast<i8>(r.byteValue());
         } else if (name == "Target") {
             if (!nbt::expectType(r, tag, TagType::Byte)) return false;
-            e.targetingPlayer = r.byteValue() != 0;
+            e.target = r.byteValue() != 0 ? kTargetPlayer : 0;
         } else if (name == "HopDelay") {
             if (!nbt::expectType(r, tag, TagType::Short)) return false;
             e.hopDelay = static_cast<i16>(r.shortValue());
@@ -919,7 +919,7 @@ bool read(nbt::Reader& r, Mob* out, bool* keep)
     e.prevFuse = e.fuse;
     if (e.creeperState < -1 || e.creeperState > 2) e.creeperState = -1;
     if (e.hopDelay < 0) e.hopDelay = 0;
-    if (!mobDef(e.type).hostile) e.targetingPlayer = false;
+    if (!mobDef(e.type).hostile) e.target = 0;
     e.body.setSize(width, height, 0.0f);
     e.body.setFeet(e.body.x, e.body.y, e.body.z);
     e.prevYaw = e.yaw;

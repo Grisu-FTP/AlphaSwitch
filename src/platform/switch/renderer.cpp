@@ -1103,6 +1103,8 @@ void Renderer::prepareEntities()
         casters.primedTnt = scene_.primedTnt;
         casters.boats = scene_.boats;
         casters.minecarts = scene_.minecarts;
+        casters.players = scene_.players;
+        casters.self = scene_.self;
         auto* verts = static_cast<mesh::DetailVertex*>(shadowBuf_.write(frameParity_));
         shadowBuf_.wrote(frameParity_,
                          render::buildShadows(*scene_.world, casters, eyeX_, eyeY_, eyeZ_, ox, oy,

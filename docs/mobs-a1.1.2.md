@@ -638,9 +638,14 @@ and the model's own lift:
   ten candidate draws, so a second mob wanting a path in one tick skipped thirty `nextInt` calls
   the jar makes. `MobSystem::peakSearchesPerTick` counts what it used to cap; the Info page's
   `path` row carries it as `pk`.
-- **`entityToAttack` is a boolean here**, because the only entity a monster can target in this
-  build is the player: `EntityMob`'s method asks `getClosestPlayer` and the only other writer is
-  `attackEntityFrom`, whose source is also only ever the player.
+- ~~`entityToAttack` is a boolean here~~ -- **fixed.** `Mob::target` is a `Mob::handle`
+  (0 none, `kTargetPlayer` the player), because `EntityMob`'s attackEntityFrom stores *whatever hit
+  it* (not the mob itself, its rider or its mount), and skeleton arrows and mob melee hit other
+  mobs. A zombie shot by a skeleton now goes for the skeleton; a target that is dead, exploded or
+  despawned is dropped by `isEntityAlive`'s rule. Pathing, facing, sight and `attackEntity` take
+  the target's position and box, and a mob's fist/arrow lands through `MobSystem::attack` with the
+  attacker as source. `findPlayerToAttack` still only finds players. A mob target is not saved
+  (a1.1.2 saves no target at all); the player flag still is.
 - **The spider jockey's mount is an index** into a pool that swap-removes, fixed up on every
   removal. a1.1.2 holds a reference.
 - ~~An arrow excludes its shooter by place rather than by identity~~ -- **fixed** (2026-09-17).

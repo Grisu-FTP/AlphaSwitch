@@ -33,9 +33,13 @@
 // is transparent; clipping the quad to the square draws the same pixels and
 // keeps every UV inside `mesh::DetailVertex`'s 16-bit range.
 //
-// Players are not drawn here: the jar's `EntityPlayer` shadow centre is the eye
-// (`posY`), which sits a block above the floor, and nothing in this port has
-// checked what that does.
+// **The block test is `renderAsNormalBlock`** (`ly.c()`, our `fullCube`), not "is an
+// opaque cube": glass, ice, leaves and the spawner's cage all take a shadow, and
+// stairs, slabs, cactus, fences and the like do not.
+//
+// **Players cast one** (`RenderPlayer`'s size is 0.5). Their `posY` is the eye
+// and `h_()` is half the 1.8 height above it, so the centre is 2.52 above the
+// feet -- see `buildShadows`.
 
 #include "core/entity/boat.hpp"
 #include "core/entity/falling_block.hpp"
@@ -43,7 +47,9 @@
 #include "core/entity/minecart.hpp"
 #include "core/entity/mob.hpp"
 #include "core/entity/primed_tnt.hpp"
+#include "core/entity/player_body.hpp"
 #include "core/mesh/vertex.hpp"
+#include "core/net/entities.hpp"
 #include "core/render/entity_view.hpp"
 #include "core/tick/tick_world.hpp"
 #include "core/util/types.hpp"
@@ -64,6 +70,7 @@ float mobShadowSize(entity::MobType type);
 inline constexpr float kItemShadowSize = 0.15f;
 inline constexpr float kItemShadowOpaque = 0.75f;
 inline constexpr float kEntityShadowSize = 0.5f;  // blocks, boats, carts, TNT
+inline constexpr float kPlayerShadowSize = 0.5f;  // RenderPlayer
 
 // `Render.c`'s `renderShadow` for one entity. Appends quads (four vertices each)
 // to `out`, relative to `origin`, in `mesh::DetailVertex` units; returns the
@@ -80,6 +87,8 @@ struct ShadowScene {
     const entity::PrimedTntSystem* primedTnt = nullptr;
     const entity::BoatSystem* boats = nullptr;
     const entity::MinecartSystem* minecarts = nullptr;
+    const net::RemoteEntities* players = nullptr;  // the other players
+    const net::RemotePlayer* self = nullptr;       // this console's, when it is drawn
 };
 
 inline constexpr int kMaxShadowQuads = 256;

@@ -129,7 +129,7 @@ std::shared_ptr<entity::PersistentEntities> sample()
     entity::Mob creeper{};
     creeper.alive = true; creeper.type = entity::MobType::Creeper; creeper.health = 13;
     creeper.body.setSize(0.6f, 1.8f, 0.0f); creeper.body.setFeet(20.5, 40.0, -11.5);
-    creeper.fuse = 17; creeper.creeperState = 1; creeper.targetingPlayer = true;
+    creeper.fuse = 17; creeper.creeperState = 1; creeper.target = entity::kTargetPlayer;
     s->mobs.push(creeper);
     entity::Mob slime{};
     slime.alive = true; slime.type = entity::MobType::Slime; slime.health = 16;
@@ -234,7 +234,7 @@ TEST(entity_persistence_restores_all_pools_and_simulation_state)
     CHECK_EQ(int(pools.mobs[4].fuse), 17);
     CHECK_EQ(int(pools.mobs[4].prevFuse), 17);
     CHECK_EQ(int(pools.mobs[4].creeperState), 1);
-    CHECK(pools.mobs[4].targetingPlayer);
+    CHECK(pools.mobs[4].targetsPlayer());
 
     // **A slime's box is its size, not the table's**, so this is the one row
     // whose dimensions cannot be rebuilt from `MobDef`.

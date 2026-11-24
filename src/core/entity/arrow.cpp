@@ -85,7 +85,8 @@ bool strike(tick::TickWorld& world, const ArrowTargets& targets, const EntityHit
         // are; an arrow with no shooter is neither, and pushes nobody.
         return targets.mobs->attack(world, hit.index, kArrowDamage, a.hasShooter(), a.shooterX,
                                     a.shooterZ, a.hasShooter(),
-                                    a.shooter == ArrowShooter::Skeleton && a.shooterMob != 0);
+                                    a.shooter == ArrowShooter::Skeleton && a.shooterMob != 0,
+                                    true, a.shooterMob);
     case EntityHit::Player:
         if (targets.hurtPlayer != nullptr) {
             // `EntityPlayer` scales only for an `EntityMob` attacker; `EntityLiving`

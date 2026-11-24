@@ -91,3 +91,53 @@ TEST(the_stand_in_shadow_is_a_hard_disc)
     CHECK_EQ(disc[(32 * 64 + 32) * 4 + 3], 255);
     CHECK_EQ(disc[3], 0);
 }
+
+// `ak.a(ly, ...)` opens with `if (!ly.c()) return`: renderAsNormalBlock, not "is an
+// opaque cube". Glass, ice, leaves and the spawner's cage take a shadow; a slab,
+// a cactus and a fence, which are not normal blocks, do not.
+TEST(the_block_test_is_render_as_normal_block_not_opaque_cube)
+{
+    using mcver::Block;
+    render::ShadowCaster caster{0.5, 64.0, 0.5, 0.9f, 0.5f, 1.0f};
+    std::vector<mesh::DetailVertex> out(64);
+    const struct { Block block; int expect; } cases[] = {
+        {Block::Glass, 4},     {Block::Ice, 4},       {Block::Leaves, 4},
+        {Block::MobSpawner, 4}, {Block::Slab, 0},     {Block::Cactus, 0},
+        {Block::Fence, 0},
+    };
+    for (const auto& c : cases) {
+        SceneWorld scene{0, 0};
+        floorAt(scene, 63);
+        scene.place(0, 63, 0, block::BlockId(c.block), 0);
+        scene.lightColumnsFrom(-6, 6, -6, 6, 64);
+        CHECK_EQ(render::buildShadow(scene.w(), caster, 0.5, 65.0, 3.0, 0.0, 64.0, 0.0,
+                                     out.data(), int(out.size())),
+                 c.expect);
+    }
+}
+
+// `RenderPlayer`'s shadow size is 0.5 and `posY` is the eye, so the centre is
+// 1.62 + 0.9 above the feet. On open ground that is far too high to darken the
+// floor; a block at head height under it does take a shadow.
+TEST(a_player_casts_a_shadow_from_the_centre_above_the_eye)
+{
+    SceneWorld scene{0, 0};
+    floorAt(scene, 63);
+    net::RemotePlayer player;
+    player.x = player.prevX = 0.5;
+    player.y = player.prevY = 64.0;
+    player.z = player.prevZ = 0.5;
+    render::ShadowScene casters;
+    casters.self = &player;
+    std::vector<mesh::DetailVertex> out(64);
+
+    CHECK_EQ(render::buildShadows(scene.w(), casters, 0.5, 65.0, 3.0, 0.0, 64.0, 0.0, 1.0f,
+                                  out.data(), int(out.size())),
+             0);
+
+    scene.place(0, 65, 0, block::BlockId(1), 0);
+    scene.lightColumnsFrom(-6, 6, -6, 6, 66);
+    CHECK_EQ(render::buildShadows(scene.w(), casters, 0.5, 65.0, 3.0, 0.0, 64.0, 0.0, 1.0f,
+                                  out.data(), int(out.size())),
+             4);
+}

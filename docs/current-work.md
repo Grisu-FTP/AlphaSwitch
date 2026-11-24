@@ -2,6 +2,24 @@
 
 Last verified: 2026-11-23. A compact handoff, not a substitute for inspecting the current diff.
 
+## Round 4 (2026-11-24), checked against the jar, not run on hardware
+
+* **View bob** returns at once in third person (`iq.f` tests `fr.x`, the F5 flag): `Game::camera` skips it when `thirdPerson()`.
+* **Inventory figure** (`lo`): head yaw is `atan(dx/40)*20` degrees on top of the body's (so it turns twice as far), and the whole figure tips
+  `atan(dy/40)*20` about the feet's X axis (`PlayerPose::tilt` -> `setView` pitch and the CPU shading). Light directions are still the raw
+  `i.b` vectors; the jar positions them under a 135-degree turn, which the CPU shading does not reproduce -- unverified.
+* **"Now playing"** is drawn without the text shadow (`kd.b`).
+* **Snowball sprite** (`ei`) tips by `-playerViewX` about X before the yaw turn: `buildSnowballs` takes `viewPitchDegrees`, `Renderer::setScene` a trailing pitch.
+
+## Round 4 (2026-11-24), checked against the jar, not run on hardware
+
+* **View bob** returns at once in third person (`iq.f` tests `fr.x`, the F5 flag): `Game::camera` skips it when `thirdPerson()`.
+* **Inventory figure** (`lo`): head yaw is `atan(dx/40)*20` degrees on top of the body's (so it turns twice as far), and the whole figure tips
+  `atan(dy/40)*20` about the feet's X axis (`PlayerPose::tilt` -> `setView` pitch and the CPU shading). Light directions are still the raw
+  `i.b` vectors; the jar positions them under a 135-degree turn, which the CPU shading does not reproduce -- unverified.
+* **"Now playing"** is drawn without the text shadow (`kd.b`).
+* **Snowball sprite** (`ei`) tips by `-playerViewX` about X before the yaw turn: `buildSnowballs` takes `viewPitchDegrees`, `Renderer::setScene` a trailing pitch.
+
 ## Round 3 (2026-11-23), none of it run on hardware
 
 * **Vignette** (`lu.a(F,II)`): Graphics toggle (default on), `misc/vignette.png` from the pack (no stand-in), level `1 - eyeBrightness` eased 0.01/frame, blend ZERO/ONE_MINUS_SRC_COLOR, drawn first.

@@ -262,8 +262,9 @@ void Hud::build(GuiDraw& gui, GuiDraw::List* list, const HudState& state) const
             }
             const u32 rgb = (u32(r * 255.0f + 0.5f) << 16) | (u32(g * 255.0f + 0.5f) << 8)
                             | u32(b * 255.0f + 0.5f);
+            // `kd.b` -- the jar's unshadowed draw -- not `kd.a`.
             gui.centredText(list, centre, h - 48 - 4, state.recordMessage,
-                            rgb | (u32(alpha) << 24));
+                            rgb | (u32(alpha) << 24), /*shadow=*/false);
         }
     }
 }

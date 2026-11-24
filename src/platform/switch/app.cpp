@@ -2402,7 +2402,8 @@ void App::frame(float dt)
     // dropped items, plus the other people when a session is up. See
     // `EntityScene` and Renderer::prepareEntities.
     game_->syncSelfBody(partial_);
-    renderer_->setScene(game_->scene(), camera.x, camera.y, camera.z, camera.yaw, partial_);
+    renderer_->setScene(game_->scene(), camera.x, camera.y, camera.z, camera.yaw, partial_,
+                         camera.pitch);
     // **What is in the hand**, lit at the cell the player is standing in --
     // `glColor4f(brightness, brightness, brightness, 1)`, which this pass
     // expresses as a lightmap coordinate like everything else in the world.
@@ -2506,8 +2507,16 @@ void App::drawInventoryPlayer()
         constexpr float kToRadians = 3.14159265f / 180.0f;
         const float dx = float(slotX - kFootX);
         const float dy = float(slotY - (kFootY - 50));
-        pose.bodyYaw = std::atan(dx / 40.0f) * 20.0f * kToRadians;
-        pose.headPitch = std::atan(dy / 40.0f) * 20.0f;
+        // The jar sets `renderYawOffset = atan(f/40)*20`, `rotationYaw = atan(f/40)*40` and
+        // `rotationPitch = -atan(g/40)*20`, so the head turns 20 degrees more than the body (it
+        // is `rotationYaw - renderYawOffset`, in the model's own -Y sense), and the whole figure is
+        // tipped `-atan(g/40)*20` degrees about the feet's X axis before it is drawn.
+        const float turn = std::atan(dx / 40.0f) * 20.0f;
+        const float lean = std::atan(dy / 40.0f) * 20.0f;
+        pose.bodyYaw = turn * kToRadians;
+        pose.headYaw = -turn;
+        pose.headPitch = lean;
+        pose.tilt = lean * kToRadians;
     }
     // **What the player is wearing**, helmet first: `armorInventory[3 - slot]`.
     if (game_ != nullptr) {

@@ -166,6 +166,8 @@ public:
         float bodyYaw = 0.0f;
         float headYaw = 0.0f;
         float headPitch = 0.0f;
+        // The whole figure tipped about the feet's X axis, in radians (`lo`'s `glRotatef(.., 1, 0, 0)`).
+        float tilt = 0.0f;
         float ageTicks = 0.0f;
         // `ItemArmor.renderIndex` per worn slot, helmet first; -1 for none.
         int armour[4] = {-1, -1, -1, -1};

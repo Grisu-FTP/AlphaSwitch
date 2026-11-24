@@ -389,9 +389,9 @@ int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegre
     return written;
 }
 
-int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees, double originX,
-                   double originY, double originZ, float partial, mesh::DetailVertex* out,
-                   int max, const EntityView* view)
+int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees,
+                   float viewPitchDegrees, double originX, double originY, double originZ,
+                   float partial, mesh::DetailVertex* out, int max, const EntityView* view)
 {
     if (out == nullptr || max < 4) {
         return 0;
@@ -402,8 +402,16 @@ int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees, d
     }
     const TileUv uv = tileUv(int(def.icon));
     const float faceYaw = (180.0f - viewYawDegrees) / 180.0f * kPi;
-    const double rx = double(MathHelper::cos(faceYaw) * 0.5f * kItemSpriteScale);
-    const double rz = double(-MathHelper::sin(faceYaw) * 0.5f * kItemSpriteScale);
+    // The quad's own X axis after the yaw turn, and its Y axis tipped by `-playerViewX` about X
+    // *before* that turn: a local (x, y) lands at
+    // `x * (cosYaw, 0, -sinYaw) + y * (cosPitch * up + sinPitch * (sinYaw, 0, cosYaw))`.
+    const float tip = -viewPitchDegrees / 180.0f * kPi;
+    const double cosTip = double(MathHelper::cos(tip));
+    const double sinTip = double(MathHelper::sin(tip));
+    const double cosYaw = double(MathHelper::cos(faceYaw));
+    const double sinYaw = double(MathHelper::sin(faceYaw));
+    const double rx = cosYaw * 0.5 * double(kItemSpriteScale);
+    const double rz = -sinYaw * 0.5 * double(kItemSpriteScale);
     const double half = 0.5 * double(kItemSpriteScale);
 
     int written = 0;
@@ -421,10 +429,17 @@ int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees, d
         }
         // The entity's origin is the bottom of its 0.25 box, and the sprite is
         // centred on the middle of it.
-        const double cy = py + entity::kSnowballSize * 0.5;
-        const double cornerX[4] = {px - rx, px + rx, px + rx, px - rx};
-        const double cornerY[4] = {cy - half, cy - half, cy + half, cy + half};
-        const double cornerZ[4] = {pz - rz, pz + rz, pz + rz, pz - rz};
+        // The quad turns about the entity's position (`glTranslatef(x, y, z)` is the pivot),
+        // so the half-box offset is a local y and tips with the rest.
+        const double lowY = entity::kSnowballSize * 0.5 - half;
+        const double highY = entity::kSnowballSize * 0.5 + half;
+        const double lowUp = lowY * cosTip, highUp = highY * cosTip;
+        const double lowOut = lowY * sinTip, highOut = highY * sinTip;
+        const double cornerX[4] = {px - rx + lowOut * sinYaw, px + rx + lowOut * sinYaw,
+                                   px + rx + highOut * sinYaw, px - rx + highOut * sinYaw};
+        const double cornerY[4] = {py + lowUp, py + lowUp, py + highUp, py + highUp};
+        const double cornerZ[4] = {pz - rz + lowOut * cosYaw, pz + rz + lowOut * cosYaw,
+                                   pz + rz + highOut * cosYaw, pz - rz + highOut * cosYaw};
         const i16 cornerU[4] = {uv.u0, uv.u1, uv.u1, uv.u0};
         const i16 cornerV[4] = {uv.v1, uv.v1, uv.v0, uv.v0};
         for (int c = 0; c < 4; ++c) {

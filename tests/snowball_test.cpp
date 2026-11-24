@@ -199,9 +199,25 @@ TEST(a_flying_snowball_meshes_into_one_quad_and_none_when_there_are_none)
 {
     Range range;
     mesh::DetailVertex out[16];
-    CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 0.0, 64.0, 0.0, 1.0f, out, 16), 0);
+    CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 0.0f, 0.0, 64.0, 0.0, 1.0f, out, 16), 0);
     CHECK(range.snowballs.throwFrom(range.w(), 0.0, 70.0, 0.0, 0.0f, 0.0f));
-    CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 0.0, 64.0, 0.0, 1.0f, out, 16), 4);
+    CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 0.0f, 0.0, 64.0, 0.0, 1.0f, out, 16), 4);
+}
+
+TEST(a_snowball_sprite_tips_with_the_view_pitch_as_the_jar_does)
+{
+    Range range;
+    CHECK(range.snowballs.throwFrom(range.w(), 0.0, 70.0, 0.0, 0.0f, 0.0f));
+    mesh::DetailVertex level[4];
+    mesh::DetailVertex down[4];
+    CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 0.0f, 0.0, 64.0, 0.0, 1.0f, level, 4), 4);
+    CHECK_EQ(render::buildSnowballs(range.snowballs, 0.0f, 90.0f, 0.0, 64.0, 0.0, 1.0f, down, 4), 4);
+    // Level: an upright quad, its top corners above its bottom ones and one depth throughout.
+    CHECK(level[2].y > level[0].y);
+    CHECK_EQ(level[0].z, level[2].z);
+    // Looking straight down: the sprite lies flat (one height), its depth spans what its height did.
+    CHECK(std::abs(int(down[2].y) - int(down[0].y)) <= 2);
+    CHECK(down[2].z != down[0].z);
 }
 
 namespace {

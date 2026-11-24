@@ -93,7 +93,7 @@ constexpr float kAlphaRef = 0.1f;
 // player is drawn under: 0.4 ambient plus two 0.6 diffuse lights, in eye space
 // (x right, y up, z towards the viewer). Without it every face is full white and
 // the figure reads far brighter than the original's.
-void shadeModelFaces(mesh::DetailVertex* vertices, int count, float yaw)
+void shadeModelFaces(mesh::DetailVertex* vertices, int count, float yaw, float pitch = 0.0f)
 {
     constexpr float kAmbient = 0.4f;
     constexpr float kDiffuse = 0.6f;
@@ -102,6 +102,8 @@ void shadeModelFaces(mesh::DetailVertex* vertices, int count, float yaw)
     constexpr float kLight1[3] = {-0.2f / 1.1224f, 1.0f / 1.1224f, 0.5f / 1.1224f};
     const float cy = std::cos(yaw);
     const float sy = std::sin(yaw);
+    const float cp = std::cos(pitch);
+    const float sp = std::sin(pitch);
 
     // Parts are 24 vertices of six quads. A quad's outward side is the one that
     // faces away from its part's centre, which spares knowing the winding.
@@ -140,7 +142,10 @@ void shadeModelFaces(mesh::DetailVertex* vertices, int count, float yaw)
                 }
             }
             // Model space (y up) into eye space: the view turns by `yaw`.
-            const float eye[3] = {n[0] * cy + n[2] * sy, n[1], -n[0] * sy + n[2] * cy};
+            const float turned[3] = {n[0] * cy + n[2] * sy, n[1], -n[0] * sy + n[2] * cy};
+            // ... and then tipped about X by `pitch`, which the lights do not follow.
+            const float eye[3] = {turned[0], turned[1] * cp - turned[2] * sp,
+                                  turned[1] * sp + turned[2] * cp};
             const auto lit = [&](const float* l) {
                 return std::max(0.0f, eye[0] * l[0] + eye[1] * l[1] + eye[2] * l[2]);
             };
@@ -1277,7 +1282,7 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
         armourCount = render::buildPlayerArmour(parts, pose.armour, place, out + count,
                                                 perParity - count);
     }
-    shadeModelFaces(out, count + armourCount, pose.bodyYaw);
+    shadeModelFaces(out, count + armourCount, pose.bodyYaw, pose.tilt);
     flushPooled(playerVertices_,
                 usize(playerParity_ * perParity) * sizeof(mesh::DetailVertex),
                 usize(count + armourCount) * sizeof(mesh::DetailVertex));
@@ -1292,7 +1297,7 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
         return;
     }
     gfx::scissor(sx, sy, ex - sx, ey - sy, view.deviceHeight);
-    setView(view, pose.bodyYaw, 0.0f, pixelsPerBlock, footX, footY, 0.0f, 0.0f, 0.0f, 2.0f,
+    setView(view, pose.bodyYaw, pose.tilt, pixelsPerBlock, footX, footY, 0.0f, 0.0f, 0.0f, 2.0f,
             float(mesh::kDetailUnitsPerBlock));
     drawVertices(playerVertices_, u32(playerParity_ * perParity), u32(count), sheet);
     if (armourCount > 0) {

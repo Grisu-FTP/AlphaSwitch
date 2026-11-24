@@ -631,7 +631,7 @@ bool Renderer::setFont(const texture::FontImage& font)
 }
 
 void Renderer::setScene(const EntityScene& scene, double eyeX, double eyeY, double eyeZ,
-                        float viewYawDegrees, float partialTicks)
+                        float viewYawDegrees, float partialTicks, float viewPitchDegrees)
 {
     scene_ = scene;
     if (scene.world == nullptr) {
@@ -641,6 +641,7 @@ void Renderer::setScene(const EntityScene& scene, double eyeX, double eyeY, doub
     eyeY_ = eyeY;
     eyeZ_ = eyeZ;
     viewYaw_ = viewYawDegrees;
+    viewPitch_ = viewPitchDegrees;
     partial_ = partialTicks;
 }
 
@@ -876,7 +877,7 @@ void Renderer::prepareEntities()
         // dropped sprites: they are `gui/items.png` quads like those.
         if (hasItemSheet_ && scene_.snowballs != nullptr) {
             const int used = itemTerrainCount_ + itemSheetCount_;
-            itemSheetCount_ += render::buildSnowballs(*scene_.snowballs, viewYaw_, ox, oy, oz,
+            itemSheetCount_ += render::buildSnowballs(*scene_.snowballs, viewYaw_, viewPitch_, ox, oy, oz,
                                                       partial_, verts + used,
                                                       itemBuf_.max() - used, &view);
         }

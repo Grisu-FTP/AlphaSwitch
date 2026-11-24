@@ -279,7 +279,7 @@ public:
     // default-constructed scene clears them, which is what a closed world hands
     // over. See `EntityScene` in entities.hpp.
     void setScene(const EntityScene& scene, double eyeX, double eyeY, double eyeZ,
-                  float viewYawDegrees, float partialTicks);
+                  float viewYawDegrees, float partialTicks, float viewPitchDegrees = 0.0f);
 
     // **What is in the player's hand**, in the bottom right: `ItemRenderer`, and the last
     // thing `EntityRenderer.renderWorld` draws before the GUI. `equipped` and
@@ -569,6 +569,7 @@ private:
     EntityScene scene_;
     double eyeX_ = 0.0, eyeY_ = 0.0, eyeZ_ = 0.0;
     float viewYaw_ = 0.0f;
+    float viewPitch_ = 0.0f;  // `playerViewX`: the snowball sprite tips with it
     float partial_ = 0.0f;
     int frameParity_ = 0;
     bool hasSelection_ = false;

@@ -653,7 +653,8 @@ Camera Game::camera(float partial) const
             camera.fovDegrees /= (1.0f - 500.0f / (t + 500.0f)) * 2.0f + 1.0f;
         }
     }
-    if (viewBobbing_ && !spectator_) {
+    // `EntityRenderer.setupViewBobbing` (`iq.f`) returns at once while `options.thirdPersonView` (`fr.x`) is set.
+    if (viewBobbing_ && !spectator_ && !thirdPerson()) {
         const float walked = body_.distanceWalked - bobPrevWalked_;
         camera.bobWalk = body_.distanceWalked + walked * partial;
         camera.bobAmplitude = bobPrevAmp_ + (bobAmp_ - bobPrevAmp_) * partial;

@@ -259,7 +259,7 @@ void CreativeScreen::driveStick(const CreativeInput& input)
         stickPeakY_ = input.pointerY;
     }
     if (length < kSnapTilt) {
-        if (stickHeld_ >= kSnapHold) {
+        if (stickPeak_ < kSnapTilt && stickHeld_ >= kSnapHold) {
             stickRepeat_ -= input.dt;
             if (stickRepeat_ <= 0.0f) {
                 stickRepeat_ = kSnapRepeat;

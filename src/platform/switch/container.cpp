@@ -312,7 +312,7 @@ void ContainerScreen::driveStick(const ContainerInput& input)
     if (length < kSnapTilt) {
         // A light tilt held on: steps repeat, and the pointer stays where the
         // last step put it.
-        if (stickHeld_ >= kSnapHold) {
+        if (stickPeak_ < kSnapTilt && stickHeld_ >= kSnapHold) {
             stickRepeat_ -= input.dt;
             if (stickRepeat_ <= 0.0f) {
                 stickRepeat_ = kSnapRepeat;

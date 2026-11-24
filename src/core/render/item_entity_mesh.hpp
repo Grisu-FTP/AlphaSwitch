@@ -85,11 +85,14 @@ int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegre
 
 // **Thrown snowballs**, as `RenderSnowball` draws them: the snowball's icon off
 // `gui/items.png`, half a block square, turned to face the camera, centred on
-// the entity. They ride the dropped items' buffer and sheet pass, so a
+// the entity -- and turned to face it in pitch as well as yaw, as `RenderSnowball` does
+// (`glRotatef(180 - playerViewY, 0, 1, 0)` then `glRotatef(-playerViewX, 1, 0, 0)`), so
+// the sprite is not edge-on from above or below. They ride the dropped items' buffer and sheet pass, so a
 // caller appends this after `buildItemEntities(.., IconSheet::Items, ..)` and
 // counts it with that span. Returns the vertices written.
-int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees, double originX,
-                   double originY, double originZ, float partial, mesh::DetailVertex* out,
-                   int max, const EntityView* view = nullptr);
+int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees,
+                   float viewPitchDegrees, double originX, double originY, double originZ,
+                   float partial, mesh::DetailVertex* out, int max,
+                   const EntityView* view = nullptr);
 
 }  // namespace mc::render

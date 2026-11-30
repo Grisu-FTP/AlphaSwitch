@@ -696,6 +696,7 @@ void Game::syncSelfBody(float partial)
         me.hurtTime = vitals_.hurtTime;
         me.deathTime = vitals_.deathTime;
         me.dead = !vitals_.alive();
+        me.burning = vitals_.fire > 0;
         const i32 bx = MathHelper::floorDouble(body_.x);
         const int by = int(MathHelper::floorDouble(body_.posY));
         const i32 bz = MathHelper::floorDouble(body_.z);

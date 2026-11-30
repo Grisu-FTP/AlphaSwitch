@@ -1,4 +1,5 @@
 #include "platform/switch/menu.hpp"
+#include <chrono>
 
 #include "core/net/server_list.hpp"
 #include "core/settings/sensitivity.hpp"
@@ -469,6 +470,9 @@ void Menu::open(Screen screen)
     scroll_ = 0;
     infoScroll_ = 0;
     previewRowsDirty_ = true;
+    if (screen == Screen::Title) {
+        pickSplash();
+    }
     if (screen != Screen::TexturePacks && screen != Screen::PickJar) {
         message_.clear();
     }
@@ -2862,6 +2866,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     case Screen::Title: {
         gui.centredText(list, w / 2, 30, "AlphaSwitch", kInk, true, 3);
         gui.centredText(list, w / 2, 72, mcver::kDisplay, kInkDim);
+        if (!splash_.empty()) {
+            gui.centredText(list, w / 2, 86, splash_, 0xFFFFFF00u);
+        }
         // **Bottom right says DEBUG while the section timer is really running**:
         // a -DPROFILE=ON build *and* `sdmc:/alpha/debug/profile` found at
         // startup. `sectionProfiling()` is a constant false in any other build,
@@ -3400,6 +3407,23 @@ void Menu::runConvert(ConvertFrame frame, void* context)
     message_ = result == world::format::ConvertResult::Ok
                    ? std::string("Converted.")
                    : std::string(world::format::describeConvertResult(result));
+}
+
+void Menu::pickSplash()
+{
+    splash_.clear();
+    if (!splashes_.empty()) {
+        static u32 counter = 0;
+        JavaRandom rng(i64(std::chrono::steady_clock::now().time_since_epoch().count())
+                             + i64(++counter));
+        splash_ = splashes_[usize(rng.nextInt(i32(splashes_.size())))];
+    }
+}
+
+void Menu::setSplashes(std::vector<std::string> splashes)
+{
+    splashes_ = std::move(splashes);
+    pickSplash();
 }
 
 void Menu::setActivePack(const texture::AtlasImage& atlas)

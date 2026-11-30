@@ -1,4 +1,6 @@
 #include "platform/switch/app.hpp"
+#include "platform/switch/splash_defaults.hpp"
+#include "core/texture/splash_text.hpp"
 
 #include "core/audio/block_sound.hpp"
 #include "core/audio/effect_preload.hpp"
@@ -914,6 +916,7 @@ void App::applyPack(const std::string& name)
     std::vector<u8> shadowSheet;
     // `snow.png`, the falling snow. Empty without one, and then it does not fall.
     std::vector<u8> snowSheet;
+    std::vector<std::string> splashes;
 
     if (!name.empty()) {
         const std::string path = texture::packPath(texture::kPacksDir, name);
@@ -962,8 +965,13 @@ void App::applyPack(const std::string& name)
             texture::buildCloudSheet(fs_, path, &cloudSheet);
             texture::buildShadowSheet(fs_, path, &shadowSheet);
             texture::buildSnowSheet(fs_, path, &snowSheet);
+            texture::loadPackSplashes(fs_, path, &splashes);
             logPrintf("pack: %s", name.c_str());
         }
+    }
+    // The platform's list only stands in when the pack brought none.
+    if (splashes.empty()) {
+        defaultSplashes(&splashes);
     }
 
     if (terrain.empty()) {
@@ -1079,6 +1087,7 @@ void App::applyPack(const std::string& name)
     // table's slab and the Skins screen's Default page out of the same atlas.
     if (menu_ != nullptr) {
         menu_->setActivePack(atlas);
+        menu_->setSplashes(std::move(splashes));
     }
     packApplied_ = name;
 }
@@ -2427,7 +2436,8 @@ void App::frame(float dt)
     }
     // **The flames over the view** while the fire counter runs -- `ItemRenderer`'s method
     // asks nothing else. Spectator has no body to be alight.
-    renderer_->setBurning(!game_->spectating() && game_->vitals().fire > 0);
+    renderer_->setBurning(!game_->spectating() && !game_->thirdPerson()
+                          && game_->vitals().fire > 0);
     // **The block over the view** while the eye is inside an opaque one.
     renderer_->setInsideBlock(game_->spectating() ? -1 : game_->insideBlockTile());
     // **The water over the view** while the head is under -- the same question

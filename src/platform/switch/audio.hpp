@@ -98,9 +98,9 @@ private:
     void* mixerThread_ = nullptr;
     std::atomic<bool> mixerStop_{false};
     std::mutex voiceMutex_;
-    static constexpr usize kEffectVoices = 8;
+    static constexpr usize kEffectVoices = 32;
     Voice voices_[kEffectVoices];
-    usize nextVoice_ = 0;
+    Voice* startVoiceLocked(audio::SampleId id, float gain, float pitch, float pan);
     std::vector<Loaded> samples_;
 
     // Music. The ring holds interleaved stereo frames at the source's rate;

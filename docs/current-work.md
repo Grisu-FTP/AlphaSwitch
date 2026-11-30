@@ -91,8 +91,8 @@ and screen border (they reuse the old `kOpt*` row ids), plus three new toggles `
   `(opacity - (centreY - top)/2) * 0.5 * brightness` with `opacity = (1 - distSq/256) * shadowOpaque`, in the vertex's
   red byte (`shaders/shadow.frag`). Sizes: pig/sheep/cow 0.7, chicken 0.3, slime 0.25, spider 1.0, zombie/skeleton/
   creeper 0.5, dropped items 0.15 @ 0.75 opaque, falling blocks/TNT/boats/carts 0.5. `shadow.png` is read from the pack
-  (a hard 64x64 disc in the jar); a stand-in disc otherwise. **Not drawn for players** (the jar's player shadow centre
-  is the eye; unverified what that does). The earlier version (one soft generated quad per mob) was not 1:1.
+  (a hard 64x64 disc in the jar); a stand-in disc otherwise. **Players:** a visitor (`nt`, `h_()`=0, posY = feet) shadows the floor under their feet; this
+  console's own body (eye + 0.9 centre, as the jar's local player) casts none on flat ground, only under a low ceiling. The earlier version (one soft generated quad per mob) was not 1:1.
 * **Clouds: `RenderGlobal.renderClouds`, the fancy path (`e.c(F)V` in a1.1.2_01), ported from the jar's bytecode.**
   A constant 6x6 grid of 8-texel slabs (`render::buildCloudGrid`, built once) cut out by **`clouds.png`'s alpha**,
   placed each frame by uniforms (`render::cloudFrame`: scroll `(ticks+partial)*0.03`, height `108-eyeY+0.33`), drawn

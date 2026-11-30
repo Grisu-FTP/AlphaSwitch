@@ -167,6 +167,8 @@ struct RemotePlayer {
     int ticksExisted = 0;
     u8 light = 0;
     bool used = false;
+    // Alight (`fire > 0`). Only this console's own third-person body sets it.
+    bool burning = false;
 
     // **The arm swing**, which an Arm Animation starts -- a method of another original class calls
     // `EntityPlayer`'s method on whoever it names -- and `EntityPlayer`'s field's counter then runs in eighths

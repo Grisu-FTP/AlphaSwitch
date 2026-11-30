@@ -1059,6 +1059,7 @@ void Renderer::prepareEntities()
         fire.minecarts = scene_.minecarts;
         fire.fallingBlocks = scene_.fallingBlocks;
         fire.primedTnt = scene_.primedTnt;
+        fire.self = scene_.self;
         fireBuf_.wrote(frameParity_,
                        render::buildEntityFires(
                            fire, viewYaw_, ox, oy, oz, partial_,

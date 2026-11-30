@@ -141,3 +141,32 @@ TEST(a_player_casts_a_shadow_from_the_centre_above_the_eye)
                                   out.data(), int(out.size())),
              4);
 }
+
+// A visitor is `EntityOtherPlayerMP`: `posY` is the feet and `h_()` is 0, so the
+// shadow is drawn on the floor under them, unlike this console's own player.
+TEST(a_visitor_casts_a_shadow_on_the_floor_under_their_feet)
+{
+    SceneWorld scene{0, 0};
+    floorAt(scene, 63);
+    scene.lightColumnsFrom(-6, 6, -6, 6, 64);
+    net::RemoteEntities visitors;
+    net::Packet spawn;
+    spawn.reset(net::packet::NamedEntitySpawn);
+    spawn.pushInt(7);
+    spawn.pushString("Visitor");
+    spawn.pushInt(16);    // x 0.5, in 1/32 blocks
+    spawn.pushInt(2048);  // y 64.0
+    spawn.pushInt(16);    // z 0.5
+    spawn.pushInt(0);
+    spawn.pushInt(0);
+    spawn.pushInt(0);
+    CHECK(visitors.apply(spawn, nullptr));
+    CHECK_EQ(visitors.playerCount(), 1);
+    render::ShadowScene casters;
+    casters.players = &visitors;
+    std::vector<mesh::DetailVertex> out(64);
+
+    CHECK(render::buildShadows(scene.w(), casters, 0.5, 65.0, 3.0, 0.0, 64.0, 0.0, 1.0f,
+                               out.data(), int(out.size()))
+          >= 4);
+}

@@ -2,6 +2,7 @@
 
 #include "core/texture/jar_version.hpp"
 #include "core/texture/pack_list.hpp"
+#include "core/texture/splash_text.hpp"
 #include "core/texture/zip_archive.hpp"
 #include "core/texture/zip_builder.hpp"
 #include "core/util/fat_name.hpp"
@@ -116,7 +117,10 @@ ImportResult importJar(io::FileSystem& fs, std::string_view jarPath, std::string
 
     ZipBuilder builder;
     for (const ZipEntry& entry : archive.entries()) {
-        if (!endsWithNoCase(entry.name, ".png") || startsWithNoCase(entry.name, "meta-inf/")) {
+        // The splash list rides along at its real path, title/splashes.txt.
+        const bool splash = entry.name == kSplashFile;
+        if (!splash && (!endsWithNoCase(entry.name, ".png")
+                        || startsWithNoCase(entry.name, "meta-inf/"))) {
             ++result.skipped;
             continue;
         }
@@ -131,6 +135,9 @@ ImportResult importJar(io::FileSystem& fs, std::string_view jarPath, std::string
         if (!builder.addRaw(entry.name, entry.method, entry.crc, entry.uncompressedSize, raw)) {
             ++result.skipped;
             continue;
+        }
+        if (splash) {
+            continue;  // not a texture: kept out of the png counts
         }
         ++result.copied;
         if (isKnownName(entry.name)) {

@@ -6,6 +6,7 @@
 #include "core/texture/jar_import.hpp"
 #include "core/texture/jar_version.hpp"
 #include "core/texture/pack_list.hpp"
+#include "core/texture/splash_text.hpp"
 #include "core/texture/zip_archive.hpp"
 
 #include <cstdio>
@@ -375,4 +376,35 @@ TEST(the_beta_spelling_and_hotfix_suffixes_are_read)
     CHECK(detect("Minecraft Minecraft Beta 1.2") == "b1.2");
     CHECK(detect("nothing to see").empty());
     CHECK(detect("Minecraft Alpha v").empty());
+}
+
+TEST(splash_texts_are_extracted_at_their_real_path)
+{
+    TempDir dir;
+    io::PosixFileSystem fs;
+    TestZip zip;
+    zip.add("terrain.png", makeTerrainPng(256), false, false);
+    const std::string text = "Pre-beta!\r\n\nAwesome!\n";
+    zip.add("title/splashes.txt", std::vector<u8>(text.begin(), text.end()), false, false);
+    const std::string jarPath = dir.at("minecraft.jar");
+    fs.writeFileAtomic(jarPath.c_str(), zip.finish());
+
+    const ImportResult result = texture::importJar(fs, jarPath, dir.at("packs"));
+    CHECK(result.ok());
+    CHECK_EQ(result.copied, 1);
+
+    std::vector<std::string> splashes;
+    texture::loadPackSplashes(fs, result.outPath, &splashes);
+    CHECK_EQ(splashes.size(), usize(2));
+    CHECK_EQ(splashes[0], std::string("Pre-beta!"));
+    CHECK_EQ(splashes[1], std::string("Awesome!"));
+}
+
+TEST(advent_season_is_december_first_to_twenty_fifth)
+{
+    CHECK(texture::isAdventSeason(12, 1));
+    CHECK(texture::isAdventSeason(12, 25));
+    CHECK(!texture::isAdventSeason(12, 26));
+    CHECK(!texture::isAdventSeason(11, 30));
+    CHECK(!texture::isAdventSeason(1, 10));
 }

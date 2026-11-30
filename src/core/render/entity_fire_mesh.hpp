@@ -53,6 +53,7 @@
 #include "core/entity/mob.hpp"
 #include "core/entity/primed_tnt.hpp"
 #include "core/mesh/vertex.hpp"
+#include "core/net/entities.hpp"
 #include "core/util/types.hpp"
 
 namespace mc::render {
@@ -113,6 +114,8 @@ struct FireScene {
     const entity::MinecartSystem* minecarts = nullptr;
     const entity::FallingBlockSystem* fallingBlocks = nullptr;
     const entity::PrimedTntSystem* primedTnt = nullptr;
+    // The third-person body of this console's own player, when it is drawn.
+    const net::RemotePlayer* self = nullptr;
 };
 
 // Every burning entity in `scene`, nearest first when the buffer cannot hold

@@ -93,7 +93,15 @@ inline constexpr int kMobVerticesEach = kMobMaxParts * kBoxVertices;
 // **What one frame draws**, which is not what exists. a1.1.2 caps *spawning* at
 // 15 animals (core/entity/mob_spawn.hpp) and nothing caps a pen somebody bred,
 // so past this many in range the nearest are drawn -- see draw_budget.hpp.
-inline constexpr int kMobDrawBudget = 16;
+//
+// 128 on the Switch 1 and on the host, 512 on the Switch 2 (`__SWITCH2__`). A mob
+// costs 4.5 KiB of vertex buffer at most, so this is 0.6 / 2.3 MiB; the limit that
+// matters is CPU and GPU time, not memory.
+#ifdef __SWITCH2__
+inline constexpr int kMobDrawBudget = 512;
+#else
+inline constexpr int kMobDrawBudget = 128;
+#endif
 inline constexpr int kMobMaxVertices = kMobDrawBudget * kMobVerticesEach;
 
 // `RenderLiving`'s method for every live animal, nearest first when the buffer

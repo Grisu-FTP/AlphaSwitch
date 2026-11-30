@@ -357,6 +357,21 @@ int buildEntityFires(const FireScene& scene, float viewYawDegrees, double origin
             originX, originY, originZ, tile, facing, out + written, max - written, &cutoff);
     }
 
+    if (scene.self != nullptr && scene.self->burning) {
+        const net::RemotePlayer& p = *scene.self;
+        written += buildPool(
+            1,
+            [&](int, Burning* b) {
+                b->x = p.renderX(partial);
+                b->y = p.renderY(partial);
+                b->z = p.renderZ(partial);
+                b->width = float(entity::kPlayerWidth);
+                b->height = float(entity::kPlayerHeight);
+                return true;
+            },
+            originX, originY, originZ, tile, facing, out + written, max - written, &cutoff);
+    }
+
     return written;
 }
 

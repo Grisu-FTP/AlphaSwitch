@@ -299,6 +299,10 @@ public:
     // Default skin all come out of it.
     void setActivePack(const texture::AtlasImage& atlas);
 
+    // The title screen's splash candidates (pack's own, else the platform's);
+    // one is picked at random each time the title opens.
+    void setSplashes(std::vector<std::string> splashes);
+
     // Stops every preview read of this world and waits for one in flight to
     // notice -- before it is opened, deleted or copied.
     void quiescePreview(const std::string& worldPath);
@@ -327,6 +331,7 @@ public:
     const NewWorld& newWorld() const { return newWorld_; }
 
 private:
+    void pickSplash();
     struct Row {
         int id = 0;
         std::string name;
@@ -510,6 +515,8 @@ private:
     int pressedRow_ = -1;  // the row under the finger, entered on the lift
 
     std::string message_;
+    std::vector<std::string> splashes_;
+    std::string splash_;
     audio::SoundEngine* sound_ = nullptr;
     std::string loadingTitle_, loadingStage_;
     int loadingPercent_ = -1;

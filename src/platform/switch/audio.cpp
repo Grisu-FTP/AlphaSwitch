@@ -360,20 +360,34 @@ void AudioOutBackend::playSample(audio::SampleId id, float gain, float pitch)
     playSamplePanned(id, gain, pitch, 0.0f);
 }
 
-void AudioOutBackend::playSamplePanned(audio::SampleId id, float gain, float pitch, float pan)
+// Picks a voice for a new effect: a free one if there is any, otherwise the one
+// furthest through its sample (the nearest to finishing, so the least missed).
+// Caller holds `voiceMutex_`.
+AudioOutBackend::Voice* AudioOutBackend::startVoiceLocked(audio::SampleId id, float gain,
+                                                          float pitch, float pan)
 {
     if (!ready_ || id < 0 || usize(id) >= samples_.size() || gain <= 0.0f) {
-        return;
+        return nullptr;
     }
     const Loaded& sample = samples_[usize(id)];
     if (sample.frames < 2) {
-        return;
+        return nullptr;
+    }
+    Voice* chosen = nullptr;
+    double bestProgress = -1.0;
+    for (Voice& v : voices_) {
+        if (v.pcm == nullptr) {
+            chosen = &v;
+            break;
+        }
+        const double progress = v.position / double(v.frames);
+        if (progress > bestProgress) {
+            bestProgress = progress;
+            chosen = &v;
+        }
     }
     const float rate = float(sample.sampleRate) * (pitch > 0.0f ? pitch : 1.0f);
-    std::lock_guard<std::mutex> lock(voiceMutex_);
-    // Round robin, oldest overwritten -- the seam's own bargain.
-    Voice& voice = voices_[nextVoice_];
-    nextVoice_ = (nextVoice_ + 1) % kEffectVoices;
+    Voice& voice = *chosen;
     voice.pcm = sample.pcm.get();
     voice.frames = sample.frames;
     voice.position = 0.0;
@@ -381,27 +395,30 @@ void AudioOutBackend::playSamplePanned(audio::SampleId id, float gain, float pit
     voice.gain = gain;
     voice.positional = false;
     audio::panGains(pan, &voice.left, &voice.right);
+    return &voice;
+}
+
+void AudioOutBackend::playSamplePanned(audio::SampleId id, float gain, float pitch, float pan)
+{
+    std::lock_guard<std::mutex> lock(voiceMutex_);
+    startVoiceLocked(id, gain, pitch, pan);
 }
 
 void AudioOutBackend::playSampleAt(audio::SampleId id, float pitch, float volume,
                                    float soundVolume, double x, double y, double z, float gain0,
                                    float pan0)
 {
-    // Effects are only played from the main thread, so `nextVoice_` moving is
-    // exactly "the sample was accepted"; a refusal leaves it alone.
-    const usize before = nextVoice_;
-    playSamplePanned(id, gain0, pitch, pan0);
     std::lock_guard<std::mutex> lock(voiceMutex_);
-    if (nextVoice_ == before) {
+    Voice* voice = startVoiceLocked(id, gain0, pitch, pan0);
+    if (voice == nullptr) {
         return;
     }
-    Voice& voice = voices_[(nextVoice_ + kEffectVoices - 1) % kEffectVoices];
-    voice.positional = true;
-    voice.volume = volume;
-    voice.soundVolume = soundVolume;
-    voice.sx = x;
-    voice.sy = y;
-    voice.sz = z;
+    voice->positional = true;
+    voice->volume = volume;
+    voice->soundVolume = soundVolume;
+    voice->sx = x;
+    voice->sy = y;
+    voice->sz = z;
 }
 
 void AudioOutBackend::setListener(double x, double y, double z, float yawDegrees)

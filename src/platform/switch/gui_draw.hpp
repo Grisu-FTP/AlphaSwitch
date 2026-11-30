@@ -107,6 +107,11 @@ public:
     void centredText(List* list, int centreX, int y, std::string_view str, u32 argb,
                      bool shadow = true, int scale = 1);
 
+    // Text centred on (centreX, centreY), scaled by a fractional `scale` and turned
+    // `degrees` clockwise about that point -- a1.1.2's splash on the title.
+    void transformedText(List* list, float centreX, float centreY, std::string_view str,
+                         u32 argb, float scale, float degrees);
+
     // a1.1.2's wrap (core/texture/font), for the GamePad's explanation panel.
     void wrap(std::string_view str, int maxWidth, std::vector<std::string>* lines) const;
     // Draws `str` cut to `maxWidth`, for a name that came off a card.

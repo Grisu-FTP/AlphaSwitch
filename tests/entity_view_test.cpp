@@ -123,7 +123,9 @@ TEST(a_crowd_behind_the_camera_does_not_use_up_the_budget)
     // nearer than the three ahead.
     const int crowd = render::kMobMaxVertices / oneMob + 4;
     for (int i = 0; i < crowd; ++i) {
-        pen.add(-6.5 + double(i % 7) * 2.0, -8.5 - double(i / 7));
+        // Wide rather than deep: the budget has grown, and a deep crowd would
+        // run past the 31 blocks a detail vertex can reach and not be drawn.
+        pen.add(-24.5 + double(i % 25) * 2.0, -8.5 - double(i / 25));
     }
 
     // Without a view the nearest fill the buffer and the three are lost.

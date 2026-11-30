@@ -1,3 +1,4 @@
+#include <cmath>
 #include "platform/switch/gui_draw.hpp"
 
 #include "core/render/hud_mesh.hpp"
@@ -258,6 +259,64 @@ void GuiDraw::centredText(List* list, int centreX, int y, std::string_view str, 
                           bool shadow, int scale)
 {
     text(list, centreX - textWidth(str) * scale / 2, y, str, argb, shadow, scale);
+}
+
+void GuiDraw::transformedText(List* list, float centreX, float centreY, std::string_view str,
+                              u32 argb, float scale, float degrees)
+{
+    if (!fontTexture_.valid()) {
+        return;
+    }
+    if ((argb & 0xFF000000u) == 0) {
+        argb |= 0xFF000000u;
+    }
+    const float rad = degrees * 3.14159265f / 180.0f;
+    const float cs = std::cos(rad);
+    const float sn = std::sin(rad);
+    const float cell = float(texture::kFontCellPixels);
+    const float half = float(textWidth(str)) * 0.5f;
+    for (int pass = 0; pass < 2; ++pass) {
+        // The shadow is the text a pixel right and down, in the text's own turned space.
+        const float shift = pass == 0 ? 1.0f : 0.0f;
+        const u32 colour = pass == 0
+            ? ((argb & 0xFF000000u) | (texture::shadowColour(argb) & 0xFFFFFFu))
+            : argb;
+        float pen = -half;
+        usize pos = 0;
+        while (pos < str.size()) {
+            const u32 cp = texture::nextCodepoint(str, &pos);
+            if (cp == 0xA7 && pos < str.size()) {
+                texture::nextCodepoint(str, &pos);
+                continue;
+            }
+            const int glyph = texture::fontGlyph(cp);
+            if (glyph < 0) {
+                continue;
+            }
+            mesh::DetailVertex* out = reserve(list, &fontTexture_, Blend::Alpha, 4);
+            if (out == nullptr) {
+                return;
+            }
+            const int gu = (glyph % texture::kFontGlyphsPerEdge) * texture::kFontCellPixels;
+            const int gv = (glyph / texture::kFontGlyphsPerEdge) * texture::kFontCellPixels;
+            constexpr int corner[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+            for (int c = 0; c < 4; ++c) {
+                const float lx = (pen + shift + float(corner[c][0]) * cell) * scale;
+                const float ly = (-cell * 0.5f + shift + float(corner[c][1]) * cell) * scale;
+                mesh::DetailVertex& vert = out[c];
+                vert.x = i16((centreX + lx * cs - ly * sn) * float(kUnits));
+                vert.y = i16((centreY + lx * sn + ly * cs) * float(kUnits));
+                vert.z = 0;
+                vert.face = 0;
+                vert.u = i16((gu + corner[c][0] * texture::kFontCellPixels) * mesh::kUvUnitsPerAtlas
+                             / texture::kFontEdge);
+                vert.v = i16((gv + corner[c][1] * texture::kFontCellPixels) * mesh::kUvUnitsPerAtlas
+                             / texture::kFontEdge);
+                setColour(&vert, colour);
+            }
+            pen += float(fontWidths_[glyph]);
+        }
+    }
 }
 
 void GuiDraw::wrap(std::string_view str, int maxWidth, std::vector<std::string>* lines) const

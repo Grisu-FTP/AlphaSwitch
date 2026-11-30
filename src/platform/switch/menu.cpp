@@ -1,5 +1,6 @@
 #include "platform/switch/menu.hpp"
 #include <chrono>
+#include <cmath>
 
 #include "core/net/server_list.hpp"
 #include "core/settings/sensitivity.hpp"
@@ -2867,7 +2868,16 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         gui.centredText(list, w / 2, 30, "AlphaSwitch", kInk, true, 3);
         gui.centredText(list, w / 2, 72, mcver::kDisplay, kInkDim);
         if (!splash_.empty()) {
-            gui.centredText(list, w / 2, 86, splash_, 0xFFFFFF00u);
+            // a1.1.2: bottom right of the logo, turned -20 degrees, pulsing once a second
+            // between 1.7 and 1.8 times a size that fits the string into 100 + 32 units.
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch()).count();
+            const float t = float(ms % 1000) / 1000.0f * 6.2831853f;
+            float f = 1.8f - std::fabs(std::sin(t) * 0.1f);
+            f = f * 100.0f / float(gui.textWidth(splash_) + 32);
+            const float logoHalf = float(gui.textWidth("AlphaSwitch") * 3) * 0.5f;
+            gui.transformedText(list, float(w) * 0.5f + logoHalf - 16.0f, 54.0f, splash_,
+                                0xFFFFFF00u, f, -20.0f);
         }
         // **Bottom right says DEBUG while the section timer is really running**:
         // a -DPROFILE=ON build *and* `sdmc:/alpha/debug/profile` found at

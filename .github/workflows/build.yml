@@ -180,22 +180,36 @@ jobs:
       # The Switch 2 toolchain is not in devkitPro's own repositories: libounce,
       # OunceVK (EGL/GLES) and libkaihen come from the [ounce] repository
       # (https://github.com/ouncebrew/pacman). The repository's signing key is
-      # imported and locally signed, as its README describes. The Switch 1
-      # portlibs (zlib, Vorbis) are found as a fallback, so they are installed
-      # too. This installs the repository's *current* packages: the build is
-      # only as reproducible as that repository is, and the version that was
-      # used is printed so a break can be traced to it.
+      # imported and locally signed, as its README describes. This installs the
+      # repository's *current* packages: the build is only as reproducible as
+      # that repository is, and the version that was used is printed so a break
+      # can be traced to it.
+      #
+      # **Only the ounce repository is synced.** pkg.devkitpro.org answers
+      # Actions runners with a 403 often enough to fail the build (see the
+      # Switch 1 step above), and everything libounce depends on -- devkitA64,
+      # switch-cmake, switch-tools, dkp-toolchain-vars, switch-zlib -- already
+      # comes with the image. So the sync uses a pacman.conf that has the
+      # image's options and [ounce] and no devkitPro repositories. The Switch 1
+      # portlibs (zlib, Vorbis) are found as a fallback; they are fetched from
+      # devkitPro only if the image somehow lacks them.
       - name: Install the Switch 2 devkit (libounce)
         if: matrix.target == 'switch2'
         run: |
-          grep -q '^\[ounce\]' /opt/devkitpro/pacman/etc/pacman.conf || \
-            printf '\n[ounce]\nServer = https://pkg.ouncebrew.org\n' >> /opt/devkitpro/pacman/etc/pacman.conf
+          conf="$(mktemp)"
+          sed '/^\[dkp-/,$d' /opt/devkitpro/pacman/etc/pacman.conf > "$conf"
+          printf '\n[ounce]\nServer = https://pkg.ouncebrew.org\n' >> "$conf"
           curl -fsSLO https://pkg.ouncebrew.org/ounce.gpg
           dkp-pacman-key --add ounce.gpg
           dkp-pacman-key --lsign-key DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29
-          dkp-pacman -Sy --noconfirm --needed libounce ouncevk libkaihen \
-            switch-zlib switch-libvorbisidec
+          dkp-pacman --config "$conf" -Sy --noconfirm --needed libounce ouncevk libkaihen
           dkp-pacman -Q libounce ouncevk libkaihen
+          for lib in libz.a libvorbisidec.a libogg.a; do
+            if [ ! -f "$DEVKITPRO/portlibs/switch/lib/$lib" ]; then
+              dkp-pacman -Sy --noconfirm --needed switch-zlib switch-libvorbisidec
+              break
+            fi
+          done
           # The same assertion as the Switch 1 step: a missing library would
           # otherwise be a silent build, or a link error far from its cause.
           for lib in libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a; do

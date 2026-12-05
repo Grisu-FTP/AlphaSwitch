@@ -16,12 +16,15 @@ layout(location = 2) in vec4 aColour;
 // The view-projection and the per-draw origin, split for the reason
 // world.vert's own comment gives: a draw costs four floats, not sixteen.
 uniform vec4 uViewProj[4];
-// xyz is the draw's origin in blocks, relative to the origin chunk. **w is the
-// size of one position unit**, as a multiple of the 1/1024 the format's name
-// promises: 1 for every mesher and every entity builder in the project bar one,
-// and 2 for the sign's two, which write 1/512 so that text a sixtieth of a block
-// tall survives being rounded to an integer. See core/render/sign_mesh.hpp and
-// Renderer::setOrigin.
+// xyz is the draw's origin in blocks, relative to the origin chunk. **w says
+// how a position is counted.** A positive w is the size of one unit as a
+// multiple of the 1/1024 the format's name promises: 1 for every mesher and
+// overlay, whatever a menu preview asks. **Zero is the entity encoding**
+// (core/render/entity_units.hpp), which every entity pass writes:
+// 1/1024 of a block out to 16 blocks, then 1/256 to 48 and 1/64 to 176, so the
+// entity passes reach a1.1.2's draw distances -- a zombie at 64 blocks, a
+// spider at 79. Each corner is decoded on its own, so a box that straddles a
+// boundary is still straight. See Renderer::setOrigin.
 uniform vec4 uOrigin;
 // Linear fog in x/y (amount = clamp(d * x + y, 0, 1)), or -- while the head is
 // in water or lava -- the exponential curve in z instead, with x/y zeroed so
@@ -40,7 +43,15 @@ out vec4 vColour;
 
 void main()
 {
-    vec4 p = vec4(aPos.xyz * (uOrigin.w * (1.0 / 1024.0)) + uOrigin.xyz, 1.0);
+    vec3 blocks;
+    if (uOrigin.w > 0.0) {
+        blocks = aPos.xyz * (uOrigin.w * (1.0 / 1024.0));
+    } else {
+        vec3 lo = clamp(aPos.xyz, -16384.0, 16384.0);
+        vec3 mid = clamp(aPos.xyz, -24576.0, 24576.0);
+        blocks = lo * (1.0 / 1024.0) + (mid - lo) * (1.0 / 256.0) + (aPos.xyz - mid) * (1.0 / 64.0);
+    }
+    vec4 p = vec4(blocks + uOrigin.xyz, 1.0);
     gl_Position =
         vec4(dot(uViewProj[0], p), dot(uViewProj[1], p), dot(uViewProj[2], p), dot(uViewProj[3], p));
 

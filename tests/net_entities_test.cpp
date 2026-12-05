@@ -15,6 +15,7 @@
 #include "core/entity/primed_tnt.hpp"
 #include "core/net/entities.hpp"
 #include "core/net/player_sync.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/render/remote_player_mesh.hpp"
 #include "scene_world.hpp"
 #include "sound_catcher.hpp"
@@ -305,7 +306,7 @@ TEST(a_drawn_player_stands_on_their_own_feet_the_right_way_up)
     double lowest = 1e9;
     double highest = -1e9;
     for (int i = 0; i < written; ++i) {
-        const double y = kGround + double(verts[i].y) / double(mesh::kDetailUnitsPerBlock);
+        const double y = kGround + mc::render::entityBlocks(verts[i].y);
         lowest = y < lowest ? y : lowest;
         highest = y > highest ? y : highest;
     }
@@ -557,7 +558,7 @@ TEST(another_player_crouches_when_the_server_says_so)
         *lowest = 1e9;
         *highest = -1e9;
         for (int i = 0; i < written; ++i) {
-            const double y = kGround + double(verts[i].y) / double(mesh::kDetailUnitsPerBlock);
+            const double y = kGround + mc::render::entityBlocks(verts[i].y);
             *lowest = y < *lowest ? y : *lowest;
             *highest = y > *highest ? y : *highest;
         }
@@ -623,7 +624,7 @@ TEST(another_player_falls_over_dies_and_comes_back_when_they_respawn)
     CHECK_EQ(written, render::kRemotePlayerVerticesEach);
     double highest = -1e9;
     for (int i = 0; i < written; ++i) {
-        const double y = kGround + double(verts[i].y) / double(mesh::kDetailUnitsPerBlock);
+        const double y = kGround + mc::render::entityBlocks(verts[i].y);
         highest = y > highest ? y : highest;
         CHECK_EQ(int(verts[i].g), int(render::kHurtChannel));
     }

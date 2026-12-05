@@ -170,3 +170,39 @@ TEST(a_visitor_casts_a_shadow_on_the_floor_under_their_feet)
                                out.data(), int(out.size()))
           >= 4);
 }
+
+// **Nearest first when the buffer cannot hold every shadow.** They used to be
+// taken in pool order -- mobs first -- until the buffer ran out, so a crowd
+// put out the shadows nearest the camera if the pool happened to list the
+// far ones first, and the player's own after all of them.
+TEST(more_shadow_than_room_goes_to_the_nearest)
+{
+    SceneWorld scene{0, 0};
+    floorAt(scene, 63);
+    entity::MobSystem mobs{5};
+    // Furthest first. Zombies a block apart down the z axis, the camera above
+    // the nearest one.
+    for (int k = 5; k >= 0; --k) {
+        CHECK(mobs.spawn(scene.w(), entity::MobType::Zombie, 0.5, 64.0, 0.5 + double(k), 0.0f));
+    }
+    render::ShadowScene casters;
+    casters.mobs = &mobs;
+
+    // Room for two zombies' worth, as the budget counts them (four cells each:
+    // a 0.5 shadow centred on a block touches its neighbours' edges).
+    std::vector<mesh::DetailVertex> out(32);
+    const int written = render::buildShadows(scene.w(), casters, 0.5, 65.6, 0.5, 0.0, 64.0, 0.0,
+                                             1.0f, out.data(), int(out.size()));
+    CHECK_EQ(written, 2 * 4);
+    for (int v = 0; v < written; ++v) {
+        CHECK(double(out[usize(v)].z) / 1024.0 <= 2.0);  // the third would reach 3
+    }
+}
+
+TEST(the_shadow_buffer_follows_the_mob_budget)
+{
+    // Eight quads a mob and 256 over, so a full mob budget has room under it.
+    CHECK_EQ(render::shadowMaxVertices(128), (128 * 8 + 256) * 4);
+    CHECK(render::shadowMaxVertices(512) > render::shadowMaxVertices(128));
+    CHECK_EQ(render::kShadowMaxVertices, render::shadowMaxVertices(render::kMobDrawBudget));
+}

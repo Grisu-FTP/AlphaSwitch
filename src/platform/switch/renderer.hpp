@@ -23,9 +23,10 @@
 // Every section is drawn relative to an origin chunk -- the camera's -- so the
 // floats in its matrix stay small however far the world goes. **Every entity is
 // drawn relative to the eye's block**, for the same reason and with the same
-// arithmetic: `mesh::DetailVertex` is a signed 16-bit position in 1/1024 of a
-// block, which reaches 31 blocks either way, so its origin has to follow the
-// camera rather than the chunk.
+// arithmetic: `mesh::DetailVertex` is a signed 16-bit position, which in the
+// entity encoding (core/render/entity_units.hpp) reaches 164 blocks either way
+// -- finely near the eye, coarser further off -- so its origin has to follow
+// the camera rather than the chunk.
 
 #include "core/block/block_def.hpp"
 #include "core/render/chunk_renderer.hpp"
@@ -372,8 +373,8 @@ private:
     void setAlphaTest(bool enabled);
     // The translation the pass's view-projection is missing, and the size of
     // one position unit: four floats a draw where a folded matrix was sixteen.
-    // `unitScale` is 1 for the 1/1024 the format's name promises and 2 for the
-    // two builders that write 1/512 -- see shaders/detail.vert.
+    // `unitScale` is 1 for the 1/1024 the format's name promises and
+    // `render::kEntityUnitScale` for the entity encoding -- see shaders/detail.vert.
     void setOrigin(const Pipeline& pipeline, float x, float y, float z, float unitScale = 1.0f);
     void drawSky();
     // RenderGlobal.renderClouds, after the translucent pass. See core/render/cloud_mesh.hpp.
@@ -415,8 +416,9 @@ private:
     // The state every entity pass wants: the detail pipeline bound and fogged,
     // the view-projection set, the eye as the origin, both faces drawn (a
     // sprite is one quad seen from either side and a spinning block shows its
-    // back half the time) and the alpha test on.
-    void beginEntityPass(float unitScale = 1.0f);
+    // back half the time) and the alpha test on. Every entity builder writes
+    // the entity encoding, so the pass is begun with `render::kEntityUnitScale`.
+    void beginEntityPass(float unitScale);
     // One span of one buffer, with `sheet` bound. `first` is a vertex offset
     // into the buffer, for the passes that hold two sheets' geometry in one.
     void drawSpan(const Scratch& buffer, const Texture& sheet, int first, int count);

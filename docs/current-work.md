@@ -1,6 +1,27 @@
 # Current work
 
-Last verified: 2026-11-23. A compact handoff, not a substitute for inspecting the current diff.
+Last verified: 2026-12-05. A compact handoff, not a substitute for inspecting the current diff.
+
+## Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
+
+* **The mob budget is the platform's.** `kMobBudget` in `platform/switch/renderer.cpp` (128, 512 under `__SWITCH2__`);
+  core's `kMobDrawBudget = 128` is only the host reference. Shell, eye, fire and shadow buffers are sized from it
+  (`mobShellMaxVertices`, `mobEyeMaxVertices`, `entityFireMaxVertices`, `shadowMaxVertices`).
+* **Shells/eyes fixed**: they settled their own cutoff against one-box-a-mob buffers while charging whole models, so past
+  ~10 loaded mobs only the nearest dozen got spider eyes / slime jelly. `buildMobs(..., &admitted)` now hands its
+  `DrawCutoff` to `buildMobShells`/`buildMobEyes`, which rewind and admit the same animals.
+* **Fire and shadows are nearest-first across pools** (`DrawRingTally` + `DrawCutoff::settle` in draw_budget.hpp);
+  both used to fill in pool order, and shadows were capped at 256 quads.
+* **a1.1.2's draw distance** (`kh.a(D)`: avg box edge x 64 from the player's interpolated eye to the entity's current
+  pos; snowball x4; tile entities 64): `EntityView::setEye`/`inRange`, applied by every entity builder. Zombie 64,
+  spider 79, chicken 21, item 16, arrow 32, boat 77. In third person it is measured from the body, not the boom camera.
+* **Entity encoding** (`core/render/entity_units.hpp`): `DetailVertex` positions are 1/1024 to 16 blocks (identical to
+  before), 1/256 to 48, 1/64 to 176; reach 164. `detail.vert` decodes it when `uOrigin.w == 0`
+  (`kEntityUnitScale`); w > 0 is still linear, so terrain/overlays/menus are untouched. Signs and name tags moved
+  to it too (no more 1/512 or a second entity pass). Shadows stay linear (16-block range).
+* **Goes back to 3DAlpha/AlphaU only with a shader change**: core's entity builders now emit this encoding past 16
+  blocks, so a port syncing them must decode `w == 0` in its detail shader (PICA/CafeGLSL) and draw entities with it.
+* Unverified on hardware: GPU/CPU cost of 128/512 mobs at up to 79 blocks, and the 1/256 / 1/64 steps' look up close.
 
 ## Round 4 (2026-11-24), checked against the jar, not run on hardware
 

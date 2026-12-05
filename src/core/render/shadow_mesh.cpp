@@ -3,6 +3,7 @@
 #include "core/render/shadow_mesh.hpp"
 
 #include "core/block/registry.hpp"
+#include "core/render/draw_budget.hpp"
 #include "core/world/daylight.hpp"
 
 #include <cmath>
@@ -145,19 +146,14 @@ int buildShadow(const tick::TickWorld& world, const ShadowCaster& e, double came
     return written;
 }
 
-int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double cameraX,
-                 double cameraY, double cameraZ, double originX, double originY, double originZ,
-                 float partial, mesh::DetailVertex* out, int max, const EntityView* view)
+namespace {
+
+// **Every shadow-casting entity of the scene**, `RenderManager`'s order within
+// each pool. The tally and the build both walk this, so they see the same
+// casters at the same positions.
+template <class Visit>
+void forEachCaster(const ShadowScene& scene, float partial, Visit visit)
 {
-    int written = 0;
-    const auto add = [&](const ShadowCaster& c) {
-        if (written >= max
-            || !canSee(view, c.x - originX, c.y - originY, c.z - originZ, double(c.size) + 2.0)) {
-            return;
-        }
-        written += buildShadow(world, c, cameraX, cameraY, cameraZ, originX, originY, originZ,
-                               out + written, max - written);
-    };
     const double p = double(partial);
 
     if (scene.mobs != nullptr) {
@@ -167,8 +163,9 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
                 continue;
             }
             // A mob's yOffset is zero, so posY is its feet, and h_() is half its height.
-            add({m.body.renderX(partial), m.body.renderEyeY(partial), m.body.renderZ(partial),
-                 m.body.height / 2.0f, mobShadowSize(m.type), 1.0f});
+            visit(ShadowCaster{m.body.renderX(partial), m.body.renderEyeY(partial),
+                               m.body.renderZ(partial), m.body.height / 2.0f,
+                               mobShadowSize(m.type), 1.0f});
         }
     }
     // **Two different bodies.** This console's own player is the jar's local
@@ -181,14 +178,15 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
     if (scene.players != nullptr) {
         for (int i = 0; i < scene.players->playerCount(); ++i) {
             const net::RemotePlayer& pl = scene.players->player(i);
-            add({pl.renderX(partial), pl.renderY(partial), pl.renderZ(partial), 0.0f,
-                 kPlayerShadowSize, 1.0f});
+            visit(ShadowCaster{pl.renderX(partial), pl.renderY(partial), pl.renderZ(partial),
+                               0.0f, kPlayerShadowSize, 1.0f});
         }
     }
     if (scene.self != nullptr) {
         const net::RemotePlayer& pl = *scene.self;
-        add({pl.renderX(partial), pl.renderY(partial) + double(entity::kEyeHeight),
-             pl.renderZ(partial), entity::kPlayerHeight / 2.0f, kPlayerShadowSize, 1.0f});
+        visit(ShadowCaster{pl.renderX(partial), pl.renderY(partial) + double(entity::kEyeHeight),
+                           pl.renderZ(partial), entity::kPlayerHeight / 2.0f, kPlayerShadowSize,
+                           1.0f});
     }
     if (scene.items != nullptr) {
         for (int i = 0; i < scene.items->count(); ++i) {
@@ -196,9 +194,9 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
             if (!e.alive()) {
                 continue;
             }
-            add({e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
-                 e.prevZ + (e.z - e.prevZ) * p, 0.25f / 2.0f, kItemShadowSize,
-                 kItemShadowOpaque});
+            visit(ShadowCaster{e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
+                               e.prevZ + (e.z - e.prevZ) * p, 0.25f / 2.0f, kItemShadowSize,
+                               kItemShadowOpaque});
         }
     }
     if (scene.fallingBlocks != nullptr) {
@@ -207,8 +205,8 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
             if (!e.alive()) {
                 continue;
             }
-            add({e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
-                 e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
+            visit(ShadowCaster{e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
+                               e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
         }
     }
     if (scene.primedTnt != nullptr) {
@@ -217,8 +215,8 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
             if (!e.alive()) {
                 continue;
             }
-            add({e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
-                 e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
+            visit(ShadowCaster{e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
+                               e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
         }
     }
     if (scene.boats != nullptr) {
@@ -227,8 +225,8 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
             if (!e.alive) {
                 continue;
             }
-            add({e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
-                 e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
+            visit(ShadowCaster{e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
+                               e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
         }
     }
     if (scene.minecarts != nullptr) {
@@ -237,10 +235,82 @@ int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double 
             if (!e.alive) {
                 continue;
             }
-            add({e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
-                 e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
+            visit(ShadowCaster{e.prevX + (e.x - e.prevX) * p, e.prevY + (e.y - e.prevY) * p,
+                               e.prevZ + (e.z - e.prevZ) * p, 0.0f, kEntityShadowSize, 1.0f});
         }
     }
+}
+
+// **At most what `buildShadow` can write for a caster**, without asking the
+// world: four vertices for every cell of the box it visits. A shadow seldom
+// fills its box -- a cell needs a cube under it and light over it -- so the
+// budget is counted generously, which only matters once it is overrun.
+int shadowCost(const ShadowCaster& e)
+{
+    const double size = double(e.size);
+    const double cx = e.x;
+    const double cy = e.y + double(e.centre);
+    const double cz = e.z;
+    const i32 nx = floorInt(cx + size) - floorInt(cx - size) + 1;
+    const i32 ny = floorInt(cy) - floorInt(cy - size) + 1;
+    const i32 nz = floorInt(cz + size) - floorInt(cz - size) + 1;
+    return int(nx * ny * nz) * 4;
+}
+
+}  // namespace
+
+int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double cameraX,
+                 double cameraY, double cameraZ, double originX, double originY, double originZ,
+                 float partial, mesh::DetailVertex* out, int max, const EntityView* view)
+{
+    if (out == nullptr || max < 4) {
+        return 0;
+    }
+
+    // Whether a caster casts anything at all: `(1 - d/256) * opaque` must be
+    // above zero, so nothing past 16 blocks of the camera, and the frustum.
+    const auto casts = [&](const ShadowCaster& c, double* rx, double* ry, double* rz) {
+        const double dx = c.x - cameraX, dy = c.y - cameraY, dz = c.z - cameraZ;
+        if (float(1.0 - (dx * dx + dy * dy + dz * dz) / 256.0) * c.opaque <= 0.0f) {
+            return false;
+        }
+        *rx = c.x - originX;
+        *ry = c.y - originY;
+        *rz = c.z - originZ;
+        return canSee(view, *rx, *ry, *rz, double(c.size) + 2.0);
+    };
+
+    // **Nearest first when the buffer cannot hold every shadow.** They used to
+    // be taken in pool order until the buffer ran out -- mobs first -- so a
+    // crowd near the camera put out the player's own shadow and every dropped
+    // stack's, and which mob lost its shadow changed whenever the pool
+    // reshuffled. See draw_budget.hpp.
+    DrawRingTally tally;
+    forEachCaster(scene, partial, [&](const ShadowCaster& c) {
+        double rx = 0.0;
+        double ry = 0.0;
+        double rz = 0.0;
+        if (casts(c, &rx, &ry, &rz)) {
+            tally.add(rx, ry, rz, shadowCost(c));
+        }
+    });
+    if (tally.total() == 0) {
+        return 0;
+    }
+    DrawCutoff cutoff;
+    cutoff.settle(tally, max);
+
+    int written = 0;
+    forEachCaster(scene, partial, [&](const ShadowCaster& c) {
+        double rx = 0.0;
+        double ry = 0.0;
+        double rz = 0.0;
+        if (written >= max || !casts(c, &rx, &ry, &rz) || !cutoff.admit(rx, ry, rz, shadowCost(c))) {
+            return;
+        }
+        written += buildShadow(world, c, cameraX, cameraY, cameraZ, originX, originY, originZ,
+                               out + written, max - written);
+    });
     return written;
 }
 

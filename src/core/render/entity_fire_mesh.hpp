@@ -54,6 +54,8 @@
 #include "core/entity/primed_tnt.hpp"
 #include "core/mesh/vertex.hpp"
 #include "core/net/entities.hpp"
+#include "core/render/entity_view.hpp"
+#include "core/render/mob_mesh.hpp"
 #include "core/util/types.hpp"
 
 namespace mc::render {
@@ -70,14 +72,17 @@ inline constexpr float kEntityFireScale = 1.4f;
 // rather than trusting a dimension that now comes out of a data file.
 inline constexpr int kEntityFireMaxLayers = 8;
 
-// Four vertices a sheet, and **32 burning entities at once**: the sixteen
-// animals a frame draws, plus room for the carts, boats and stacks a fire in a
-// storeroom can light. 1,024 vertices, 16 KB. Past that the nearest burn and
-// the rest are dark -- see draw_budget.hpp, and note that every entity here is
-// drawn by its own pass regardless.
-inline constexpr int kEntityFireDrawBudget = 32;
-inline constexpr int kEntityFireMaxVertices =
-    kEntityFireDrawBudget * kEntityFireMaxLayers * 4;
+// Four vertices a sheet, and **every mob a frame draws alight at once**, plus
+// 32 for the carts, boats and stacks a fire in a storeroom can light: a horde
+// caught by the sunrise is the case that fills it. Sized by the platform from
+// its own mob budget (mob_mesh.hpp), as the mob buffer is; past it the nearest
+// burn and the rest are dark -- see draw_budget.hpp.
+inline constexpr int kEntityFireOthers = 32;
+constexpr int entityFireMaxVertices(int mobBudget)
+{
+    return (mobBudget + kEntityFireOthers) * kEntityFireMaxLayers * 4;
+}
+inline constexpr int kEntityFireMaxVertices = entityFireMaxVertices(kMobDrawBudget);
 
 // `glRotatef(-playerViewY, 0, 1, 0)` as the two numbers a vertex needs. Worked
 // out once a frame, as `buildItemEntities` works out its own facing.
@@ -121,6 +126,10 @@ struct FireScene {
 // Every burning entity in `scene`, nearest first when the buffer cannot hold
 // them all. Returns 0 for a version whose block table has no fire in it.
 //
+// With a `view`, the flames follow their entity's own draw: in the frustum, and
+// within a1.1.2's distance for that kind of entity when the view carries the
+// eye (entity_view.hpp).
+//
 // **The stack stands on the entity's `posY`**, which is not the same place for
 // everything here: a mob's is its feet, and for the five entities whose
 // `yOffset` is half their height -- the item, the boat, the cart, the falling
@@ -129,6 +138,6 @@ struct FireScene {
 // interpolated position the model is drawn at.
 int buildEntityFires(const FireScene& scene, float viewYawDegrees, double originX,
                      double originY, double originZ, float partial,
-                     mesh::DetailVertex* out, int max);
+                     mesh::DetailVertex* out, int max, const EntityView* view = nullptr);
 
 }  // namespace mc::render

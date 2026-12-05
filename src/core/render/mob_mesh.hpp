@@ -78,6 +78,7 @@
 #include "core/entity/mob.hpp"
 #include "core/mesh/vertex.hpp"
 #include "core/render/box_model.hpp"
+#include "core/render/draw_budget.hpp"
 #include "core/render/entity_view.hpp"
 #include "core/util/types.hpp"
 
@@ -91,27 +92,41 @@ inline constexpr int kMobMaxParts = 12;
 inline constexpr int kMobVerticesEach = kMobMaxParts * kBoxVertices;
 
 // **What one frame draws**, which is not what exists. a1.1.2 caps *spawning* at
-// 15 animals (core/entity/mob_spawn.hpp) and nothing caps a pen somebody bred,
-// so past this many in range the nearest are drawn -- see draw_budget.hpp.
+// 15 animals and 200 monsters (core/entity/mob_spawn.hpp) and nothing caps a pen
+// somebody bred, so past this many in range the nearest are drawn -- see
+// draw_budget.hpp.
 //
-// 128 on the Switch 1 and on the host, 512 on the Switch 2 (`__SWITCH2__`). A mob
-// costs 4.5 KiB of vertex buffer at most, so this is 0.6 / 2.3 MiB; the limit that
-// matters is CPU and GPU time, not memory.
-#ifdef __SWITCH2__
-inline constexpr int kMobDrawBudget = 512;
-#else
+// **The number is the platform's, not this file's.** The builders take `max`
+// and size nothing themselves; each platform's renderer picks a budget for its
+// own hardware and sizes the mob buffer and the passes that follow it (shells,
+// eyes, flames, shadows) with the functions below. This is the reference the
+// host tests are written against. A mob costs 4.5 KiB of vertex buffer at most,
+// so 128 of them are 0.6 MiB; the limit that matters is CPU and GPU time.
 inline constexpr int kMobDrawBudget = 128;
-#endif
-inline constexpr int kMobMaxVertices = kMobDrawBudget * kMobVerticesEach;
+constexpr int mobMaxVertices(int budget) { return budget * kMobVerticesEach; }
+inline constexpr int kMobMaxVertices = mobMaxVertices(kMobDrawBudget);
+
+// **The two models that have a blended pass, and how many parts each is drawn
+// with in all**: a slime's four inside and its shell, a spider's eleven and its
+// eyes. Both passes are charged the *whole* model, so they admit the animals
+// the solid pass admitted; these say how many of those can be slimes or spiders.
+inline constexpr int kSlimeModelParts = 5;
+inline constexpr int kSpiderModelParts = 12;
 
 // `RenderLiving`'s method for every live animal, nearest first when the buffer
 // cannot hold them all. Returns how many vertices were written.
 //
-// **Everything except the slime's shell**, which is the one part of the one
-// model a1.1.2 draws in a second, blended pass -- see `buildMobShells`.
+// **Everything except the slime's shell and the spider's eyes**, which are the
+// parts a1.1.2 draws in a second, blended pass -- see `buildMobShells`. Pass
+// `admitted` to keep which animals this pass drew, for those two to draw the
+// same ones.
+//
+// a1.1.2's draw distance applies (`Entity.isInRangeToRenderDist`, a zombie to
+// 64 blocks and a spider to 79) when `view` carries the eye -- see
+// entity_view.hpp.
 int buildMobs(const entity::MobSystem& system, double originX, double originY, double originZ,
               float partial, mesh::DetailVertex* out, int max,
-              const EntityView* view = nullptr);
+              const EntityView* view = nullptr, DrawCutoff* admitted = nullptr);
 
 // **`gq`'s render pass 0**: the slime's outer jelly, and nothing else in the
 // game. It is a separate call because it is a separate *pass* -- the shell's
@@ -119,14 +134,21 @@ int buildMobs(const entity::MobSystem& system, double originX, double originY, d
 // every other box in every other model is cut out by the alpha test. Drawn
 // after `buildMobs` with `GL_BLEND` on, which is what a method of another original class does.
 //
-// The same animals are admitted as `buildMobs` admits, so a shell is never
-// drawn around a face that was cut for want of room.
+// **Handed `buildMobs`' `admitted`, it draws round exactly the animals that
+// pass drew**, nearest first by the same cutoff, so a shell is never drawn
+// around a face that was cut for want of room -- nor a face left bare while
+// its shell was. With no cutoff it draws every slime the buffer holds.
 int buildMobShells(const entity::MobSystem& system, double originX, double originY,
                    double originZ, float partial, mesh::DetailVertex* out, int max,
-                   const EntityView* view = nullptr);
+                   const EntityView* view = nullptr, const DrawCutoff* admitted = nullptr);
 
-// One box per slime on screen, which is all this pass can ever hold.
-inline constexpr int kMobShellMaxVertices = kMobDrawBudget * kBoxVertices;
+// One box for every slime the solid pass can admit -- they are the cheapest
+// model, so more of them fit than the budget's count of animals.
+constexpr int mobShellMaxVertices(int budget)
+{
+    return mobMaxVertices(budget) / (kSlimeModelParts * kBoxVertices) * kBoxVertices;
+}
+inline constexpr int kMobShellMaxVertices = mobShellMaxVertices(kMobDrawBudget);
 
 // **`ok`'s render pass 0**: the spider's head, redrawn from
 // `mob/spider_eyes.png` and blended at `(1 - brightness) * 0.5`. Read out of the
@@ -141,12 +163,18 @@ inline constexpr int kMobShellMaxVertices = kMobDrawBudget * kBoxVertices;
 // -- so `1 - lightmap.r` is that spider's own brightness term, sampled at the
 // light coordinate its own vertices already carry. Every spider on screen gets
 // its own value out of one draw call. See `Renderer::drawMobs`.
+//
+// `admitted` as for `buildMobShells`.
 int buildMobEyes(const entity::MobSystem& system, double originX, double originY,
                  double originZ, float partial, mesh::DetailVertex* out, int max,
-                 const EntityView* view = nullptr);
+                 const EntityView* view = nullptr, const DrawCutoff* admitted = nullptr);
 
-// One box per spider on screen.
-inline constexpr int kMobEyeMaxVertices = kMobDrawBudget * kBoxVertices;
+// One box for every spider the solid pass can admit.
+constexpr int mobEyeMaxVertices(int budget)
+{
+    return mobMaxVertices(budget) / (kSpiderModelParts * kBoxVertices) * kBoxVertices;
+}
+inline constexpr int kMobEyeMaxVertices = mobEyeMaxVertices(kMobDrawBudget);
 
 // One animal's parts, posed, for the test suite -- the interesting half is the
 // pose and it is a pure function of the mob. `skins` takes one page per part.

@@ -102,7 +102,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/audio-a1.1.2.md`
 
-561 lines, ~8,709 tokens.
+566 lines, ~8,808 tokens.
 
 - **22-48** The music ticker — `SoundManager`'s field, `SoundManager`'s method
   - **49-61** The rule that is easy to get wrong
@@ -111,19 +111,19 @@ grep -n 'geometry shader' docs/*.md   # find which section first
   - **85-95** Key derivation — a method of another original class
   - **96-115** The pool is the folder
 - **116-133** Volumes and attenuation
-- **134-161** Positional sounds — `SoundManager`'s method
-- **162-185** Interface sounds — `SoundManager`'s method
-  - **186-212** Where the menu click comes from
-  - **213-233** What this port does with it
-  - **234-262** Effects are loaded before they are asked for
-- **263-293** Footsteps and breaking — `bb`, and the three places it is read
-  - **294-309** The three call sites, and their three sums
-  - **310-345** The footstep trigger — inside `moveEntity`
-- **346-356** Where the resources came from, and why they are not downloaded
-- **357-403** Where this port differs, and why
-- **404-448** Not yet ported
-- **449-528** What an entity plays
-- **529-561** What a block behaviour plays, and the seam it plays through
+- **134-167** Positional sounds — `SoundManager`'s method
+- **168-191** Interface sounds — `SoundManager`'s method
+  - **192-218** Where the menu click comes from
+  - **219-239** What this port does with it
+  - **240-268** Effects are loaded before they are asked for
+- **269-299** Footsteps and breaking — `bb`, and the three places it is read
+  - **300-315** The three call sites, and their three sums
+  - **316-351** The footstep trigger — inside `moveEntity`
+- **352-362** Where the resources came from, and why they are not downloaded
+- **363-409** Where this port differs, and why
+- **410-453** Not yet ported
+- **454-533** What an entity plays
+- **534-566** What a block behaviour plays, and the seam it plays through
 
 ## `docs/build-versions.md`
 
@@ -149,34 +149,39 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-449 lines, ~9,290 tokens.
+516 lines, ~10,976 tokens.
 
-- **5-31** Jar-parity fixes (2026-11-22)
-- **32-62** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
-- **63-69** GUI scale row (2026-11-22)
-- **70-91** Snowballs, snow layers, ice (2026-11-20)
-- **92-113** Switch 2 build target (2026-11-19)
-- **114-121** Debug menu (2026-11-18)
-- **122-142** Performance mod ideas (2026-11-10)
-- **143-157** First Switch port (2026-10-25)
-- **158-167** Container pointer (2026-10-28)
-- **168-179** F5 views (2026-10-28)
-- **180-193** GitHub builds (2026-11-09)
-- **194-201** The first guest's nametag vanished against the sky (2026-11-09)
-- **202-209** Docking and undocking left the window part-filled (2026-11-09)
-- **210-228** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **229-253** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **254-290** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **291-330** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **331-373** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **374-381** Entity sync between consoles (2026-10-31)
-- **382-392** Joining failed with "Lost the connection to the server." (2026-10-31)
-- **393-403** Guest fog follows the ground that has arrived (2026-11-20)
-- **404-412** Improved slabs, an Extra Setting (2026-11-20)
-- **413-422** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
-- **423-431** World Version Records (2026-11-20)
-- **432-439** Pack Version Record (2026-11-20)
-- **440-449** Version Dots on World and Pack Rows (2026-11-20)
+- **5-25** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
+- **26-34** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **35-43** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **44-51** Round 3 (2026-11-23), none of it run on hardware
+- **52-71** Jar-parity round 2 (2026-11-22)
+- **72-98** Jar-parity fixes (2026-11-22)
+- **99-129** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
+- **130-136** GUI scale row (2026-11-22)
+- **137-158** Snowballs, snow layers, ice (2026-11-20)
+- **159-180** Switch 2 build target (2026-11-19)
+- **181-188** Debug menu (2026-11-18)
+- **189-209** Performance mod ideas (2026-11-10)
+- **210-224** First Switch port (2026-10-25)
+- **225-234** Container pointer (2026-10-28)
+- **235-246** F5 views (2026-10-28)
+- **247-260** GitHub builds (2026-11-09)
+- **261-268** The first guest's nametag vanished against the sky (2026-11-09)
+- **269-276** Docking and undocking left the window part-filled (2026-11-09)
+- **277-295** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **296-320** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **321-357** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **358-397** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **398-440** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **441-448** Entity sync between consoles (2026-10-31)
+- **449-459** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **460-470** Guest fog follows the ground that has arrived (2026-11-20)
+- **471-479** Improved slabs, an Extra Setting (2026-11-20)
+- **480-489** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+- **490-498** World Version Records (2026-11-20)
+- **499-506** Pack Version Record (2026-11-20)
+- **507-516** Version Dots on World and Pack Rows (2026-11-20)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -224,7 +229,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/mobs-a1.1.2.md`
 
-735 lines, ~11,960 tokens.
+738 lines, ~12,043 tokens.
 
 - **13-53** The classes
 - **54-82** The four, as numbers
@@ -247,9 +252,9 @@ grep -n 'geometry shader' docs/*.md   # find which section first
   - **557-576** `k` -- the monster spawner
   - **577-604** `Explosion` -- the explosion
   - **605-631** Drawing them
-- **632-684** What is this port's and not a1.1.2's
-- **685-701** Not in this version at all
-- **702-735** What is not done
+- **632-687** What is this port's and not a1.1.2's
+- **688-704** Not in this version at all
+- **705-738** What is not done
 
 ## `docs/online-play.md`
 

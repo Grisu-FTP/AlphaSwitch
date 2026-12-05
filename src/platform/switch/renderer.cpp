@@ -9,6 +9,7 @@
 #include "core/render/boat_mesh.hpp"
 #include "core/render/break_overlay.hpp"
 #include "core/render/entity_fire_mesh.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/render/entity_view.hpp"
 #include "core/render/falling_block_mesh.hpp"
 #include "core/render/held_item.hpp"
@@ -75,20 +76,34 @@ constexpr int kMaxPaintingVertices = 8 * render::kPaintingMaxVertices;
 constexpr int kMaxRemotePlayers = 8;
 // ...and room for this console's own body in the third-person views.
 constexpr int kMaxBodies = kMaxRemotePlayers + 1;
+// **How many animals one frame draws, on this console.** The core builders
+// take a buffer and size nothing themselves (core/render/mob_mesh.hpp); every
+// pass that follows the mobs -- the slime's shell, the spider's eyes, the
+// flames, the shadows -- is sized from this one number. The Switch 2 has the
+// CPU and the GPU for four times as many. a1.1.2 caps natural spawning at 15
+// animals and 200 monsters, and draws a monster to 64 blocks.
+#ifdef __SWITCH2__
+constexpr int kMobBudget = 512;
+#else
+constexpr int kMobBudget = 128;
+#endif
+constexpr int kMobVertices = render::mobMaxVertices(kMobBudget);
 // Armour is at most ten boxes a body; a held item is at most one sprite.
 constexpr int kMaxArmourVertices = kMaxBodies * render::kArmourPreviewVertices;
 constexpr int kMaxCarriedVertices = kMaxBodies * render::kMaxHeldItemVertices;
 // The animals, the cage miniatures and the other players share one buffer and
 // one draw. Each is given room of its own rather than the remainder, so a field
 // of sheep cannot make a spawner's zombie or a visitor invisible.
-constexpr int kMaxMobVertices = render::kMobMaxVertices + render::kSpawnerMaxVertices
+constexpr int kMaxMobVertices = kMobVertices + render::kSpawnerMaxVertices
                                 + kMaxBodies * render::kRemotePlayerVerticesEach;
 
 // **The eye's block, folded into the matrix.** Every entity builder is handed
 // this as its origin rather than the origin chunk the terrain uses: a
-// `mesh::DetailVertex` position is a signed short of 1/1024 blocks and reaches
-// 31 blocks either way, where a chunk-relative one would have to reach the
-// whole render distance. Flooring keeps the translation exact in a float.
+// `mesh::DetailVertex` position is a signed short, and in the entity encoding
+// (core/render/entity_units.hpp) it reaches 164 blocks either way of this --
+// 1/1024 of a block near it, coarser further out -- where a chunk-relative one
+// would have to reach the whole render distance at one precision. Flooring
+// keeps the translation exact in a float.
 // **The hand's own near plane and its own slice of the depth buffer.**
 //
 // a1.1.2 clears the depth buffer before drawing the hand
@@ -349,9 +364,9 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         && cartBuf_.create(render::kMinecartMaxVertices, kDetail)
         && cartBlockBuf_.create(render::kMinecartBlockMaxVertices, kDetail)
         && mobBuf_.create(kMaxMobVertices, kDetail)
-        && mobShellBuf_.create(render::kMobShellMaxVertices, kDetail)
-        && mobEyeBuf_.create(render::kMobEyeMaxVertices, kDetail)
-        && fireBuf_.create(render::kEntityFireMaxVertices, kDetail)
+        && mobShellBuf_.create(render::mobShellMaxVertices(kMobBudget), kDetail)
+        && mobEyeBuf_.create(render::mobEyeMaxVertices(kMobBudget), kDetail)
+        && fireBuf_.create(render::entityFireMaxVertices(kMobBudget), kDetail)
         && signBuf_.create(render::kSignMaxVertices, kDetail)
         && heldBuf_.create(render::kMaxHeldItemVertices, kDetail)
         && bodyArmourBuf_.create(kMaxArmourVertices, kDetail)
@@ -360,7 +375,7 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         && waterOverlayBuf_.create(render::kWaterOverlayVertices, kDetail)
         && fireOverlayBuf_.create(render::kFireOverlayVertices, kDetail)
         && insideBlockBuf_.create(render::kInsideBlockOverlayVertices, kDetail)
-        && shadowBuf_.create(render::kShadowMaxVertices, kDetail)
+        && shadowBuf_.create(render::shadowMaxVertices(kMobBudget), kDetail)
         && snowBuf_.create(render::kSnowMaxVertices, kDetail);
     if (!buffers) {
         logPrintf("renderer: no memory for the frame buffers");
@@ -800,8 +815,20 @@ void Renderer::prepareEntities()
 
     // **What the camera can see**, in the builders' own origin. Asked before
     // each pass's budget -- see core/render/entity_view.hpp.
-    const render::EntityView view(frustum_, ox - double(originChunkX_) * 16.0, oy,
-                                  oz - double(originChunkZ_) * 16.0);
+    render::EntityView view(frustum_, ox - double(originChunkX_) * 16.0, oy,
+                            oz - double(originChunkZ_) * 16.0);
+    // **And where a1.1.2 measures its draw distances from**: the player's
+    // interpolated position (`dm.e(F)`, whose `posY` is the eye). In first
+    // person that is the camera. In the third-person views the camera is up to
+    // four blocks back along the boom and the player is the body drawn in front
+    // of it, whose feet plus 1.62 are that same `posY`.
+    if (scene_.self != nullptr) {
+        view.setEye(scene_.self->renderX(partial_) - ox,
+                    scene_.self->renderY(partial_) + double(entity::kEyeHeight) - oy,
+                    scene_.self->renderZ(partial_) - oz);
+    } else {
+        view.setEye(eyeX_ - ox, eyeY_ - oy, eyeZ_ - oz);
+    }
 
     // **The camera basis a billboard is spanned by**, which the particles and
     // the name tags both want. 3DAlpha builds the horizontal half from the same
@@ -920,7 +947,7 @@ void Renderer::prepareEntities()
                 const entity::PrimedTnt& e = (*scene_.primedTnt)[i];
                 const int written = render::buildPrimedTntFlash(
                     e, ox, oy, oz, partial_, verts + flashVertices,
-                    tntFlashBuf_.max() - flashVertices);
+                    tntFlashBuf_.max() - flashVertices, &view);
                 if (written == 0) {
                     continue;
                 }
@@ -987,12 +1014,16 @@ void Renderer::prepareEntities()
     // buffer.** All three are box models off the entity sheet, so they cost one
     // bind and one draw call between them; each is given room of its own rather
     // than the remainder, so a field of sheep cannot hide a visitor.
+    //
+    // **Which animals were drawn is kept**, so the two blended passes below draw
+    // the shell and the eyes of exactly those -- see `buildMobShells`.
+    render::DrawCutoff mobsDrawn;
     if (hasEntitySheet_ && mobBuf_.valid()) {
         auto* verts = static_cast<mesh::DetailVertex*>(mobBuf_.write(frameParity_));
         int written = 0;
         if (scene_.mobs != nullptr) {
-            written = render::buildMobs(*scene_.mobs, ox, oy, oz, partial_, verts,
-                                        render::kMobMaxVertices, &view);
+            written = render::buildMobs(*scene_.mobs, ox, oy, oz, partial_, verts, kMobVertices,
+                                        &view, &mobsDrawn);
         }
         if (scene_.spawners != nullptr) {
             written += render::buildSpawnerMobs(*scene_.spawners, ox, oy, oz, partial_,
@@ -1014,7 +1045,7 @@ void Renderer::prepareEntities()
         }
         if (scene_.players != nullptr) {
             syncPlayerSkins(scene_.players->skins());
-            render::buildRemotePlayers(*scene_.players, ox, oy, oz, partial_, &bodies);
+            render::buildRemotePlayers(*scene_.players, ox, oy, oz, partial_, &bodies, &view);
         }
         if (scene_.self != nullptr) {
             render::buildSelfPlayer(*scene_.self, ox, oy, oz, partial_, &bodies);
@@ -1038,13 +1069,13 @@ void Renderer::prepareEntities()
                 render::buildMobShells(
                     *scene_.mobs, ox, oy, oz, partial_,
                     static_cast<mesh::DetailVertex*>(mobShellBuf_.write(frameParity_)),
-                    mobShellBuf_.max(), &view));
+                    mobShellBuf_.max(), &view, &mobsDrawn));
             mobEyeBuf_.wrote(
                 frameParity_,
                 render::buildMobEyes(
                     *scene_.mobs, ox, oy, oz, partial_,
                     static_cast<mesh::DetailVertex*>(mobEyeBuf_.write(frameParity_)),
-                    mobEyeBuf_.max(), &view));
+                    mobEyeBuf_.max(), &view, &mobsDrawn));
         }
     }
 
@@ -1064,14 +1095,13 @@ void Renderer::prepareEntities()
                        render::buildEntityFires(
                            fire, viewYaw_, ox, oy, oz, partial_,
                            static_cast<mesh::DetailVertex*>(fireBuf_.write(frameParity_)),
-                           fireBuf_.max()));
+                           fireBuf_.max(), &view));
     }
 
     // **The signs, boards then text, in one buffer and two draws.** The board is
     // a page of the entity sheet and a glyph is a cell of the pack's font, so
     // the two cannot share a bind; they do share a cutoff, so a sign near enough
-    // for a board is near enough for its words. Both are written in 1/512 of a
-    // block rather than 1/1024 -- see `setOrigin`.
+    // for a board is near enough for its words.
     if (scene_.signs != nullptr && hasEntitySheet_ && signBuf_.valid()) {
         auto* verts = static_cast<mesh::DetailVertex*>(signBuf_.write(frameParity_));
         render::DrawCutoff cutoff;
@@ -1084,9 +1114,8 @@ void Renderer::prepareEntities()
                                         verts + signBoardCount_,
                                         signBuf_.max() - signBoardCount_, &cutoff, &view);
         // **The name over each head rides the sign's text span**, which is what
-        // core/render/remote_player_mesh.hpp asks for: the font is already bound
-        // and the units already 1/512, so a nametag costs no bind and no draw
-        // call of its own.
+        // core/render/remote_player_mesh.hpp asks for: the font is already
+        // bound, so a nametag costs no bind and no draw call of its own.
         if (scene_.players != nullptr && !fontImage_.empty()) {
             signTextCount_ += render::buildNameTags(
                 *scene_.players, fontImage_, basis, ox, oy, oz, partial_,
@@ -1196,7 +1225,8 @@ void Renderer::drawEntities()
         return;
     }
     drawShadows();
-    beginEntityPass();
+    // Everything in this pass is written in the entity encoding.
+    beginEntityPass(render::kEntityUnitScale);
 
     // The particles first: `particles.png`, then the terrain flecks, then the
     // item ones.
@@ -1236,12 +1266,9 @@ void Renderer::drawEntities()
 
     drawSpan(fireBuf_, terrain_, 0, fireBuf_.count());
 
-    // The signs and the names over the other players' heads, in their own units.
-    if (signBuf_.count() >= 4) {
-        beginEntityPass(render::kSignUnitScale);
-        drawSpan(signBuf_, entity_, 0, signBoardCount_);
-        drawSpan(signBuf_, font_, signBoardCount_, signTextCount_);
-    }
+    // The signs and the names over the other players' heads.
+    drawSpan(signBuf_, entity_, 0, signBoardCount_);
+    drawSpan(signBuf_, font_, signBoardCount_, signTextCount_);
 
     drawPrimedTntFlash();
     // The colour write mask goes back to the world's, which every pass after
@@ -1479,11 +1506,12 @@ void Renderer::setOrigin(const Pipeline& pipeline, float x, float y, float z, fl
     if (pipeline.uOrigin < 0) {
         return;
     }
-    // **w is the size of one position unit**, which `shaders/detail.vert`
-    // multiplies its 1/1024 by. Every builder in the project writes 1/1024
-    // except the sign's two, which write 1/512 so that text a sixtieth of a
-    // block tall survives being rounded to an integer -- see
-    // core/render/sign_mesh.hpp. `world.vert` ignores the field.
+    // **w says how `shaders/detail.vert` counts a position.** A positive w is
+    // the size of one unit as a multiple of 1/1024: 1 for the meshers and the
+    // overlays, and what a menu preview asks. `render::kEntityUnitScale` (zero)
+    // is the entity encoding every entity builder writes, signs included:
+    // 1/1024 near the eye and coarser out to a1.1.2's draw distances -- see
+    // core/render/entity_units.hpp. `world.vert` ignores it.
     const float origin[4] = {x, y, z, unitScale};
     gfx::uniform4(pipeline.uOrigin, origin, 1);
 }

@@ -4,13 +4,11 @@
 
 #include "core/render/box_model.hpp"
 #include "core/render/draw_budget.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/util/math_helper.hpp"
 
 namespace mc::render {
 namespace {
-
-constexpr double kUnits = double(mesh::kDetailUnitsPerBlock);
-constexpr double kLimit = 32000.0 / kUnits;
 
 constexpr float kPi = 3.1415927f;
 constexpr float kDegrees = kPi / 180.0f;
@@ -71,8 +69,9 @@ int buildBoats(const entity::BoatSystem& system, double originX, double originY,
         *rx = b.prevX + (b.x - b.prevX) * double(partial) - originX;
         *ry = b.prevY + (b.y - b.prevY) * double(partial) - originY;
         *rz = b.prevZ + (b.z - b.prevZ) * double(partial) - originZ;
-        return *rx >= -kLimit && *rx <= kLimit && *ry >= -kLimit && *ry <= kLimit
-               && *rz >= -kLimit && *rz <= kLimit
+        return withinEntityReach(*rx, *ry, *rz)
+               && inRange(view, b.x - originX, b.y - originY, b.z - originZ,
+                          entityDrawRange(entity::kBoatWidth, entity::kBoatHeight))
                && canSee(view, *rx, *ry, *rz, 3.0);
     };
     // Nearest first when the buffer cannot take them all; see draw_budget.hpp.

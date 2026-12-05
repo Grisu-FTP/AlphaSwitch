@@ -9,16 +9,12 @@
 #include "core/item/registry.hpp"
 #include "core/mesh/box.hpp"
 #include "core/render/draw_budget.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/util/java_random.hpp"
 #include "core/util/math_helper.hpp"
 
 namespace mc::render {
 namespace {
-
-// The detail position is a signed short of 1/1024 blocks, so a little under 32
-// blocks either way of the origin. The same bound `buildParticles` uses.
-constexpr double kUnits = double(mesh::kDetailUnitsPerBlock);
-constexpr double kLimit = 32000.0 / kUnits;
 
 constexpr float kPi = 3.1415927f;
 // `57.295776F` -- the class file's own literal for radians to degrees, and it
@@ -31,10 +27,11 @@ constexpr float kRadiansToDegrees = 57.295776f;
 // darkened. The light byte still does its work.
 constexpr u8 kItemShade = 255;
 
+// The entity encoding (entity_units.hpp): 1/1024 of a block near the origin and
+// coarser out to `kEntityReach`.
 i16 toUnits(double blocks)
 {
-    const double units = blocks * kUnits;
-    return i16(units >= 0.0 ? units + 0.5 : units - 0.5);
+    return entityUnits(blocks);
 }
 
 // One tile of whichever 16x16 sheet, with the same eighth-of-a-texel inset the
@@ -222,8 +219,12 @@ int buildItemEntities(const entity::ItemEntitySystem& system, float viewYawDegre
             *pz = e.prevZ + (e.z - e.prevZ) * double(partial) - originZ;
             *py = e.prevY + (e.y - e.prevY) * double(partial) - originY;
         }
-        return *px >= -kLimit && *px <= kLimit && *py >= -kLimit && *py <= kLimit
-               && *pz >= -kLimit && *pz <= kLimit
+        // `kh.a(D)` for the 0.25 box is 16 blocks. A stack being collected is
+        // `EntityPickupFX` -- a particle, which nothing range-checks.
+        return withinEntityReach(*px, *py, *pz)
+               && (e.collecting()
+                   || inRange(view, e.x - originX, e.y - originY, e.z - originZ,
+                              entityDrawRange(entity::kItemSize, entity::kItemSize)))
                && canSee(view, *px, *py, *pz, 1.5);
     };
     // At most what the build below writes for it: every copy, and every box of
@@ -423,8 +424,12 @@ int buildSnowballs(const entity::SnowballSystem& system, float viewYawDegrees,
         const double px = s.prevX + (s.x - s.prevX) * double(partial) - originX;
         const double py = s.prevY + (s.y - s.prevY) * double(partial) - originY;
         const double pz = s.prevZ + (s.z - s.prevZ) * double(partial) - originZ;
-        if (px < -kLimit || px > kLimit || py < -kLimit || py > kLimit || pz < -kLimit
-            || pz > kLimit || !canSee(view, px, py, pz, 1.5)) {
+        // `ao.a(D)`, the one override of the draw distance: four times a
+        // 0.25 box's, so 64 blocks.
+        if (!withinEntityReach(px, py, pz)
+            || !inRange(view, s.x - originX, s.y - originY, s.z - originZ,
+                        4.0 * entityDrawRange(entity::kSnowballSize, entity::kSnowballSize))
+            || !canSee(view, px, py, pz, 1.5)) {
             continue;
         }
         // The entity's origin is the bottom of its 0.25 box, and the sprite is

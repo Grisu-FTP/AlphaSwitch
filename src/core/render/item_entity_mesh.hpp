@@ -72,7 +72,9 @@ int itemCopies(int stackSize);
 //
 // An entity further from the origin than a 16-bit detail position can express
 // is **skipped rather than clamped**, exactly as a particle is: a clamped one
-// would be an item stuck to the edge of the world.
+// would be an item stuck to the edge of the world. With a `view` that carries
+// the eye, a stack is drawn to a1.1.2's 16 blocks and a snowball to its 64
+// (entity_view.hpp); one being picked up is a particle and goes anywhere.
 //
 // When the buffer cannot take every item in range, the **nearest** are drawn
 // (core/render/draw_budget.hpp). The two sheets' passes share one buffer, so

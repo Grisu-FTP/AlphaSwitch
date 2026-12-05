@@ -24,6 +24,7 @@
 #include "core/entity/path_finder.hpp"
 #include "core/item/registry.hpp"
 #include "core/item/use.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/render/mob_mesh.hpp"
 #include "core/texture/entity_skins.hpp"
 #include "core/tick/tick_world.hpp"
@@ -756,9 +757,9 @@ TEST(a_drawn_animal_stands_on_its_own_feet)
     field.mobs.at(cow).body.snapRenderPosition();
 
     // **The origin has to be near the animal.** A `DetailVertex` position is a
-    // signed short in 1/1024 of a block, so the builder skips anything more
-    // than about 31 blocks from the origin -- the renderer passes the eye's own
-    // block for exactly this reason.
+    // signed short in the entity encoding, so the builder skips anything more
+    // than 164 blocks from the origin, and is finest near it -- the renderer
+    // passes the eye's own block for exactly this reason.
     static std::vector<mesh::DetailVertex> verts(render::kMobMaxVertices);
     const int written = render::buildMobs(field.mobs, 0.0, Field::kGround, 0.0, 1.0f,
                                           verts.data(), render::kMobMaxVertices);
@@ -768,7 +769,7 @@ TEST(a_drawn_animal_stands_on_its_own_feet)
     double highest = -1e9;
     for (int i = 0; i < written; ++i) {
         const double y = Field::kGround
-                         + double(verts[i].y) / double(mesh::kDetailUnitsPerBlock);
+                         + mc::render::entityBlocks(verts[i].y);
         if (y < lowest) {
             lowest = y;
         }

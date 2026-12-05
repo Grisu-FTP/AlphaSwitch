@@ -1,13 +1,11 @@
 // See box_model.hpp. `ip.addBox` and `ll`'s UV constructor, transcribed.
 
 #include "core/render/box_model.hpp"
-
+#include "core/render/entity_units.hpp"
 #include "core/util/math_helper.hpp"
 
 namespace mc::render {
 namespace {
-
-constexpr double kUnits = double(mesh::kDetailUnitsPerBlock);
 
 // **Full brightness on all three channels.** `ModelBase.render` never sets a
 // vertex colour; the light byte is what darkens a boat in a cave, exactly as it
@@ -21,30 +19,15 @@ constexpr float kPageV = float(texture::kSkinPageHeight);  // 32.0f
 constexpr float kFudgeU = 0.1f / kPageU;
 constexpr float kFudgeV = 0.1f / kPageV;
 
-// **Clamped, not just cast.** `place()` in each caller keeps an entity's own
-// origin inside `kLimit` (32000 units) so the *centre* never overflows a
-// signed short, but a box's corners sit a model's own radius away from that
-// centre -- a size-4 slime's shell alone is two blocks past its middle, and
-// the biped lift adds another block and a half above a mob's feet. Without a
-// clamp here those corners wrap past 32767 and come out on the *other* side
-// of zero, which is not a hidden vertex but a visible one: the triangle
-// between it and its unwrapped neighbours spans the whole section, stretched
-// across the world. Clamping instead pins the corner at the edge of what a
-// short can hold, so the model draws squashed against its own cutoff rather
-// than wrapped through the origin -- faithful to nothing in `ip.addBox`,
-// which never had this format's range limit, but the least wrong thing a
-// fixed-point format can do at its own edge.
+// **In the entity encoding** (entity_units.hpp), which is the old 1/1024 for
+// anything within sixteen blocks of the origin -- the hand and the inventory's
+// figure are -- and reaches a1.1.2's draw distances past that. Clamped there
+// rather than wrapped: `place()` in each caller keeps an entity's own origin
+// inside `kEntityReach`, but a box's corners sit a model's own radius away
+// from it, and a wrapped corner would come out on the other side of the eye.
 i16 toUnits(double blocks)
 {
-    const double units = blocks * kUnits;
-    const double rounded = units >= 0.0 ? units + 0.5 : units - 0.5;
-    if (rounded <= -32000.0) {
-        return i16(-32000);
-    }
-    if (rounded >= 32000.0) {
-        return i16(32000);
-    }
-    return i16(rounded);
+    return entityUnits(blocks);
 }
 
 // **The page fraction, clamped into its own page.**

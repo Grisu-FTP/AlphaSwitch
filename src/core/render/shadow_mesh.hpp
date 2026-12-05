@@ -51,6 +51,7 @@
 #include "core/mesh/vertex.hpp"
 #include "core/net/entities.hpp"
 #include "core/render/entity_view.hpp"
+#include "core/render/mob_mesh.hpp"
 #include "core/tick/tick_world.hpp"
 #include "core/util/types.hpp"
 
@@ -91,8 +92,19 @@ struct ShadowScene {
     const net::RemotePlayer* self = nullptr;       // this console's, when it is drawn
 };
 
-inline constexpr int kMaxShadowQuads = 256;
-inline constexpr int kShadowMaxVertices = kMaxShadowQuads * 4;
+// **Room for eight quads under every mob a frame draws** -- a pig or a zombie
+// astride four blocks is four, a spider over a step can reach eighteen -- and
+// 256 more for the players, the dropped stacks and the carts. Sized by the
+// platform from its own mob budget (mob_mesh.hpp), as the mob buffer is. Only
+// casters within 16 blocks of the camera cast anything, and past the buffer
+// the nearest cast theirs.
+inline constexpr int kShadowQuadsPerMob = 8;
+inline constexpr int kShadowQuadsOther = 256;
+constexpr int shadowMaxVertices(int mobBudget)
+{
+    return (mobBudget * kShadowQuadsPerMob + kShadowQuadsOther) * 4;
+}
+inline constexpr int kShadowMaxVertices = shadowMaxVertices(kMobDrawBudget);
 
 int buildShadows(const tick::TickWorld& world, const ShadowScene& scene, double cameraX,
                  double cameraY, double cameraZ, double originX, double originY, double originZ,

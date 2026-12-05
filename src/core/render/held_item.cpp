@@ -8,6 +8,7 @@
 #include "core/item/registry.hpp"
 #include "core/mesh/box.hpp"
 #include "core/render/box_model.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/util/math_helper.hpp"
 
 #include "version_config.hpp"
@@ -18,18 +19,17 @@ namespace mc::render {
 namespace {
 
 constexpr float kPi = 3.1415927f;
-constexpr double kUnits = double(mesh::kDetailUnitsPerBlock);
-
 // **Full brightness on the flat branch.** `renderItem`'s sprite half never
 // touches the colour, exactly as `RenderItem` does not -- the light byte is
 // what darkens it in a cave. The block half is the one that shades; see
 // `addBox`.
 constexpr u8 kFullBright = 255;
 
+// The entity encoding (entity_units.hpp): 1/1024 of a block near the origin and
+// coarser out to `kEntityReach`.
 i16 toUnits(double blocks)
 {
-    const double units = blocks * kUnits;
-    return i16(units >= 0.0 ? units + 0.5 : units - 0.5);
+    return entityUnits(blocks);
 }
 
 // One tile of a 16 x 16 sheet, inset an eighth of a texel the way every other

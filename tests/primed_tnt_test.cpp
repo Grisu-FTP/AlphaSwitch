@@ -16,6 +16,7 @@
 #include "core/entity/particle.hpp"
 #include "core/entity/primed_tnt.hpp"
 #include "core/item/use.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/render/primed_tnt_mesh.hpp"
 #include "core/tick/behaviour.hpp"
 #include "core/tick/drop.hpp"
@@ -389,12 +390,34 @@ TEST(the_flash_cube_is_the_same_cube_the_textured_pass_draws)
     const float half = 0.5f * primedTntScale(e.fuse, 0.5f);
     float maxX = flash[0].x;
     float minX = flash[0].x;
+    float maxY = flash[0].y;
     for (int i = 1; i < written; ++i) {
         maxX = flash[i].x > maxX ? flash[i].x : maxX;
         minX = flash[i].x < minX ? flash[i].x : minX;
+        maxY = flash[i].y > maxY ? flash[i].y : maxY;
     }
-    CHECK(std::abs((maxX - minX) - half * 2.0f) < 1e-4f);
-    CHECK(std::abs(maxX - (4.0f + half)) < 1e-4f);
+    // Within the rounding of the entity units...
+    CHECK(std::abs((maxX - minX) - half * 2.0f) < 2.0f / 1024.0f);
+    CHECK(std::abs(maxX - (4.0f + half)) < 1.0f / 1024.0f);
+
+    // ...and **exactly** where the textured cube's corners decode to, even
+    // 65 blocks up, where a unit is a 64th of a block and a float placing the
+    // flash on its own would leave a rind.
+    SceneWorld scene{0, 0};
+    entity::PrimedTntSystem pool{1};
+    CHECK(pool.spawnRemote(scene.w(), 1, 4.0, 65.0, -2.0, 3));
+    pool.at(0) = e;  // the very entity the flash was built from
+    std::vector<mesh::DetailVertex> cube(kPrimedTntVerticesEach);
+    CHECK_EQ(buildPrimedTnt(pool, 0.0, 0.0, 0.0, 0.5f, cube.data(), int(cube.size())),
+             kPrimedTntVerticesEach);
+    double cubeMaxX = -1e9;
+    double cubeMaxY = -1e9;
+    for (const mesh::DetailVertex& v : cube) {
+        cubeMaxX = std::max(cubeMaxX, entityBlocks(v.x));
+        cubeMaxY = std::max(cubeMaxY, entityBlocks(v.y));
+    }
+    CHECK_EQ(maxX, float(cubeMaxX));
+    CHECK_EQ(maxY, float(cubeMaxY));
 
     // And nothing at all on a tick it is not flashing.
     e.fuse = 7;

@@ -18,6 +18,7 @@
 #include "core/item/registry.hpp"
 #include "core/item/use.hpp"
 #include "core/render/boat_mesh.hpp"
+#include "core/render/entity_units.hpp"
 #include "core/texture/entity_skins.hpp"
 #include "core/tick/tick_world.hpp"
 #include "drop_catcher.hpp"
@@ -329,9 +330,9 @@ TEST(the_boat_meshes_into_five_boxes)
     double lo[3] = {1e30, 1e30, 1e30};
     double hi[3] = {-1e30, -1e30, -1e30};
     for (int i = 0; i < written; ++i) {
-        const double p[3] = {double(verts[i].x) / double(mesh::kDetailUnitsPerBlock),
-                             double(verts[i].y) / double(mesh::kDetailUnitsPerBlock),
-                             double(verts[i].z) / double(mesh::kDetailUnitsPerBlock)};
+        const double p[3] = {mc::render::entityBlocks(verts[i].x),
+                             mc::render::entityBlocks(verts[i].y),
+                             mc::render::entityBlocks(verts[i].z)};
         for (int a = 0; a < 3; ++a) {
             lo[a] = p[a] < lo[a] ? p[a] : lo[a];
             hi[a] = p[a] > hi[a] ? p[a] : hi[a];

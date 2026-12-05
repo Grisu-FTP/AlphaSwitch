@@ -4,20 +4,16 @@
 
 #include "core/block/registry.hpp"
 #include "core/render/draw_budget.hpp"
+#include "core/render/entity_units.hpp"
 
 namespace mc::render {
 namespace {
 
-// The detail position is a signed short of 1/1024 blocks, so a little under 32
-// blocks either way of the origin. The same bound the items and the particles
-// use.
-constexpr double kUnits = double(mesh::kDetailUnitsPerBlock);
-constexpr double kLimit = 32000.0 / kUnits;
-
+// The entity encoding (entity_units.hpp): 1/1024 of a block near the origin and
+// coarser out to `kEntityReach`.
 i16 toUnits(double blocks)
 {
-    const double units = blocks * kUnits;
-    return i16(units >= 0.0 ? units + 0.5 : units - 0.5);
+    return entityUnits(blocks);
 }
 
 struct TileUv {
@@ -68,8 +64,9 @@ int buildFallingBlocks(const entity::FallingBlockSystem& system, double originX,
         *cx = e.prevX + (e.x - e.prevX) * double(partial) - originX;
         *cy = e.prevY + (e.y - e.prevY) * double(partial) - originY;
         *cz = e.prevZ + (e.z - e.prevZ) * double(partial) - originZ;
-        return *cx >= -kLimit && *cx <= kLimit && *cy >= -kLimit && *cy <= kLimit
-               && *cz >= -kLimit && *cz <= kLimit
+        return withinEntityReach(*cx, *cy, *cz)
+               && inRange(view, e.x - originX, e.y - originY, e.z - originZ,
+                          entityDrawRange(entity::kFallingBlockSize, entity::kFallingBlockSize))
                && canSee(view, *cx, *cy, *cz, 2.0);
     };
     // Nearest first when the buffer cannot take them all; see draw_budget.hpp.

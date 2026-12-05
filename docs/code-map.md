@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 306 modules, 148,370 lines.**
+**24 directories, 306 modules, 148,460 lines.**
 
 ## `src/core/audio/`
 
@@ -156,10 +156,10 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `ac_client.{hpp,cpp}` | 935 | The console's side of AlphaComputer: logging in, staying logged in, opening a session, finding one, and the two account errands the Profile screen runs. |
-| `ac_identity.{hpp,cpp}` | 394 | Who this console is to AlphaComputer, and the one secret it keeps. |
+| `ac_client.{hpp,cpp}` | 942 | The console's side of AlphaComputer: logging in, staying logged in, opening a session, finding one, and the two account errands the Profile screen runs. |
+| `ac_identity.{hpp,cpp}` | 431 | Who this console is to AlphaComputer, and the one secret it keeps. |
 | `ac_link.{hpp,cpp}` | 700 | One socket, three kinds of traffic, and the thing that sorts them out. |
-| `ac_wire.{hpp,cpp}` | 788 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
+| `ac_wire.{hpp,cpp}` | 804 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
 | `chunk_payload.{hpp,cpp}` | 363 | Map Chunk (0x33) payloads: inflating them, writing them into columns, and making them, the last for tests and the host harness. |
 | `client_session.{hpp,cpp}` | 476 | One connection to a protocol-2 server, run on a thread of its own and talked to through two queues. |
 | `dns.{hpp,cpp}` | 363 | **A DNS resolver of our own**, because the console's is not reliably one. |
@@ -397,7 +397,7 @@ weight is, not what is important.
 | `audio_wav.{hpp,cpp}` | 258 | A host `audio::Backend` that writes what it was handed to a .wav instead of to a speaker. |
 | `join.{hpp,cpp}` | 479 | `--join`: the host plays a short scripted session on a real protocol-2 server. |
 | `main.cpp` | 3617 | Host entry point. |
-| `online.{hpp,cpp}` | 552 | `--online`: the host build logs in to a real AlphaComputer and runs the errands the Profile screen runs. |
+| `online.{hpp,cpp}` | 555 | `--online`: the host build logs in to a real AlphaComputer and runs the errands the Profile screen runs. |
 
 ## `src/platform/switch/` -- Switch: libnx, OpenGL ES, menus, HUD
 
@@ -422,11 +422,11 @@ weight is, not what is important.
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4062 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4072 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_preview.{hpp,cpp}` | 1774 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `net_play.{hpp,cpp}` | 770 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
-| `network.{hpp,cpp}` | 268 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
-| `online.{hpp,cpp}` | 527 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
+| `network.{hpp,cpp}` | 284 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
+| `online.{hpp,cpp}` | 528 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
 | `renderer.{hpp,cpp}` | 2831 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |

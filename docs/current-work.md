@@ -2,6 +2,23 @@
 
 Last verified: 2026-12-05. A compact handoff, not a substitute for inspecting the current diff.
 
+## AlphaComputer protocol 6: the port in `Hello` (2026-12-05), host-tested with the server's vectors, both NROs build, not run on hardware
+
+* **One namespace, several ports.** `Hello` now ends with a port tag (`ClientMsg::port`, `Login::port`,
+  `kProtocol = 6`); `platform/switch/network.cpp` `portTag()` sends `alphaswitch`, or `alphaswitch2` under
+  `__SWITCH2__`. Both stay `switch:`; each build runs on one console only, so they never share a machine or a key.
+  The host harness sends `other`.
+* **`other` on both axes**: `kPortOther` (also what an empty port is sent as) and `otherDeviceIdentity` ->
+  `other:u-<32 hex>` for a console with no namespace. Tags live in `core/net/ac_identity.hpp`; the server folds any
+  tag it does not know, or one from the wrong console, into `other` (AlphaComputer `src/identity/port.rs`).
+* AlphaComputer (working tree, uncommitted, beside its earlier uncommitted rebind/linger work) reads protocols 5 and 6,
+  stores `identity.last_port` and hours per console and port (`identity_port_playtime`, migration 7, which replaced
+  migration 6's per-port-only `port_playtime`). The site names a `switch:` console that last used `alphaswitch2` a
+  Switch 2, and a profile's console opens to its hours per port. Migration 6 is live on ac.grisu-ftp.de (2026-12-05);
+  7 is not deployed yet. `tests/ac_wire_vectors.hpp` regenerated from it.
+* **Goes back to 3DAlpha/AlphaU** (`ac_wire`, `ac_client`, `ac_identity`, plus a `Login::port` of `kPort3DAlpha` /
+  `kPortAlphaU`); until then they keep logging in at protocol 5, which the server still reads.
+
 ## Chunk `Entities` lists are read and written (2026-12-05), host-tested, both NROs build, not run on hardware
 
 * **Entities live in their chunk again, as in a1.1.2.** `ChunkColumn::entities` holds the `Entities` list as one raw

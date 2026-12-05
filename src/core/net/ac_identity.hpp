@@ -110,6 +110,38 @@ std::string wiiUDeviceIdentity(const u8 bytes[kWiiUDeviceIdBytes]);
 inline constexpr usize kSwitchDeviceIdBytes = 16;
 std::string switchDeviceIdentity(const u8 bytes[kSwitchDeviceIdBytes]);
 
+// ---------------------------------------------------------------------------
+// The catch-all namespace, for **a console AlphaComputer has no namespace
+// for**. `other:u-` and 32 lowercase hex, the only shape it takes: the server
+// cannot say what a friend code or a principal ID would mean on a console it
+// does not know. What `bytes` must be is what `switch:u-` asks for -- stable
+// for one user, never another user's -- and the port that sends it derives
+// them. No build here does; it is for a port of this core to a console that
+// has not been added yet, so it can log in before it has been.
+inline constexpr usize kOtherDeviceIdBytes = 16;
+std::string otherDeviceIdentity(const u8 bytes[kOtherDeviceIdBytes]);
+
+// ---------------------------------------------------------------------------
+// Which **build** is logging in -- the port, where the namespace is the
+// console. Sent in `Hello` from protocol 6 (`Login::port`). One namespace can
+// have several: `switch:` is AlphaSwitch on a Switch and AlphaSwitch² on a
+// Switch 2.
+//
+// A label, not a credential: the server files playtime under it and shows it
+// on a profile, and that is all. **A tag it does not know, or a known one
+// sent from a console it does not run on, is filed as `kPortOther`** rather
+// than refused, so a port nobody has added yet can say "other" -- or say its
+// own name before the server learns it -- and still log in.
+//
+// The rule is AlphaComputer's (`src/identity/port.rs`), and the full list is
+// here for the same reason the namespaces are: one copy beats one per port.
+inline constexpr char kPort3DAlpha[] = "3dalpha";
+inline constexpr char kPortAlphaU[] = "alphau";
+inline constexpr char kPortAlphax64[] = "alphax64";
+inline constexpr char kPortAlphaSwitch[] = "alphaswitch";
+inline constexpr char kPortAlphaSwitch2[] = "alphaswitch2";
+inline constexpr char kPortOther[] = "other";
+
 // This console's key, read from the card or made and written there.
 //
 // `randomBytes` is the platform's entropy: `PS_GenerateRandomBytes` on a 3DS.

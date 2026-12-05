@@ -33,6 +33,20 @@ bool parsePort(std::string_view text, u16* out)
     return true;
 }
 
+// The device-scoped shape every `u-` namespace shares: the prefix, then
+// `size` bytes as lowercase hex.
+std::string deviceIdentity(const char* prefix, const u8* bytes, usize size)
+{
+    static const char kHex[] = "0123456789abcdef";
+    std::string out = prefix;
+    out.reserve(out.size() + size * 2);
+    for (usize i = 0; i < size; ++i) {
+        out.push_back(kHex[(bytes[i] >> 4) & 0xF]);
+        out.push_back(kHex[bytes[i] & 0xF]);
+    }
+    return out;
+}
+
 }  // namespace
 
 u8 friendCodeChecksum(u32 principalId)
@@ -74,26 +88,17 @@ std::string wiiUIdentityFor(u32 principalId)
 
 std::string wiiUDeviceIdentity(const u8 bytes[kWiiUDeviceIdBytes])
 {
-    static const char kHex[] = "0123456789abcdef";
-    std::string out = "wiiu:u-";
-    out.reserve(out.size() + kWiiUDeviceIdBytes * 2);
-    for (usize i = 0; i < kWiiUDeviceIdBytes; ++i) {
-        out.push_back(kHex[(bytes[i] >> 4) & 0xF]);
-        out.push_back(kHex[bytes[i] & 0xF]);
-    }
-    return out;
+    return deviceIdentity("wiiu:u-", bytes, kWiiUDeviceIdBytes);
 }
 
 std::string switchDeviceIdentity(const u8 bytes[kSwitchDeviceIdBytes])
 {
-    static const char kHex[] = "0123456789abcdef";
-    std::string out = "switch:u-";
-    out.reserve(out.size() + kSwitchDeviceIdBytes * 2);
-    for (usize i = 0; i < kSwitchDeviceIdBytes; ++i) {
-        out.push_back(kHex[(bytes[i] >> 4) & 0xF]);
-        out.push_back(kHex[bytes[i] & 0xF]);
-    }
-    return out;
+    return deviceIdentity("switch:u-", bytes, kSwitchDeviceIdBytes);
+}
+
+std::string otherDeviceIdentity(const u8 bytes[kOtherDeviceIdBytes])
+{
+    return deviceIdentity("other:u-", bytes, kOtherDeviceIdBytes);
 }
 
 bool loadOrCreateIdentity(io::FileSystem& fs, const char* keyPath, u32 principalId,

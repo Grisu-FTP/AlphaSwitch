@@ -231,6 +231,7 @@ bool Online::openSocket(u32 nowMs)
     // has its own answer for it (`Player#A1B2`), so nothing is invented here.
     login.platformName = accountName();
     login.hasPlatformName = !login.platformName.empty();
+    login.port = portTag();
 
     stage_ = Stage::Connecting;
     message_ = "Connecting to " + host_ + "...";

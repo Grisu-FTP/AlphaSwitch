@@ -60,8 +60,34 @@ The login's display name is the account nickname (`AccountProfileBase.nickname`,
 through `net::usernameFrom` for the in-game name. Empty if the account service has none, and the
 server's `Player#A1B2` fallback applies.
 
-## What the server needs to do
+## The port: AlphaSwitch or AlphaSwitch²
 
-1. Accept `switch:u-<32 hex>` in whatever canonicalises identities (lowercase hex, exactly 32).
-2. Optionally accept `switch:<12 digits>` as the reserved friend-code form.
-3. Keep `switch:` distinct from `3ds:` and `wiiu:` (already the rule for the other two).
+From protocol 6 the `Hello` also carries the **port** -- which build is logging in -- after the
+public key (`ClientMsg::port`, `Login::port`; tags in `core/net/ac_identity.hpp`):
+
+| Build | Port tag | Identity |
+|---|---|---|
+| AlphaSwitch (`make`) | `alphaswitch` | `switch:u-…` |
+| AlphaSwitch² (`make TARGET=switch2`) | `alphaswitch2` | `switch:u-…` |
+
+`platform/switch/network.cpp`'s `portTag()` picks it with `__SWITCH2__`. **Each build runs on one
+console only**: the AlphaSwitch build crashes on a Switch 2, and AlphaSwitch² does not run on a
+Switch 1. So the two never meet on one machine, and the port says which hardware as well as which
+build. Both stay in the `switch:` namespace -- the same accounts, the same identity shape, the
+same key rules -- and since an `AccountUid` is per console, a Switch and a Switch 2 are separate
+identities anyway, as two Switches always were. The server tells the builds apart by the port
+alone: its front page has a row for each, and the site calls a console that last logged in with
+`alphaswitch2` a Switch 2.
+
+The port is a label, never refused. A tag the server does not know, or one sent from a console it
+does not run on, is filed as `other`; an empty port is sent as `other`. A console with no namespace
+of its own can log in as `other:u-<32 hex>` (`otherDeviceIdentity`), the same shape as `switch:u-`.
+The server also still reads protocol 5, which has no port, and files it under the console's one
+port (`switch:` → AlphaSwitch) -- that is how 3DAlpha and AlphaU log in until they move to 6.
+
+## What the server does
+
+1. Accepts `switch:u-<32 hex>` in whatever canonicalises identities (lowercase hex, exactly 32).
+2. Accepts `switch:<12 digits>` as the reserved friend-code form.
+3. Keeps `switch:` distinct from `3ds:`, `wiiu:` and `other:`.
+4. Files each login under `alphaswitch` or `alphaswitch2` (`src/identity/port.rs` there).

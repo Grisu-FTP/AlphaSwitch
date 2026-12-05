@@ -163,6 +163,15 @@ std::string identityName()
     return net::ac::switchDeviceIdentity(user.deviceId);
 }
 
+const char* portTag()
+{
+#ifdef __SWITCH2__
+    return net::ac::kPortAlphaSwitch2;
+#else
+    return net::ac::kPortAlphaSwitch;
+#endif
+}
+
 std::string identityKeyPath()
 {
     if (identityName().empty()) {

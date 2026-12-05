@@ -94,6 +94,7 @@ Login vectorLogin()
     std::memset(login.publicKey, 0x2a, sizeof(login.publicKey));
     login.hasPlatformName = true;
     login.platformName = "Grisu";
+    login.port = kPort3DAlpha;
     return login;
 }
 
@@ -219,6 +220,44 @@ TEST(a_login_is_a_hello_then_the_challenge_signed_with_the_consoles_key)
     CHECK(client.accountHandle().empty());
     CHECK(client.firstClaim());
     CHECK(client.takeEvent() == Event::LoggedIn);
+}
+
+// **A build that does not know its own port still logs in.** An empty port is
+// sent as "other", which the server files under its catch-all rather than
+// refusing -- and an `other:` identity is how a console AlphaComputer has no
+// namespace for gets in at all.
+TEST(a_login_that_names_no_port_logs_in_as_other)
+{
+    const u8 bytes[kOtherDeviceIdBytes] = {0x3f, 0x9a, 0x1c, 0x0e, 0x8b, 0x7d, 0x4a, 0x2f,
+                                           0x6c, 0x5e, 0x0d, 0x1b, 0x7a, 0x8f, 0x2e, 0x40};
+    Login login = vectorLogin();
+    login.identity = otherDeviceIdentity(bytes);
+    login.port.clear();
+
+    FakeTransport transport;
+    Client client;
+    client.begin(kServer, login, &transport, 0);
+    CHECK_SENT(transport, test::kAcHelloOther);
+}
+
+// Both Switch builds send a `switch:` identity, so the port is the one field
+// that says which build -- and which console -- logged in.
+TEST(alphaswitch_and_alphaswitch2_each_send_their_own_port)
+{
+    Login login = vectorLogin();
+    login.identity = "switch:u-3f9a1c0e8b7d4a2f6c5e0d1b7a8f2e40";
+
+    FakeTransport s1;
+    Client one;
+    login.port = kPortAlphaSwitch;
+    one.begin(kServer, login, &s1, 0);
+    CHECK_SENT(s1, test::kAcHelloSwitch);
+
+    FakeTransport s2;
+    Client two;
+    login.port = kPortAlphaSwitch2;
+    two.begin(kServer, login, &s2, 0);
+    CHECK_SENT(s2, test::kAcHelloSwitch2);
 }
 
 TEST(an_unanswered_hello_is_repeated_and_then_given_up_on)

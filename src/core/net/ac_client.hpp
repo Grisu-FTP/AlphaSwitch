@@ -144,6 +144,11 @@ struct Login {
     // a console whose friend service was never set up.
     bool hasPlatformName = false;
     std::string platformName;
+
+    // Which build is logging in -- one of the `kPort*` tags in
+    // core/net/ac_identity.hpp. A label for the server's pages, never part of
+    // who the player is. Empty is sent as `kPortOther`.
+    std::string port;
 };
 
 class Client {

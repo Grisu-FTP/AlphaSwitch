@@ -1,5 +1,6 @@
 #include "core/net/ac_client.hpp"
 
+#include "core/net/ac_identity.hpp"
 #include "core/util/ed25519.hpp"
 
 #include <cstring>
@@ -130,6 +131,7 @@ void Client::sendPending(u32 nowMs)
         msg.protocol = kProtocol;
         msg.identity = login_.identity;
         std::memcpy(msg.publicKey, login_.publicKey, kPublicKeySize);
+        msg.port = login_.port.empty() ? std::string(kPortOther) : login_.port;
         break;
     case Pending::Auth: {
         ++authSends_;

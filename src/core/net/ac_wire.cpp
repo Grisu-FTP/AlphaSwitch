@@ -327,6 +327,11 @@ bool encodeClient(const ClientMsg& msg, std::vector<u8>* out)
         w.u16v(msg.protocol);
         w.string(msg.identity, kMaxId);
         w.bytes(msg.publicKey, kPublicKeySize);
+        // The protocol decides whether the port is there, as it does on the
+        // server's side -- never whether the string happens to be empty.
+        if (msg.protocol >= kPortSince) {
+            w.string(msg.port, kMaxName);
+        }
         break;
     case ClientKind::Auth:
         w.bytes(msg.signature, kSignatureSize);

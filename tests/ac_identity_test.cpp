@@ -356,3 +356,31 @@ TEST(switch_device_identity_is_u_and_thirty_two_hex)
     // The same bytes under the Wii U's namespace are a different identity.
     CHECK(name != wiiUDeviceIdentity(bytes));
 }
+
+// **The catch-all namespace**, for a console AlphaComputer has no namespace
+// for: `other:u-` and the same 32 hex. Same bytes, different player from every
+// listed console.
+TEST(other_device_identity_is_u_and_thirty_two_hex_under_its_own_namespace)
+{
+    u8 bytes[kOtherDeviceIdBytes];
+    for (usize i = 0; i < sizeof(bytes); ++i) {
+        bytes[i] = u8(i * 17);
+    }
+    const std::string name = otherDeviceIdentity(bytes);
+    CHECK_EQ(name, std::string("other:u-00112233445566778899aabbccddeeff"));
+    CHECK(name != switchDeviceIdentity(bytes));
+    CHECK(name != wiiUDeviceIdentity(bytes));
+}
+
+// The port tags are the server's (`src/identity/port.rs`), byte for byte: a
+// tag it does not recognise is filed as "other", so a typo here would not fail
+// a login -- it would quietly put every AlphaSwitch² hour on the wrong row.
+TEST(port_tags_are_the_ones_alphacomputer_knows)
+{
+    CHECK_EQ(std::string(kPortAlphaSwitch), std::string("alphaswitch"));
+    CHECK_EQ(std::string(kPortAlphaSwitch2), std::string("alphaswitch2"));
+    CHECK_EQ(std::string(kPortOther), std::string("other"));
+    CHECK_EQ(std::string(kPort3DAlpha), std::string("3dalpha"));
+    CHECK_EQ(std::string(kPortAlphaU), std::string("alphau"));
+    CHECK_EQ(std::string(kPortAlphax64), std::string("alphax64"));
+}

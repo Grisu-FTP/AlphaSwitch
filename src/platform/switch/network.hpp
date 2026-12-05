@@ -73,6 +73,13 @@ std::string accountName();
 // which is the contract AlphaComputer implements.
 std::string identityName();
 
+// **Which build this is, as AlphaComputer files it**: AlphaSwitch or
+// AlphaSwitch². Both send a `switch:` `identityName()`, so the server tells them
+// apart by this alone. Each build runs on one console only (AlphaSwitch crashes
+// on a Switch 2, AlphaSwitch² does not run on a Switch 1), so it names the
+// hardware too.
+const char* portTag();
+
 // Where that identity's key lives.
 std::string identityKeyPath();
 

@@ -121,12 +121,23 @@ TEST(a_crowd_behind_the_camera_does_not_use_up_the_budget)
     // More than the buffer holds -- the budget is in vertices, and a zombie
     // takes fewer than the worst model it is sized for -- and every one of them
     // nearer than the three ahead.
+    //
+    // So the crowd fills a half-disc of radius 20 behind the camera: the three
+    // ahead are 20.5 and more away, and a crowd laid out in a plain rectangle
+    // big enough for the grown budget puts its corners farther than that, which
+    // hands a slot to a mob ahead. Starting at z = -3.5 keeps every model
+    // clear of the near plane.
     const int crowd = render::kMobMaxVertices / oneMob + 4;
-    for (int i = 0; i < crowd; ++i) {
-        // Wide rather than deep: the budget has grown, and a deep crowd would
-        // run past the 31 blocks a detail vertex can reach and not be drawn.
-        pen.add(-24.5 + double(i % 25) * 2.0, -8.5 - double(i / 25));
+    int placed = 0;
+    for (double z = -3.5; z > -20.0 && placed < crowd; z -= 1.0) {
+        for (double x = -19.5; x < 20.0 && placed < crowd; x += 2.0) {
+            if (std::hypot(x, z) < 20.0) {
+                pen.add(x, z);
+                ++placed;
+            }
+        }
     }
+    CHECK_EQ(placed, crowd);
 
     // Without a view the nearest fill the buffer and the three are lost.
     const int blind = pen.build(nullptr, &out);

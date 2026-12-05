@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 305 modules, 146,776 lines.**
+**24 directories, 306 modules, 148,370 lines.**
 
 ## `src/core/audio/`
 
@@ -48,32 +48,33 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `arrow.{hpp,cpp}` | 1155 | **An arrow in flight** -- `EntityArrow`, which is `EntityArrow`, and the fourth entity in this project. "The bow doesn't work" was the same bug paintings had and the whole `spawns` column exists for: a method of another original class -- ItemBow.onItemRightClick -- runs to completion, plays its sound, builds a `EntityArrow` and hands it to the world. |
+| `arrow.{hpp,cpp}` | 1156 | **An arrow in flight** -- `EntityArrow`, which is `EntityArrow`, and the fourth entity in this project. "The bow doesn't work" was the same bug paintings had and the whole `spawns` column exists for: a method of another original class -- ItemBow.onItemRightClick -- runs to completion, plays its sound, builds a `EntityArrow` and hands it to the world. |
 | `block_contact.hpp` | 77 | **What the block an entity is standing in does to it** -- the loop in the tail of `Entity`'s method (Entity.moveEntity) that runs just before the fire test core/entity/fire_entry.hpp already ports, and out of the same method. |
-| `boat.{hpp,cpp}` | 957 | **A boat** -- `EntityBoat`, which is `EntityBoat`. "Boats and minecarts don't work (not even placeable)" was the `spawns` bug again, and for the boat there is a second half to it: a method of another original class -- ItemBoat.onItemRightClick -- is not an `onItemUse` at all. |
+| `boat.{hpp,cpp}` | 958 | **A boat** -- `EntityBoat`, which is `EntityBoat`. "Boats and minecarts don't work (not even placeable)" was the `spawns` bug again, and for the boat there is a second half to it: a method of another original class -- ItemBoat.onItemRightClick -- is not an `onItemUse` at all. |
+| `chunk_entities.{hpp,cpp}` | 1268 | **A chunk's `Entities` list <-> the session's entity pools**, in a1.1.2's own layout, so a world this port saves opens in the real client with its animals, dropped items, vehicles, paintings, arrows and lit TNT where they were, and a real client's world opens here with its own. |
 | `damage_source.hpp` | 34 | **What dealt a hit to the player**, as far as a1.1.2 ever asks. |
 | `entity_boxes.{hpp,cpp}` | 229 | **The entity half of `World`'s method** -- `World.getCollidingBoundingBoxes`, which is not only a block loop. |
 | `explosion.{hpp,cpp}` | 466 | **`Explosion` -- Explosion**, and in a1.1.2 it is one class with one method: `Explosion`'s method, reached through `World`'s method. |
-| `falling_block.{hpp,cpp}` | 456 | **A block on its way down** -- `ff`, which is EntityFallingSand, and the second entity in this project that is not a particle. |
+| `falling_block.{hpp,cpp}` | 457 | **A block on its way down** -- `ff`, which is EntityFallingSand, and the second entity in this project that is not a particle. |
 | `fire_entry.hpp` | 170 | **What sets an entity alight, and it is not the fire block** -- the tail of `Entity`'s method (Entity.moveEntity), which every moving entity in a1.1.2 runs and which this port had for the hiss alone. |
-| `item_entity.{hpp,cpp}` | 1102 | **A dropped item lying in the world** -- `EntityItem`, which is `EntityItem`, and the first entity in this project that is not a particle. |
-| `minecart.{hpp,cpp}` | 1542 | **A minecart** -- `EntityMinecart`, which is `EntityMinecart`, and the largest single entity in a1.1.2. "Boats and minecarts don't work (not even placeable)" was two bugs for the minecart and only one of them is the `spawns` bug. |
-| `mob.{hpp,cpp}` | 3549 | **All nine mobs in a1.1.2** -- the four peaceful (`mv` pig, `bo` sheep, `am` cow, `mz` chicken) and the five hostile (`mb` zombie, `cw` skeleton, `dd` creeper, `ax` spider, `ma` slime) -- and the classes above them: `ag` (EntityAnimal), `EntityMob` (EntityMob), `co` (IMob), `EntityCreature` (EntityCreature) and `EntityLiving` (EntityLiving). |
+| `item_entity.{hpp,cpp}` | 1103 | **A dropped item lying in the world** -- `EntityItem`, which is `EntityItem`, and the first entity in this project that is not a particle. |
+| `minecart.{hpp,cpp}` | 1543 | **A minecart** -- `EntityMinecart`, which is `EntityMinecart`, and the largest single entity in a1.1.2. "Boats and minecarts don't work (not even placeable)" was two bugs for the minecart and only one of them is the `spawns` bug. |
+| `mob.{hpp,cpp}` | 3550 | **All nine mobs in a1.1.2** -- the four peaceful (`mv` pig, `bo` sheep, `am` cow, `mz` chicken) and the five hostile (`mb` zombie, `cw` skeleton, `dd` creeper, `ax` spider, `ma` slime) -- and the classes above them: `ag` (EntityAnimal), `EntityMob` (EntityMob), `co` (IMob), `EntityCreature` (EntityCreature) and `EntityLiving` (EntityLiving). |
 | `mob_spawn.{hpp,cpp}` | 802 | **Where mobs come from** -- `SpawnerAnimals` (SpawnerAnimals) and `k` (its monster subclass), transcribed. |
 | `mob_spawner.{hpp,cpp}` | 643 | **The block that makes monsters** -- `TileEntityMobSpawner` (TileEntityMobSpawner), `r` (its renderer) and the half of `ic` they need. |
-| `painting.{hpp,cpp}` | 658 | **A painting on a wall** -- `EntityPainting`, which is `EntityPainting`, and the third entity in this project after the dropped item and the falling block. "Paintings don't work" turned out to mean something precise: item 321 has an `onItemUse` in this version and it does not place a block. |
+| `painting.{hpp,cpp}` | 659 | **A painting on a wall** -- `EntityPainting`, which is `EntityPainting`, and the third entity in this project after the dropped item and the falling block. "Paintings don't work" turned out to mean something precise: item 321 has an `onItemUse` in this version and it does not place a block. |
 | `painting_art.hpp` | 36 | **What pictures exist**, which is `EnumArt` -- EnumArt -- and is a table rather than code. |
 | `particle.{hpp,cpp}` | 1070 | **Every particle a1.1.2 has**, as one pool. |
 | `path_finder.{hpp,cpp}` | 598 | **How a mob decides where to put its feet** -- `PathFinder` (PathFinder), `bl` (PathEntity) and `a` (PathPoint), transcribed. a1.1.2's `EntityCreature.updatePlayerActionState` does not walk towards a point; it asks the world for a *path* to one and then follows it a node at a time. |
-| `persistence.{hpp,cpp}` | 1269 | A snapshot of the session's persistent entity pools. |
+| `persistence.{hpp,cpp}` | 1329 | A snapshot of the session's persistent entity pools, saved as the namespaced level.dat extension `3DAlphaEntities`. |
 | `player_body.{hpp,cpp}` | 1386 | The player's body: a 0.6 x 1.8 box that falls, walks, steps up and refuses to go through things. |
 | `player_vitals.{hpp,cpp}` | 724 | The player's health, and every rule in a1.1.2 that spends it or gives it back: `EntityLiving` (EntityLiving) and `EntityPlayer` (EntityPlayer)'s counters, the damage entry point, fall damage, fire, lava, the void, suffocation, drowning, Peaceful's regeneration and death. |
-| `primed_tnt.{hpp,cpp}` | 523 | **`EntityTNTPrimed` -- EntityTNTPrimed**, the thing TNT becomes between being lit and going off, and the last piece of TNT this port was missing. |
+| `primed_tnt.{hpp,cpp}` | 524 | **`EntityTNTPrimed` -- EntityTNTPrimed**, the thing TNT becomes between being lit and going off, and the last piece of TNT this port was missing. |
 | `ray_trace.{hpp,cpp}` | 519 | What the crosshair is pointing at: a1.1.2's `World.rayTraceBlocks`, which walks the ray block by block and asks each one to intersect itself. |
 | `remote_walk.hpp` | 84 | **The footsteps of a body another console moves**, paid out in this world. a1.1.2's server moves every player it hears from through `moveEntity`, and the tail of `moveEntity` is where the world finds out somebody walked on it: the block's walked-on hook once per step, on the cell underfoot. |
 | `rider.hpp` | 69 | **The seam between a vehicle and whatever is sitting in it.** A boat and a minecart both carry the player, and both read the *rider's* motion rather than the player's input: `EntityBoat.onUpdate` is the rider's x speed times 0.2 added to the vehicle's and nothing else. |
 | `server_track.hpp` | 98 | **Where the other end of a link last said an entity is, and the walk there.** A boat, a cart, a falling block or a lit TNT that another console owns is not simulated here: the console running it says where it is, twenty times a second, and this one only draws it getting there. |
-| `snowball.{hpp,cpp}` | 534 | **A thrown snowball** -- `EntitySnowball` (`ao`) and the right click that makes one (`ItemSnowball.onItemRightClick`, `bp`), read from the a1.1.2 jar. |
+| `snowball.{hpp,cpp}` | 535 | **A thrown snowball** -- `EntitySnowball` (`ao`) and the right click that makes one (`ItemSnowball.onItemRightClick`, `bp`), read from the a1.1.2 jar. |
 | `sprint_gesture.hpp` | 105 | Double-tap the stick forward to sprint, and let go to stop. |
 | `sweep.{hpp,cpp}` | 222 | **The collision sweep every moving box shares** -- the half of `Entity.moveEntity` that asks the world what is in the way: the blocks in the swept volume, and then the two entities a1.1.2 makes solid. |
 | `water_entry.hpp` | 188 | **The splash an entity makes the moment it touches water** -- the water branch of `Entity`'s method (Entity.onEntityUpdate). |
@@ -147,7 +148,7 @@ weight is, not what is important.
 | Module | Lines | What it is |
 |---|--:|---|
 | `nbt.{hpp,cpp}` | 454 | NBT reader. |
-| `preserved.{hpp,cpp}` | 119 | Tags this build reads but does not model, carried verbatim across a save. |
+| `preserved.{hpp,cpp}` | 131 | Tags this build reads but does not model, carried verbatim across a save. |
 | `tree.{hpp,cpp}` | 391 | Generic whole-tree operations, built on Reader and Writer. copyValue() is the mechanism behind "loading a world never destroys what the client does not understand": the chunk loader copies tags it has no model for straight from the source buffer into the save buffer. |
 | `writer.{hpp,cpp}` | 410 | NBT writer. |
 
@@ -228,7 +229,7 @@ weight is, not what is important.
 | `vbo_pool.{hpp,cpp}` | 742 | The bounded pool of vertex memory that section meshes live in. |
 | `visible_set.{hpp,cpp}` | 768 | Deciding what to draw, and -- the part the measurement forced -- what to mesh. |
 | `water_overlay.{hpp,cpp}` | 122 | **The water over the view while the head is under it** -- `ItemRenderer`'s method, the last of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which runs it when `player.isInsideOfMaterial(Material.water)`. |
-| `world_streamer.{hpp,cpp}` | 5621 |  |
+| `world_streamer.{hpp,cpp}` | 5772 |  |
 
 ## `src/core/settings/` -- INI settings, console-wide and per-world
 
@@ -322,7 +323,7 @@ weight is, not what is important.
 | Module | Lines | What it is |
 |---|--:|---|
 | `any_storage.{hpp,cpp}` | 294 | One storage that is either of the two, decided by the world being opened. |
-| `chunk.{hpp,cpp}` | 204 | A chunk column: 16 x kWorldHeight x 16, stored as a stack of 16^3 sections. |
+| `chunk.{hpp,cpp}` | 230 | A chunk column: 16 x kWorldHeight x 16, stored as a stack of 16^3 sections. |
 | `chunk_cache.{hpp,cpp}` | 2143 | The world's chunks in RAM, and the only thing in the process that touches the storage slot. |
 | `daylight.{hpp,cpp}` | 311 | a1.1.2's day/night, transcribed from the client jar rather than eyeballed. |
 | `level_data.hpp` | 123 | World-level state: the contents of level.dat, minus its encoding. |
@@ -361,7 +362,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `alpha_chunkfiles/chunk_nbt.{hpp,cpp}` | 553 | The Alpha chunk NBT layout <-> ChunkColumn. |
+| `alpha_chunkfiles/chunk_nbt.{hpp,cpp}` | 621 | The Alpha chunk NBT layout <-> ChunkColumn. |
 | `alpha_chunkfiles/chunk_path.{hpp,cpp}` | 256 | Alpha chunk file paths. <world>/<b36(x & 63)>/<b36(z & 63)>/c.<b36(x)>.<b36(z)>.dat Two different base36 encodings appear in one path, and mixing them up is the classic way to write a world PC Minecraft cannot open: * The directory components mask with 63 first. |
 | `alpha_chunkfiles/codec.hpp` | 84 | The version's payload codecs, named so a storage backend that is *not* this slot can still speak this version's chunk and level bytes. |
 | `alpha_chunkfiles/item_nbt.{hpp,cpp}` | 74 | One `ItemStack` -- ItemStack -- as NBT, which is the same four tags everywhere it appears in an Alpha file. |

@@ -2,6 +2,35 @@
 
 Last verified: 2026-12-05. A compact handoff, not a substitute for inspecting the current diff.
 
+## Chunk `Entities` lists are read and written (2026-12-05), host-tested, both NROs build, not run on hardware
+
+* **Entities live in their chunk again, as in a1.1.2.** `ChunkColumn::entities` holds the `Entities` list as one raw
+  record per compound (`impl/storage/alpha_chunkfiles/chunk_nbt.cpp`; always written, before `TileEntities`, the jar's
+  order). `core/entity/chunk_entities` is the codec, read from the jar's bytecode (Entity, EntityLiving and each
+  subclass's NBT methods, EntityList, the chunk loader): exactly the jar's tags, nothing extra;
+  what a1.1.2 does not save (arrow ground time, creeper fuse, egg clock, jockey link, cart damage) comes back as a
+  fresh entity's.
+* **The streamer moves entities with their column** (`WorldStreamer::claimEntities/storeEntities/releaseEntities/
+  stageEntities`): claimed into the pools when a column is adopted (grid or served; at `bindEntities` for columns that
+  arrived first), written back before it is saved, released from the pools when it is dropped (`World.unloadChunk`'s
+  order). A column whose entities changed is marked `tickDirty` so the drop/autosave writes it; unchanged records are
+  not rewritten. Autosave and close stage every held column in one frame, then `snapshotEntities` puts **only
+  entities standing in no held column** into level.dat's `3DAlphaEntities` (`PersistentEntities::capture` filter).
+  Never on a guest (`remote_`).
+* **Kept verbatim**: records with an id there is no pool for (`Giant`, `Mob`, `Monster`), a tag of the wrong type, an
+  unknown `Motive`, a non-finite position, a slime size other than 1/2/4. **Not kept**: a tag inside a *claimed*
+  entity that a1.1.2 does not write (its own files have none).
+* **Old saves migrate by themselves**: `3DAlphaEntities` is still read; those entities move into their chunks as the
+  columns are saved and leave level.dat. A world first made in the real client and played on an older build gets its
+  original chunk entities back alongside the ones the port spawned (they were preserved, never read).
+* Checked on a copy of the real a1.1.2 `World1`: 410 records in 112 of 1,119 chunks, all claimed, and all 410
+  re-encode tag-for-tag identical. That world holds **279 `FallingSand`** entities, which now fall when their columns
+  load (as they would in the jar). Tests: `tests/chunk_entities_test.cpp`, `tests/chunk_nbt_test.cpp`; host
+  suite 2238/2238.
+* Unverified on hardware: drop/autosave cost with many entity columns (every column holding a moving mob is rewritten
+  each autosave, as in the jar), and multiplayer hosting (a column moving between grid and served area re-announces
+  its entities to guests under new ids).
+
 ## Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
 
 * **The jar's grid was lopsided and fixed**: slabs -2..3 reach 192 blocks to -x/-z and 384 to +x/+z at any
@@ -105,7 +134,6 @@ Checked against the a1.1.2_01 client jar and fixed (host suite passes, new tests
   them from the interpolated one, this uses the interpolated one for both; UVs are wrapped by whole repeats to fit 16 bits.
   Host-tested mesh only -- **the renderer/shader/app wiring is Switch-only code that was not compiled here.** The jar's rain-splash
   particles (`iq.c`, class `nf`, gated by `Minecraft.J`) are not ported.
-* **Not done: chunk `Entities` lists.** Entities are still saved in `3DAlphaEntities` only (see below).
 
 ## Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
 

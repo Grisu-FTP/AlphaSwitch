@@ -1,18 +1,23 @@
 // Serialises the bounded pool snapshot as explicit NBT fields, never native
 // struct bytes. This keeps saves independent of host/3DS padding and endian.
 #include "core/entity/persistence.hpp"
+#include "core/entity/chunk_entities.hpp"
 #include "core/item/registry.hpp"
 #include <cmath>
+#include <vector>
 
 namespace mc::entity {
 namespace {
 // One live pool into one snapshot list, sized once up front so a large pool
-// is one allocation rather than a doubling series.
-template <class T, class Pool> bool copyOut(const Pool& live, SavedPool<T>* saved)
+// is one allocation rather than a doubling series. `keep` says which entries.
+template <class T, class Pool, class Keep>
+bool copyOut(const Pool& live, SavedPool<T>* saved, Keep keep)
 {
-    if (!saved->reserve(live.size())) return false;
+    int n = 0;
+    for (int i = 0; i < live.size(); ++i) n += keep(i) ? 1 : 0;
+    if (!saved->reserve(n)) return false;
     for (int i = 0; i < live.size(); ++i) {
-        if (!saved->push(live[i])) return false;
+        if (keep(i) && !saved->push(live[i])) return false;
     }
     return true;
 }
@@ -28,44 +33,95 @@ template <class T, class Pool> void copyIn(const SavedPool<T>& saved, Pool* live
     }
 }
 }  // namespace
-bool PersistentEntities::capture(const EntityPools& pools)
+bool PersistentEntities::capture(const EntityPools& pools, ColumnFilter filter, void* ctx)
 {
+    // **Which column an entity stands in decides where it is saved**, when the
+    // caller says so: the streamer writes the ones in resident columns into
+    // those columns' `Entities` (core/entity/chunk_entities) and passes the
+    // rest -- standing where no column is loaded -- to this. One the position
+    // of which is not a number is kept here, since no column would take it.
+    auto inScope = [&](ChunkEntityKind kind, int i) {
+        if (filter == nullptr) return true;
+        i32 cx = 0;
+        i32 cz = 0;
+        return !ChunkEntities::columnOf(pools, kind, i, &cx, &cz) || filter(ctx, cx, cz);
+    };
     bool ok = true;
-    if (pools.paintings) ok = ok && copyOut(pools.paintings->paintings_, &paintings);
-    if (pools.arrows) ok = ok && copyOut(pools.arrows->arrows_, &arrows);
+    if (pools.paintings) {
+        ok = ok && copyOut(pools.paintings->paintings_, &paintings,
+                           [&](int i) { return inScope(ChunkEntityKind::Painting, i); });
+    }
+    if (pools.arrows) {
+        ok = ok && copyOut(pools.arrows->arrows_, &arrows,
+                           [&](int i) { return inScope(ChunkEntityKind::Arrow, i); });
+    }
     if (pools.snowballs) {
         // A guest's copies of the host's snowballs are the host's to save.
         const auto& live = pools.snowballs->snowballs_;
-        int local = 0;
-        for (int i = 0; i < live.size(); ++i) local += live[i].remote ? 0 : 1;
-        ok = ok && snowballs.reserve(local);
-        for (int i = 0; i < live.size(); ++i) {
-            if (!live[i].remote) ok = ok && snowballs.push(live[i]);
-        }
+        ok = ok && copyOut(live, &snowballs, [&](int i) {
+                 return !live[i].remote && inScope(ChunkEntityKind::Snowball, i);
+             });
     }
-    if (pools.boats) ok = ok && copyOut(pools.boats->boats_, &boats);
-    if (pools.minecarts) ok = ok && copyOut(pools.minecarts->carts_, &minecarts);
+    if (pools.boats) {
+        ok = ok && copyOut(pools.boats->boats_, &boats,
+                           [&](int i) { return inScope(ChunkEntityKind::Boat, i); });
+    }
+    if (pools.minecarts) {
+        ok = ok && copyOut(pools.minecarts->carts_, &minecarts,
+                           [&](int i) { return inScope(ChunkEntityKind::Minecart, i); });
+    }
     if (pools.items) {
         // A stack already flying to a collector is in an inventory by now.
         const auto& live = pools.items->items_;
-        int flying = 0;
-        for (int i = 0; i < live.size(); ++i) flying += live[i].collecting() ? 1 : 0;
-        ok = ok && items.reserve(live.size() - flying);
+        ok = ok && copyOut(live, &items, [&](int i) {
+                 return !live[i].collecting() && inScope(ChunkEntityKind::Item, i);
+             });
+    }
+    if (pools.fallingBlocks) {
+        ok = ok && copyOut(pools.fallingBlocks->items_, &fallingBlocks,
+                           [&](int i) { return inScope(ChunkEntityKind::FallingBlock, i); });
+    }
+    if (pools.primedTnt) {
+        ok = ok && copyOut(pools.primedTnt->items_, &primedTnt,
+                           [&](int i) { return inScope(ChunkEntityKind::PrimedTnt, i); });
+    }
+    if (pools.mobs) {
+        // **`Riding` is a pool index**, so a capture that leaves some animals
+        // out renumbers the rest and has to say so: a jockey whose spider was
+        // left out arrives on foot.
+        const auto& live = pools.mobs->mobs_;
+        std::vector<int> renumber(usize(live.size()), -1);
+        int next = 0;
         for (int i = 0; i < live.size(); ++i) {
-            if (!live[i].collecting()) ok = ok && items.push(live[i]);
+            if (inScope(ChunkEntityKind::Mob, i)) renumber[usize(i)] = next++;
+        }
+        ok = ok && copyOut(live, &mobs, [&](int i) { return renumber[usize(i)] >= 0; });
+        for (int i = 0; ok && i < mobs.count(); ++i) {
+            const int mount = mobs[i].mountIndex;
+            mobs[i].mountIndex =
+                mount >= 0 && mount < live.size() ? i16(renumber[usize(mount)]) : i16(-1);
         }
     }
-    if (pools.fallingBlocks) ok = ok && copyOut(pools.fallingBlocks->items_, &fallingBlocks);
-    if (pools.primedTnt) ok = ok && copyOut(pools.primedTnt->items_, &primedTnt);
-    if (pools.mobs) ok = ok && copyOut(pools.mobs->mobs_, &mobs);
     // **The chest carts' contents, which are not in the carts.** One entry per
     // store the pool holds, keyed by the cart's id; an empty store is written
-    // anyway, because "this cart has a chest" is itself worth keeping.
+    // anyway, because "this cart has a chest" is itself worth keeping. Only the
+    // carts this capture took.
     if (pools.minecarts) {
+        auto taken = [&](u32 cart) {
+            for (int i = 0; i < minecarts.count(); ++i) {
+                if (minecarts[i].id == cart) return true;
+            }
+            return false;
+        };
+        int rows = 0;
+        for (const MinecartSystem::CartChest& chest : pools.minecarts->chests_) {
+            rows += taken(chest.cart) ? 1 : 0;
+        }
         // Sized once, exactly as `copyOut` sizes the pools above; a snapshot is
         // filled once and never refilled.
-        ok = ok && minecartChests.reserve(int(pools.minecarts->chests_.size()));
+        ok = ok && minecartChests.reserve(rows);
         for (const MinecartSystem::CartChest& chest : pools.minecarts->chests_) {
+            if (!taken(chest.cart)) continue;
             SavedCartChest row;
             row.cart = chest.cart;
             for (int slot = 0; slot < kMinecartChestSlots; ++slot) {

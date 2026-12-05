@@ -146,9 +146,14 @@ uint8_t nibble = (arr[i >> 1] >> ((i & 1) * 4)) & 0xF;   // Data / BlockLight / 
 
 `HeightMap` is ZX order: `heightMap[z * 16 + x]`.
 
+`Entities` is **modelled** too: each compound is kept as a raw record in
+`world::ChunkColumn::entities`, and `core/entity/chunk_entities` turns the ones it can hold into pool
+entities when the column joins the world and writes the pools back before it is saved. The layout
+of every entity id a1.1.2 registers is in `core/entity/chunk_entities.hpp`; a record this build
+cannot hold is written back byte for byte. The list is always written, before `TileEntities`.
+
 `TileEntities` is **modelled** -- decoded into `world::ChunkColumn::tileEntities` and re-encoded
-on save. `Entities` is still carried through as an opaque preserved tag. Every element of
-`TileEntities` carries `ic`'s own four tags and then its subclass's:
+on save. Every element of `TileEntities` carries `ic`'s own four tags and then its subclass's:
 
 ```
     String  id          one of Furnace, Chest, Sign, MobSpawner

@@ -225,6 +225,7 @@ public:
 
 private:
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
     PrimedTnt* allocate();
     void removeAt(int index);
 

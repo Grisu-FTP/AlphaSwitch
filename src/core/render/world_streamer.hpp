@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/entity/chunk_entities.hpp"
 #include "core/entity/persistence.hpp"
 
 // The loaded world around the camera: which columns are in memory, which are
@@ -394,6 +395,13 @@ public:
 
     // Bind once after opening; restore saved pools before their first tick.
     // The pools must outlive close(). Saves copy them before queuing I/O.
+    //
+    // **Bound, the pools follow the columns** the way a1.1.2's `World` follows
+    // its chunks: a column joining the world hands its `Entities` to the pools,
+    // a column about to be written takes back every entity standing in it, and
+    // a column leaving takes them out of the pools. Only an entity standing
+    // where no column is loaded goes to level.dat. Never on a guest, whose
+    // entities are the server's. See core/entity/chunk_entities.hpp.
     void bindEntities(const entity::EntityPools& pools);
 
     // Once a frame, with the wall clock. Separate from update() so the existing
@@ -1641,6 +1649,25 @@ private:
     entity::EntityPools entityPools_;
     bool entitiesBound_ = false;
     void snapshotEntities();
+
+    // **The chunk half of entity saving** -- see `bindEntities`. True when the
+    // pools follow the columns at all: bound, and the world is this console's.
+    bool chunkEntities() const { return entitiesBound_ && !remote_; }
+    // A loaded grid cell or a served column holds (chunkX, chunkZ), so an
+    // entity standing there is saved in it rather than in level.dat.
+    bool holdsEntityColumn(i32 chunkX, i32 chunkZ) const;
+    static bool entityColumnNotHeld(void* ctx, i32 chunkX, i32 chunkZ);
+    // Every held column's records rewritten from the pools in one pass, and
+    // the ones that changed marked for the save that follows. Run in the same
+    // frame as `snapshotEntities`, so no entity can be in both or neither.
+    void stageEntities();
+    // A column joining the world / being let go, when the pools follow them.
+    void claimEntities(world::ChunkColumn& column);
+    bool storeEntities(world::ChunkColumn& column);
+    void releaseEntities(i32 chunkX, i32 chunkZ);
+    // `stageEntities`' index and `storeEntities`' list, kept so neither an
+    // autosave nor a column leaving allocates it afresh.
+    std::vector<entity::ChunkEntityRef> entityRefs_;
     int prefetchRings_ = 0;
     int autosaveSeconds_ = 0;
     i64 lastSaveMillis_ = 0;

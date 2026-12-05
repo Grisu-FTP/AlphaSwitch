@@ -674,10 +674,12 @@ and the model's own lift:
   later and gets a different explosion. Reproducing "the jar's order" therefore means choosing a
   JVM and saying so, which is a decision this port has not taken yet rather than a transcription
   it has skipped.
-- **Mobs in `level.dat`.** a1.1.2 writes animals into each chunk's `Entities` list; this port has
-  no `entitydata` slot yet, so they ride in the port's own `Data/3DAlphaEntities` compound with the
-  other six pools. Native chunk `Entities` stay preserved and unread. A world carried back to the
-  real client keeps its terrain and loses these animals.
+- ~~**Mobs in `level.dat`.**~~ **Fixed 2026-12-05**: animals and monsters are written into their
+  chunk's `Entities` list in the jar's layout and read back out of it (core/entity/chunk_entities),
+  so a world carried to the real client keeps them. Only one standing where no column is loaded at
+  save time goes to `Data/3DAlphaEntities`. What a1.1.2 does not save -- a creeper's fuse, a
+  chicken's egg clock, which skeleton rides which spider -- is lost across a chunk unload exactly
+  as it is in the jar.
 - **The death puff is drawn.** `EntityLiving`'s method throws twenty `explode` particles out of the model's own
   box the tick the corpse goes, each drifting on a **Gaussian** hundredth of a block; all twelve
   particle kinds landed together (status.md 29), so this and the slime's landing ring are no

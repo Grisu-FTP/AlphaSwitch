@@ -149,40 +149,41 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-527 lines, ~11,224 tokens.
+555 lines, ~11,867 tokens.
 
-- **5-15** Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
-- **16-36** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
-- **37-45** Round 4 (2026-11-24), checked against the jar, not run on hardware
-- **46-54** Round 4 (2026-11-24), checked against the jar, not run on hardware
-- **55-62** Round 3 (2026-11-23), none of it run on hardware
-- **63-82** Jar-parity round 2 (2026-11-22)
-- **83-109** Jar-parity fixes (2026-11-22)
-- **110-140** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
-- **141-147** GUI scale row (2026-11-22)
-- **148-169** Snowballs, snow layers, ice (2026-11-20)
-- **170-191** Switch 2 build target (2026-11-19)
-- **192-199** Debug menu (2026-11-18)
-- **200-220** Performance mod ideas (2026-11-10)
-- **221-235** First Switch port (2026-10-25)
-- **236-245** Container pointer (2026-10-28)
-- **246-257** F5 views (2026-10-28)
-- **258-271** GitHub builds (2026-11-09)
-- **272-279** The first guest's nametag vanished against the sky (2026-11-09)
-- **280-287** Docking and undocking left the window part-filled (2026-11-09)
-- **288-306** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **307-331** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **332-368** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **369-408** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **409-451** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **452-459** Entity sync between consoles (2026-10-31)
-- **460-470** Joining failed with "Lost the connection to the server." (2026-10-31)
-- **471-481** Guest fog follows the ground that has arrived (2026-11-20)
-- **482-490** Improved slabs, an Extra Setting (2026-11-20)
-- **491-500** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
-- **501-509** World Version Records (2026-11-20)
-- **510-517** Pack Version Record (2026-11-20)
-- **518-527** Version Dots on World and Pack Rows (2026-11-20)
+- **5-33** Chunk `Entities` lists are read and written (2026-12-05), host-tested, both NROs build, not run on hardware
+- **34-44** Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
+- **45-65** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
+- **66-74** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **75-83** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **84-91** Round 3 (2026-11-23), none of it run on hardware
+- **92-111** Jar-parity round 2 (2026-11-22)
+- **112-137** Jar-parity fixes (2026-11-22)
+- **138-168** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
+- **169-175** GUI scale row (2026-11-22)
+- **176-197** Snowballs, snow layers, ice (2026-11-20)
+- **198-219** Switch 2 build target (2026-11-19)
+- **220-227** Debug menu (2026-11-18)
+- **228-248** Performance mod ideas (2026-11-10)
+- **249-263** First Switch port (2026-10-25)
+- **264-273** Container pointer (2026-10-28)
+- **274-285** F5 views (2026-10-28)
+- **286-299** GitHub builds (2026-11-09)
+- **300-307** The first guest's nametag vanished against the sky (2026-11-09)
+- **308-315** Docking and undocking left the window part-filled (2026-11-09)
+- **316-334** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **335-359** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **360-396** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **397-436** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **437-479** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **480-487** Entity sync between consoles (2026-10-31)
+- **488-498** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **499-509** Guest fog follows the ground that has arrived (2026-11-20)
+- **510-518** Improved slabs, an Extra Setting (2026-11-20)
+- **519-528** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+- **529-537** World Version Records (2026-11-20)
+- **538-545** Pack Version Record (2026-11-20)
+- **546-555** Version Dots on World and Pack Rows (2026-11-20)
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -230,7 +231,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/mobs-a1.1.2.md`
 
-738 lines, ~12,043 tokens.
+740 lines, ~12,082 tokens.
 
 - **13-53** The classes
 - **54-82** The four, as numbers
@@ -253,9 +254,9 @@ grep -n 'geometry shader' docs/*.md   # find which section first
   - **557-576** `k` -- the monster spawner
   - **577-604** `Explosion` -- the explosion
   - **605-631** Drawing them
-- **632-687** What is this port's and not a1.1.2's
-- **688-704** Not in this version at all
-- **705-738** What is not done
+- **632-689** What is this port's and not a1.1.2's
+- **690-706** Not in this version at all
+- **707-740** What is not done
 
 ## `docs/online-play.md`
 
@@ -738,7 +739,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/todo-m3.md`
 
-600 lines, ~12,220 tokens.
+601 lines, ~12,237 tokens.
 
 - **12-32** Where things actually stand
 - **33-52** 0. Block collision shapes — **done**
@@ -747,8 +748,8 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **122-172** 2. Reach, break and place
 - **173-252** 3. Creative — **done, except on hardware**
 - **253-344** 4. Survival — **done, except on hardware**
-- **345-588** 5. Entities — last, and split
-- **589-600** Standing rules that will bite here
+- **345-589** 5. Entities — last, and split
+- **590-601** Standing rules that will bite here
 
 ## `docs/toolchain-setup.md`
 
@@ -775,22 +776,22 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/world-format.md`
 
-414 lines, ~6,034 tokens.
+419 lines, ~6,134 tokens.
 
 - **12-21** On disk: the Alpha level format
   - **22-52** Directory naming
   - **53-58** session.lock
   - **59-106** level.dat
   - **107-122** Decoding rule: preserve the unknown, reject the mistyped
-  - **123-176** Chunk files
-- **177-211** In memory: palette-compressed sections
-  - **212-240** Measured on a real world
-  - **241-262** compact()
-  - **263-275** Conversion
-- **276-346** Storage layer behaviour on the 3DS
-  - **347-366** session.lock, and one deliberate deviation
-- **367-383** Round-trip guarantee
-  - **384-414** Result on a real a1.1.2 world
+  - **123-181** Chunk files
+- **182-216** In memory: palette-compressed sections
+  - **217-245** Measured on a real world
+  - **246-267** compact()
+  - **268-280** Conversion
+- **281-351** Storage layer behaviour on the 3DS
+  - **352-371** session.lock, and one deliberate deviation
+- **372-388** Round-trip guarantee
+  - **389-419** Result on a real a1.1.2 world
 
 ## `docs/worldgen-a1.1.2.md`
 

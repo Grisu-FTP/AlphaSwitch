@@ -305,6 +305,7 @@ public:
 
 private:
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
     void removeAt(int index);
 
     // The three planks and two sticks, spawned through the world's drop sink

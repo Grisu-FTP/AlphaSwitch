@@ -417,6 +417,7 @@ public:
 
 private:
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
 
     // `random.drr`, played at the arrow by both of `EntityArrow`'s method's strike sites.
     void playStruck(const tick::TickWorld& world, const Arrow& a);

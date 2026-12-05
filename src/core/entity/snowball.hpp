@@ -150,6 +150,7 @@ private:
     JavaRandom rand_;
 
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
 };
 
 }  // namespace mc::entity

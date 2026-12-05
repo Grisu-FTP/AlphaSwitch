@@ -170,6 +170,7 @@ public:
 
 private:
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
     FallingBlock* allocate();
     void removeAt(int index);
 

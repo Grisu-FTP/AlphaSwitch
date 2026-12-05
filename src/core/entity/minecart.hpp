@@ -400,6 +400,7 @@ private:
     // id counter past every cart it restores; the chest store is the one thing
     // about a cart that is not in the cart. See core/entity/persistence.hpp.
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
     void removeAt(int index);
 
     // `EntityMinecart`'s method's spill: every stack in a chest cart, thrown the way a broken

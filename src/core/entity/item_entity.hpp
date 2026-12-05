@@ -365,6 +365,7 @@ public:
 
 private:
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
     ItemEntity* allocate(bool mayEvict);
 
     // `spawn`, answering where the item went. `mayEvict` false is

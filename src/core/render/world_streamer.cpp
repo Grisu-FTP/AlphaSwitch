@@ -677,6 +677,12 @@ void WorldStreamer::releaseServed(ServedColumn& entry, bool save)
     }
     const i32 cx = entry.column->x;
     const i32 cz = entry.column->z;
+    // The entities standing in it go into it first, and a change to them is a
+    // change to the column: given back unsaved, the cache would hand the next
+    // read the entities as they were when it arrived.
+    if (storeEntities(*entry.column)) {
+        entry.dirty = true;
+    }
     if (save && entry.dirty) {
         // Whatever the session holds outside the column goes back into it
         // first, exactly as `flushTickDirty` does for a cell. See
@@ -692,6 +698,8 @@ void WorldStreamer::releaseServed(ServedColumn& entry, bool save)
     if (columnDropped_ != nullptr) {
         columnDropped_(columnSinkCtx_, cx, cz);
     }
+    // Saved with the column, so out of the running world with it.
+    releaseEntities(cx, cz);
     // Given back rather than freed, for the reason `dropCell` gives: a guest
     // pacing over a chunk border would otherwise cost a read every step.
     cache_.give(std::move(entry.column));
@@ -854,6 +862,9 @@ void WorldStreamer::pumpServed(int budget)
                 entry.owed = false;
                 if (columnAdopted_ != nullptr && entry.column != nullptr) {
                     columnAdopted_(columnSinkCtx_, *entry.column);
+                }
+                if (entry.column != nullptr) {
+                    claimEntities(*entry.column);
                 }
                 --servedOwedScan_;
                 --servedAreaPendingScan_[i];
@@ -1665,6 +1676,9 @@ void WorldStreamer::close(i64 nowMillis, void* progressContext, SaveProgressFn p
     // stall in the join or in the generator's hand-over could not be told apart
     // from one in the walk over the grid.
     report.stage(kSaveStageEntities, 0);
+    // Every held column takes its entities back and is marked for the flush
+    // below, then level.dat takes the rest -- before the pools are let go.
+    stageEntities();
     snapshotEntities();
     entityPools_ = {};
     entitiesBound_ = false;
@@ -2322,6 +2336,8 @@ void WorldStreamer::adoptColumn(Cell& cell, std::unique_ptr<world::ChunkColumn> 
     if (columnAdopted_ != nullptr) {
         columnAdopted_(columnSinkCtx_, *cell.column);
     }
+    // And its entities, which `World.chunkLoaded` adds in the same call.
+    claimEntities(*cell.column);
 }
 
 // **How much world the generator is allowed to remember**, as a radius around
@@ -2706,6 +2722,16 @@ void WorldStreamer::dropCell(Cell& cell, ChunkRenderer& renderer)
     //
     // Saving here costs one clone and one queued write, on a path that already
     // runs only when the render distance moves past a column.
+    //
+    // **Its entities go into it first** (`World.unloadChunk`'s order: the chunk
+    // is saved with the entities standing in it, then they leave the world),
+    // and a column whose entities moved, came or went is one that needs the
+    // write even when no block in it changed -- given back unsaved, the cache
+    // would hand the next read the entities as they were when it arrived.
+    if (cell.column != nullptr && storeEntities(*cell.column) && !cell.tickDirty) {
+        cell.tickDirty = true;
+        ++tickDirtyCells_;
+    }
     if (cell.tickDirty && cell.column != nullptr && !remote_) {
         MC_SECTION("drop.save");
         if (columnSaving_ != nullptr) {
@@ -2723,6 +2749,10 @@ void WorldStreamer::dropCell(Cell& cell, ChunkRenderer& renderer)
     // dropping first would write a column with no sign text in it.
     if (columnDropped_ != nullptr) {
         columnDropped_(columnSinkCtx_, cell.chunkX, cell.chunkZ);
+    }
+    // Saved above with the column, so out of the running world with it.
+    if (cell.column != nullptr) {
+        releaseEntities(cell.chunkX, cell.chunkZ);
     }
 
     // **Given back rather than freed.** A column that leaves the grid is one
@@ -3286,6 +3316,19 @@ void WorldStreamer::bindEntities(const entity::EntityPools& pools)
     entityPools_ = pools;
     entitiesBound_ = true;
     if (level_.entities) level_.entities->restore(pools);
+
+    // **Columns that joined before the pools were here** -- the first rings a
+    // caller settles before binding -- hand over their entities now. `restore`
+    // has just emptied the pools, so none of theirs is in one already.
+    if (!chunkEntities()) return;
+    for (Cell& cell : cells_) {
+        if (cell.state == CellState::Loaded && cell.column != nullptr) {
+            claimEntities(*cell.column);
+        }
+    }
+    for (auto& pair : served_) {
+        if (pair.second.column != nullptr) claimEntities(*pair.second.column);
+    }
 }
 
 void WorldStreamer::snapshotEntities()
@@ -3294,7 +3337,85 @@ void WorldStreamer::snapshotEntities()
     auto state = std::make_shared<entity::PersistentEntities>();
     // A copy the heap would not hold keeps the last snapshot: an older set of
     // entities on disk is a save, a partial one is a loss.
-    if (state->capture(entityPools_)) player_.entities = std::move(state);
+    //
+    // **Only what no held column will save**, when the pools follow the
+    // columns: `stageEntities` has just written the rest into their columns.
+    const entity::PersistentEntities::ColumnFilter filter =
+        chunkEntities() ? &WorldStreamer::entityColumnNotHeld : nullptr;
+    if (state->capture(entityPools_, filter, this)) player_.entities = std::move(state);
+}
+
+bool WorldStreamer::holdsEntityColumn(i32 chunkX, i32 chunkZ) const
+{
+    const Cell* cell = find(chunkX, chunkZ);
+    if (cell != nullptr && cell->state == CellState::Loaded && cell->column != nullptr
+        && cell->chunkX == chunkX && cell->chunkZ == chunkZ) {
+        return true;
+    }
+    auto it = served_.find(remoteKey(chunkX, chunkZ));
+    return it != served_.end() && it->second.column != nullptr;
+}
+
+bool WorldStreamer::entityColumnNotHeld(void* ctx, i32 chunkX, i32 chunkZ)
+{
+    return !static_cast<const WorldStreamer*>(ctx)->holdsEntityColumn(chunkX, chunkZ);
+}
+
+void WorldStreamer::claimEntities(world::ChunkColumn& column)
+{
+    if (!chunkEntities() || column.entities.empty()) return;
+    MC_SECTION("entities.claim");
+    entity::ChunkEntities::claim(entityPools_, column);
+}
+
+bool WorldStreamer::storeEntities(world::ChunkColumn& column)
+{
+    if (!chunkEntities()) return false;
+    MC_SECTION("entities.store");
+    return entity::ChunkEntities::store(entityPools_, column, &entityRefs_);
+}
+
+void WorldStreamer::releaseEntities(i32 chunkX, i32 chunkZ)
+{
+    if (!chunkEntities()) return;
+    MC_SECTION("entities.release");
+    entity::ChunkEntities::release(entityPools_, chunkX, chunkZ, &entityRefs_);
+}
+
+void WorldStreamer::stageEntities()
+{
+    if (!chunkEntities()) return;
+    MC_SECTION("save.stageEntities");
+    // One index of every entity, sorted by column, rather than a walk of every
+    // pool per column: a large grid has thousands of cells.
+    entity::ChunkEntities::index(entityPools_, &entityRefs_);
+    auto storeInto = [this](world::ChunkColumn& column) {
+        const i64 key = entity::ChunkEntities::key(column.x, column.z);
+        const auto range = std::equal_range(
+            entityRefs_.begin(), entityRefs_.end(),
+            entity::ChunkEntityRef{key, entity::ChunkEntityKind::Mob, 0},
+            [](const entity::ChunkEntityRef& a, const entity::ChunkEntityRef& b) {
+                return a.column < b.column;
+            });
+        const entity::ChunkEntityRef* base = entityRefs_.data();
+        return entity::ChunkEntities::store(entityPools_, column,
+                                            base + (range.first - entityRefs_.begin()),
+                                            base + (range.second - entityRefs_.begin()));
+    };
+    for (Cell& cell : cells_) {
+        if (cell.state != CellState::Loaded || cell.column == nullptr) continue;
+        // A column whose entities changed is one the save has to write, which
+        // is what `tickDirty` means to the sweep and to `flushTickDirty`.
+        if (storeInto(*cell.column) && !cell.tickDirty) {
+            cell.tickDirty = true;
+            ++tickDirtyCells_;
+        }
+    }
+    for (auto& pair : served_) {
+        if (pair.second.column != nullptr && storeInto(*pair.second.column)) {
+            pair.second.dirty = true;
+        }
+    }
 }
 
 void WorldStreamer::setPlayerVitals(i16 health, i16 hurtTime, i16 deathTime, i16 attackTime,
@@ -3342,6 +3463,9 @@ void WorldStreamer::saveNow(i64 nowMillis)
     }
     lastSaveMillis_ = nowMillis;
     {
+        // Into the columns first, then what is left into level.dat, in the
+        // same frame: see `stageEntities`.
+        stageEntities();
         MC_SECTION("save.snapshotEntities");
         snapshotEntities();
     }

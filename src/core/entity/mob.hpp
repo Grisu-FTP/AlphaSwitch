@@ -995,6 +995,7 @@ public:
 
 private:
     friend struct PersistentEntities;
+    friend struct ChunkEntities;
 
     void removeAt(int index);
 

@@ -392,9 +392,10 @@ cadence and a different budget on a 268 MHz ARM11. That is a design decision, no
         `dropCell` fires `saving` **before** `dropped` -- the old order would have erased the
         entries the save was about to read.
 - [ ] The rest of what that box was for: the **`entitydata` slot** end to end -- `none` → a real
-      implementation, `Entities` parsed instead of preserved, ticked at 20 Hz, saved, reloaded,
-      byte-compared against a real client's world. The session pool snapshot does not yet
-      import or export Java's chunk `Entities` list.
+      implementation. **The chunk half is done (2026-12-05)**: `Entities` is parsed instead of
+      preserved, saved and reloaded through the chunk (core/entity/chunk_entities), and a real
+      client's World1 re-encodes tag-for-tag identical. Byte order cannot match: the jar writes
+      `HashMap` order.
 - [x] **Block drops**, which turned out not to be an entity question at all: `idDropped` and
       `quantityDropped` off every block, generated the way the placement table is --
       `tools/genref.java --drops` -> `data/<ver>/drops.json` -> `core/tick/drop.{hpp,cpp}`. There is

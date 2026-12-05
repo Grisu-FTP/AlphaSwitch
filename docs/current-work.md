@@ -2,6 +2,17 @@
 
 Last verified: 2026-12-05. A compact handoff, not a substitute for inspecting the current diff.
 
+## Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
+
+* **The jar's grid was lopsided and fixed**: slabs -2..3 reach 192 blocks to -x/-z and 384 to +x/+z at any
+  distance, and past fog end a cloud is drawn fog-coloured against a sky that is not, so the layer's edge showed as
+  clouds appearing from nothing (and on the + side wherever the far plane cut it).
+* Now `render::cloudGridRadius(meshDistance * 16)` slabs each way, square about the eye (`Renderer::buildCloudGrid`,
+  from `init` and `setMeshDistance`; the buffer grows, never per frame), and `cloud.frag` fades alpha out by horizontal
+  distance over 0.75..1.375 of the current fog end (`render::cloudFade`, `uCloudFade`) -- inside the far plane
+  (`(mesh+1)*16*sqrt 2`) and the grid. 8 chunks: 2 slabs, 1.7k vertices; 64 chunks: 15 slabs, 69k vertices.
+* Unverified on hardware: how the fade looks, and the 64-chunk grid's GPU cost on Switch 2.
+
 ## Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
 
 * **The mob budget is the platform's.** `kMobBudget` in `platform/switch/renderer.cpp` (128, 512 under `__SWITCH2__`);
@@ -115,7 +126,7 @@ and screen border (they reuse the old `kOpt*` row ids), plus three new toggles `
   (a hard 64x64 disc in the jar); a stand-in disc otherwise. **Players:** a visitor (`nt`, `h_()`=0, posY = feet) shadows the floor under their feet; this
   console's own body (eye + 0.9 centre, as the jar's local player) casts none on flat ground, only under a low ceiling. The earlier version (one soft generated quad per mob) was not 1:1.
 * **Clouds: `RenderGlobal.renderClouds`, the fancy path (`e.c(F)V` in a1.1.2_01), ported from the jar's bytecode.**
-  A constant 6x6 grid of 8-texel slabs (`render::buildCloudGrid`, built once) cut out by **`clouds.png`'s alpha**,
+  A square grid of 8-texel slabs (`render::buildCloudGrid`, rebuilt only when the render distance changes) cut out by **`clouds.png`'s alpha**,
   placed each frame by uniforms (`render::cloudFrame`: scroll `(ticks+partial)*0.03`, height `108-eyeY+0.33`), drawn
   twice (colour-off depth pass, then colour), colour `world::cloudColour` (`cn.d`) x face shade at alpha 0.8, fog on,
   culling off, after the translucent pass (`shaders/cloud.*`, `Renderer::drawClouds`). The tick counter is

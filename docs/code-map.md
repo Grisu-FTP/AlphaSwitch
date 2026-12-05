@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**24 directories, 305 modules, 146,644 lines.**
+**24 directories, 305 modules, 146,776 lines.**
 
 ## `src/core/audio/`
 
@@ -200,7 +200,7 @@ weight is, not what is important.
 | `break_overlay.{hpp,cpp}` | 190 | **The crack over a block being broken** -- `RenderGlobal.drawBlockBreaking`, a method of another original class's first branch. |
 | `chat_mesh.{hpp,cpp}` | 162 | **The chat lines as glyph quads on the top screen** -- the drawing half of core/gui/chat_log.hpp, which is `GuiIngame`'s method's chat loop and a method of another original class, drawStringWithShadow. |
 | `chunk_renderer.{hpp,cpp}` | 513 | One frame of the world renderer, with no GPU in it. |
-| `cloud_mesh.{hpp,cpp}` | 213 | **The cloud layer, as `RenderGlobal.renderClouds` draws it** -- the fancy path, `e.c(F)V` in a1.1.2_01, which is the one the jar's own options default to (`fr.i`, "fancyGraphics", is true in `fr`'s constructor). |
+| `cloud_mesh.{hpp,cpp}` | 288 | **The cloud layer, as `RenderGlobal.renderClouds` draws it** -- the fancy path, `e.c(F)V` in a1.1.2_01, which is the one the jar's own options default to (`fr.i`, "fancyGraphics", is true in `fr`'s constructor). |
 | `draw_budget.hpp` | 150 | **Nearest first, when there is more to draw than room to draw it.** The entity pools have no cap (core/util/segmented_pool.hpp), but each entity pass draws out of one vertex buffer taken once at init, and it has to: the GPU reads the buffer after the frame is submitted, so it cannot be grown or reused mid-frame, and linear memory is the chunk meshes' too. |
 | `entity_fire_mesh.{hpp,cpp}` | 495 | **A burning entity's flames** -- a method of another original class, the private half of `doRenderShadowAndFire` that every entity renderer inherits and that this port had never drawn. |
 | `entity_units.hpp` | 101 | **How an entity's vertex is written, so that a1.1.2's draw distances fit.** A `mesh::DetailVertex` position is three signed shorts. |
@@ -421,14 +421,14 @@ weight is, not what is important.
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4053 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4062 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_preview.{hpp,cpp}` | 1774 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `net_play.{hpp,cpp}` | 770 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
 | `network.{hpp,cpp}` | 268 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
 | `online.{hpp,cpp}` | 527 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
-| `renderer.{hpp,cpp}` | 2783 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
+| `renderer.{hpp,cpp}` | 2831 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
 | `session_link.hpp` | 68 | What a session runs over, whichever radio that turns out to be. |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
 | `user.{hpp,cpp}` | 247 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |

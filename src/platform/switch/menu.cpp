@@ -2636,6 +2636,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
     if (screen_ == Screen::Info) {
         // The notices scroll rather than move a cursor.
         infoScroll_ += (input.down ? 1 : 0) - (input.up ? 1 : 0);
+        infoScroll_ = infoScroll_ > infoScrollMax_ ? infoScrollMax_ : infoScroll_;
         infoScroll_ = infoScroll_ < 0 ? 0 : infoScroll_;
         if (input.back || input.accept) {
             if (input.back) {
@@ -3043,9 +3044,14 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
                 lines.push_back(std::move(line));
             }
         }
+        // Scrolling stops with the last line at the foot of the page, not
+        // once it has scrolled off the top into an empty screen.
         const int perPage = (h - 40) / 10;
-        for (int i = 0; i < perPage && infoScroll_ + i < int(lines.size()); ++i) {
-            gui.text(list, 20, 20 + i * 10, lines[usize(infoScroll_ + i)], kInk);
+        const int maxScroll = int(lines.size()) > perPage ? int(lines.size()) - perPage : 0;
+        infoScrollMax_ = maxScroll;
+        const int first = infoScroll_ > maxScroll ? maxScroll : infoScroll_;
+        for (int i = 0; i < perPage && first + i < int(lines.size()); ++i) {
+            gui.text(list, 20, 20 + i * 10, lines[usize(first + i)], kInk);
         }
         gui.centredText(list, w / 2, h - 12, "B: back", kInkDim);
         return;

@@ -441,6 +441,9 @@ private:
     // The list size `build` last drew into, which is what the cursor must scroll against.
     mutable int listWidth_ = 427, listHeight_ = 240;
     int infoScroll_ = 0;
+    // The last line the Info screen can scroll to, which only `build` can count (it needs the
+    // font to wrap the notices); `update` clamps against the value from the frame before.
+    mutable int infoScrollMax_ = 0;
     int score_ = 0;
     bool creating_ = false;
     NewWorld newWorld_;

@@ -149,39 +149,40 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-516 lines, ~10,976 tokens.
+527 lines, ~11,224 tokens.
 
-- **5-25** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
-- **26-34** Round 4 (2026-11-24), checked against the jar, not run on hardware
-- **35-43** Round 4 (2026-11-24), checked against the jar, not run on hardware
-- **44-51** Round 3 (2026-11-23), none of it run on hardware
-- **52-71** Jar-parity round 2 (2026-11-22)
-- **72-98** Jar-parity fixes (2026-11-22)
-- **99-129** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
-- **130-136** GUI scale row (2026-11-22)
-- **137-158** Snowballs, snow layers, ice (2026-11-20)
-- **159-180** Switch 2 build target (2026-11-19)
-- **181-188** Debug menu (2026-11-18)
-- **189-209** Performance mod ideas (2026-11-10)
-- **210-224** First Switch port (2026-10-25)
-- **225-234** Container pointer (2026-10-28)
-- **235-246** F5 views (2026-10-28)
-- **247-260** GitHub builds (2026-11-09)
-- **261-268** The first guest's nametag vanished against the sky (2026-11-09)
-- **269-276** Docking and undocking left the window part-filled (2026-11-09)
-- **277-295** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **296-320** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **321-357** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **358-397** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **398-440** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **441-448** Entity sync between consoles (2026-10-31)
-- **449-459** Joining failed with "Lost the connection to the server." (2026-10-31)
-- **460-470** Guest fog follows the ground that has arrived (2026-11-20)
-- **471-479** Improved slabs, an Extra Setting (2026-11-20)
-- **480-489** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
-- **490-498** World Version Records (2026-11-20)
-- **499-506** Pack Version Record (2026-11-20)
-- **507-516** Version Dots on World and Pack Rows (2026-11-20)
+- **5-15** Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
+- **16-36** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
+- **37-45** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **46-54** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **55-62** Round 3 (2026-11-23), none of it run on hardware
+- **63-82** Jar-parity round 2 (2026-11-22)
+- **83-109** Jar-parity fixes (2026-11-22)
+- **110-140** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
+- **141-147** GUI scale row (2026-11-22)
+- **148-169** Snowballs, snow layers, ice (2026-11-20)
+- **170-191** Switch 2 build target (2026-11-19)
+- **192-199** Debug menu (2026-11-18)
+- **200-220** Performance mod ideas (2026-11-10)
+- **221-235** First Switch port (2026-10-25)
+- **236-245** Container pointer (2026-10-28)
+- **246-257** F5 views (2026-10-28)
+- **258-271** GitHub builds (2026-11-09)
+- **272-279** The first guest's nametag vanished against the sky (2026-11-09)
+- **280-287** Docking and undocking left the window part-filled (2026-11-09)
+- **288-306** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **307-331** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **332-368** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **369-408** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **409-451** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **452-459** Entity sync between consoles (2026-10-31)
+- **460-470** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **471-481** Guest fog follows the ground that has arrived (2026-11-20)
+- **482-490** Improved slabs, an Extra Setting (2026-11-20)
+- **491-500** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+- **501-509** World Version Records (2026-11-20)
+- **510-517** Pack Version Record (2026-11-20)
+- **518-527** Version Dots on World and Pack Rows (2026-11-20)
 
 ## `docs/entity-render-a1.1.2.md`
 

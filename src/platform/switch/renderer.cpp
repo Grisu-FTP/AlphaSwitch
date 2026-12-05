@@ -197,6 +197,7 @@ bool Renderer::loadPipeline(Pipeline* pipeline, const char* vertex, const char* 
     pipeline->uColour = uniformOf(program, "uColour");
     pipeline->uAlphaRef = uniformOf(program, "uAlphaRef");
     pipeline->uCloudUv = uniformOf(program, "uCloudUv");
+    pipeline->uCloudFade = uniformOf(program, "uCloudFade");
     pipeline->sAtlas = (uniformOf(program, "uAtlas") >= 0 || uniformOf(program, "uSource") >= 0)
                            ? 0
                            : -1;
@@ -333,16 +334,14 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
     skyVertexCount_ = render::buildSky(static_cast<mesh::DetailVertex*>(skyVerts_.data(0)), maxSky);
     skyVerts_.upload(0, usize(skyVertexCount_) * sizeof(mesh::DetailVertex));
 
-    // **The cloud grid is constant** -- see core/render/cloud_mesh.hpp -- so, like the
-    // sky, it is built once. The texture is filled by `setCloudSheet`.
+    // **The cloud grid changes only with the render distance** -- see
+    // core/render/cloud_mesh.hpp -- so it is built here and again by
+    // `setMeshDistance`. The texture is filled by `setCloudSheet`.
     if (!clouds_.create(texture::kCloudSheetEdge, texture::kCloudSheetEdge,
                         Texture::Tiling::Tiled)
-        || !cloudGrid_.create(usize(render::kCloudGridVertices) * sizeof(mesh::DetailVertex))) {
+        || !buildCloudGrid()) {
         return false;
     }
-    cloudGridVertices_ = render::buildCloudGrid(
-        static_cast<mesh::DetailVertex*>(cloudGrid_.data(0)), render::kCloudGridVertices);
-    cloudGrid_.upload(0, usize(cloudGridVertices_) * sizeof(mesh::DetailVertex));
 
     // **Every frame-built buffer, in one place.** Together they are a little
     // under a megabyte of memory -- two copies of some twenty-eight thousand
@@ -595,6 +594,40 @@ bool Renderer::setShadowSheet(const std::vector<u8>& rgba)
     return true;
 }
 
+void Renderer::setMeshDistance(int chunks)
+{
+    config_.meshDistance = chunks;
+    if (cloudGridRadius_ > 0) {
+        buildCloudGrid();  // a failure leaves no grid, and drawClouds draws none
+    }
+}
+
+bool Renderer::buildCloudGrid()
+{
+    const int radius = render::cloudGridRadius(float(config_.meshDistance) * 16.0f);
+    if (radius == cloudGridRadius_ && cloudGridVertices_ > 0) {
+        return true;
+    }
+    // Only a render distance change gets here, never a frame: the buffer grows
+    // to the largest grid asked for and stays.
+    const int needed = render::cloudGridVertices(radius);
+    if (needed > cloudGridCapacity_) {
+        cloudGridVertices_ = 0;
+        cloudGridRadius_ = 0;
+        cloudGridCapacity_ = 0;
+        if (!cloudGrid_.create(usize(needed) * sizeof(mesh::DetailVertex))) {
+            logPrintf("renderer: no room for a %d-slab cloud grid", radius);
+            return false;
+        }
+        cloudGridCapacity_ = needed;
+    }
+    cloudGridVertices_ = render::buildCloudGrid(
+        static_cast<mesh::DetailVertex*>(cloudGrid_.data(0)), cloudGridCapacity_, radius);
+    cloudGrid_.upload(0, usize(cloudGridVertices_) * sizeof(mesh::DetailVertex));
+    cloudGridRadius_ = cloudGridVertices_ > 0 ? radius : 0;
+    return cloudGridVertices_ > 0;
+}
+
 bool Renderer::setCloudSheet(const std::vector<u8>& rgba)
 {
     hasCloudSheet_ = rgba.size() == texture::kCloudSheetBytes && clouds_.valid();
@@ -697,6 +730,8 @@ void Renderer::shutdown()
     skyVerts_.destroy();
     cloudGrid_.destroy();
     cloudGridVertices_ = 0;
+    cloudGridRadius_ = 0;
+    cloudGridCapacity_ = 0;
     skyVertexCount_ = 0;
     blitVerts_.destroy();
     worldTarget_.destroy();
@@ -1605,6 +1640,12 @@ void Renderer::drawClouds()
         const float uv[4] = {frame.u0, frame.v0, frame.drawBottom ? 0.0f : 1.0f,
                              frame.drawTop ? 0.0f : 1.0f};
         gfx::uniform4(cloud_.uCloudUv, uv, 1);
+    }
+    if (cloud_.uCloudFade >= 0) {
+        const render::CloudFade fade = render::cloudFade(fogEnd, cloudGridRadius_);
+        const float span = fade.end - fade.start;
+        const float values[4] = {fade.start, fade.end, span > 0.0f ? 1.0f / span : 1.0f, 0.0f};
+        gfx::uniform4(cloud_.uCloudFade, values, 1);
     }
     if (cloud_.uColour >= 0) {
         gfx::uniform4(cloud_.uColour, cloudColour_, 1);

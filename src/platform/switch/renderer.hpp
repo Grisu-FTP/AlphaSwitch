@@ -217,8 +217,9 @@ public:
     // first world opens.
     void setPoolAllocator(const GlVboAllocator* allocator) { allocator_ = allocator; }
 
-    // The render distance in chunks, which places the fog and the far plane.
-    void setMeshDistance(int chunks) { config_.meshDistance = chunks; }
+    // The render distance in chunks, which places the fog and the far plane --
+    // and sizes the cloud grid, which is rebuilt here when that changes.
+    void setMeshDistance(int chunks);
     // **Where the fog ends, in chunks, when that is nearer than the render
     // distance** -- a guest whose host has not sent the far ground yet. 0 (the
     // default, and what every world that is not a remote one uses) means the
@@ -340,8 +341,8 @@ private:
         // the whole matrix on sky and outline, which draw once a frame.
         GLint uMvp = -1, uOrigin = -1, uFog = -1, uSeam = -1, uSeamDir = -1;
         GLint uFogColour = -1, uColour = -1, uAlphaRef = -1, uEye = -1;
-        // The cloud shader's second per-draw vec4; see shaders/cloud.vert.
-        GLint uCloudUv = -1;
+        // The cloud shader's second and third per-draw vec4s; see shaders/cloud.vert.
+        GLint uCloudUv = -1, uCloudFade = -1;
         // Texture units the program samples, or -1 for none.
         int sAtlas = -1, sLightmap = -1;
     };
@@ -379,6 +380,9 @@ private:
     void drawSky();
     // RenderGlobal.renderClouds, after the translucent pass. See core/render/cloud_mesh.hpp.
     void drawClouds();
+    // Builds the cloud grid for `config_.meshDistance` if its radius differs from
+    // the one built, growing the buffer when it must. False if that failed.
+    bool buildCloudGrid();
     // Falling snow in a `SnowCovered` world: `EntityRenderer.renderSnow` (iq.h). See core/render/snow_mesh.hpp.
     void drawSnow();
     // Entity shadows, before the entity pass: ak.c in the jar. See core/render/shadow_mesh.hpp.
@@ -444,11 +448,14 @@ private:
     Scratch shadowBuf_;
     bool shadowsOn_ = true;
     bool cloudsOn_ = true;
-    // clouds.png, from the pack; none without it. The grid never changes.
+    // clouds.png, from the pack; none without it. The grid changes only with
+    // the render distance (`buildCloudGrid`).
     Texture clouds_;
     bool hasCloudSheet_ = false;
     VertexStore cloudGrid_;
     int cloudGridVertices_ = 0;
+    int cloudGridRadius_ = 0;    // slabs each way the grid was built with; 0 = none
+    int cloudGridCapacity_ = 0;  // vertices `cloudGrid_` holds
     // snow.png from the pack, and the columns built for it each frame.
     Texture snowSheet_;
     bool hasSnowSheet_ = false;

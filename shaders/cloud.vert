@@ -1,7 +1,7 @@
 #version 300 es
 precision highp float;
 precision highp int;
-// The cloud layer: core/render/cloud_mesh's constant grid of 8 x 8 texel slabs,
+// The cloud layer: core/render/cloud_mesh's square grid of 8 x 8 texel slabs,
 // placed every frame by uniforms exactly as RenderGlobal.renderClouds places them
 // (a1.1.2_01, e.c(F)V). Positions are whole cloud units (x, z in texels of 12
 // blocks, y in blocks); the camera is the origin, so this takes the sky's
@@ -25,6 +25,10 @@ uniform vec4 uFog;
 out vec2 vUv;
 out float vShade;
 out float vFog;
+// The fragment's horizontal place relative to the eye, in blocks, for
+// cloud.frag's fade. Affine across a face, so interpolating it is exact where
+// a per-vertex distance across a 96-block slab would not be.
+out vec2 vFlat;
 
 void main()
 {
@@ -39,6 +43,7 @@ void main()
                   aPos.y + uOrigin.y - ny * kInset,
                   (aPos.z + uOrigin.z - nz * kInset) * 12.0, 1.0);
     vec4 clip = vec4(dot(uMvp[0], p), dot(uMvp[1], p), dot(uMvp[2], p), dot(uMvp[3], p));
+    vFlat = p.xz;
 
     float kind = aColour.g;
     bool skipped = (kind < 0.5 && uCloudUv.z > 0.5) || (kind > 0.5 && kind < 1.5 && uCloudUv.w > 0.5);

@@ -37,15 +37,40 @@ struct Writer {
 
 }  // namespace
 
-int buildCloudGrid(mesh::DetailVertex* out, int max)
+int cloudGridRadius(float fogEndBlocks)
+{
+    const float fadeEnd = fogEndBlocks * kCloudFadeEndScale;
+    int radius = 1;
+    while (cloudGridReach(radius) < fadeEnd) {
+        ++radius;
+    }
+    return radius;
+}
+
+CloudFade cloudFade(float fogEndBlocks, int radius)
+{
+    CloudFade fade;
+    const float reach = cloudGridReach(radius);
+    fade.end = fogEndBlocks * kCloudFadeEndScale;
+    fade.end = fade.end < reach ? fade.end : reach;
+    fade.end = fade.end > 1.0f ? fade.end : 1.0f;
+    fade.start = fade.end * (kCloudFadeStartScale / kCloudFadeEndScale);
+    return fade;
+}
+
+int buildCloudGrid(mesh::DetailVertex* out, int max, int radius)
 {
     constexpr int kSize = kCloudSlabTexels;  // iload 22
     constexpr int kThick = kCloudThickness;  // fload 5
-    constexpr int kRadius = 3;               // iload 23
+    if (radius < 1) {
+        return 0;
+    }
     Writer w{out, max};
 
-    for (int i26 = -kRadius + 1; i26 <= kRadius; ++i26) {
-        for (int i27 = -kRadius + 1; i27 <= kRadius; ++i27) {
+    // The jar runs -i23 + 1 .. i23 (iload 23 = 3): one slab more on the + side.
+    // Square about the eye instead; the wall tests below are the jar's.
+    for (int i26 = -radius; i26 < radius; ++i26) {
+        for (int i27 = -radius; i27 < radius; ++i27) {
             const int f28 = i26 * kSize;  // texels
             const int f29 = i27 * kSize;
             const int u0 = f28 * 2, u8 = (f28 + kSize) * 2;  // half texels

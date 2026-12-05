@@ -38,6 +38,14 @@ constexpr u32 kFillDisabled = 0xFF4A4A4Au;
 constexpr u32 kBevelLight = 0x30FFFFFFu;
 constexpr u32 kBevelDark = 0x40000000u;
 
+// The name on the title screen and the Info page: the Switch 2 build calls
+// itself by the name of its NRO.
+#ifdef __SWITCH2__
+constexpr const char* kAppName = "AlphaSwitch2";
+#else
+constexpr const char* kAppName = "AlphaSwitch";
+#endif
+
 // Row and button geometry in GUI pixels, 3DAlpha's numbers.
 constexpr int kButtonWidth = 220;
 constexpr int kMenuButtonHeight = 26;
@@ -2866,8 +2874,10 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // Headings, 3DAlpha's for each screen.
     switch (screen_) {
     case Screen::Title: {
-        gui.centredText(list, w / 2, 30, "AlphaSwitch", kInk, true, 3);
-        gui.centredText(list, w / 2, 72, mcver::kDisplay, kInkDim);
+        gui.centredText(list, w / 2, 30, kAppName, kInk, true, 3);
+        // **Top left, where a1.1.2 puts it**: under the logo the splash's
+        // lower-left end could cover it.
+        gui.text(list, 2, 2, mcver::kDisplay, kInkDim);
         if (!splash_.empty()) {
             // a1.1.2: bottom right of the logo, turned -20 degrees, pulsing once a second
             // between 1.7 and 1.8 times a size that fits the string into 100 + 32 units.
@@ -2876,7 +2886,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             const float t = float(ms % 1000) / 1000.0f * 6.2831853f;
             float f = 1.8f - std::fabs(std::sin(t) * 0.1f);
             f = f * 100.0f / float(gui.textWidth(splash_) + 32);
-            const float logoHalf = float(gui.textWidth("AlphaSwitch") * 3) * 0.5f;
+            const float logoHalf = float(gui.textWidth(kAppName) * 3) * 0.5f;
             gui.transformedText(list, float(w) * 0.5f + logoHalf - 16.0f, 54.0f, splash_,
                                 0xFFFFFF00u, f, -20.0f);
         }
@@ -3030,7 +3040,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         // The licences, scrolled a line at a time.
         std::vector<std::string> lines;
         const int wrapWidth = w - 40;
-        gui.wrap(std::string("AlphaSwitch ") + about::kVersion + "\n\n" + about::kDisclaimer + "\n\n"
+        gui.wrap(std::string(kAppName) + " " + about::kVersion + "\n\n" + about::kDisclaimer + "\n\n"
                      + about::kLicence,
                  wrapWidth, &lines);
         for (const about::Credit& credit : about::credits()) {

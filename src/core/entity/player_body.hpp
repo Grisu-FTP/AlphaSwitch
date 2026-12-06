@@ -430,8 +430,7 @@ struct PlayerBody {
     // world and this is where the world is.
     block::BlockId stepSoundDue = block::kAir;
 
-    // **The cell whose the block's walked-on hook this move earned**, and
-    // whether
+    // **The cell whose `Block.onEntityWalking` this move earned**, and whether
     // there was one. The same footstep `stepSoundDue` came from -- one `if` in
     // `moveEntity` pays out both -- but it is a separate field because the two
     // do not always agree: a liquid underfoot silences the sound and snow on
@@ -531,7 +530,7 @@ struct PlayerBody {
     bool handleWaterMovement(const tick::TickWorld& world);
     bool inLava(const tick::TickWorld& world) const;
 
-    // `EntityLiving`'s method -- **isOnLadder**, and it looks at two cells rather than one: the cell at the
+    // **`EntityLiving.isOnLadder`**, and it looks at two cells rather than one: the cell at the
     // feet and the one above it.
     //
     // The second half is the one that matters to a player: a body is 1.8 tall

@@ -252,14 +252,10 @@ struct VisibleSet {
     int rejectedByHorizon = 0;
 
     // **The walk's scratch, owned by the set it fills** rather than kept in
-    // function statics. They were `static thread_local` -- one copy per
-    // calling thread, so a worker and the main thread could both walk -- and
-    // the Wii U's RPX format has no thread-local storage at all: elf2rpl
-    // rejects the TLS relocations outright. Every caller already owns its
-    // VisibleSet, so this is the same isolation without the TLS, and it still
-    // keeps its capacity across frames. clear() leaves it alone on purpose.
-    //
-    // `visited` holds a stamp, not a flag -- see buildVisibleSet.
+    // function statics: every caller already owns its VisibleSet, so this is one
+    // copy per walker, and it keeps its capacity across frames. clear() leaves
+    // it alone on purpose. `visited` holds a stamp, not a flag -- see
+    // buildVisibleSet.
     std::vector<u16> visited;
     std::vector<VisibleWalkStep> queue;
     u16 visitStamp = 0;

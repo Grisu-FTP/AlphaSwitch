@@ -32,9 +32,8 @@ namespace {
 using block::BlockId;
 using block::TickBehaviour;
 
-// `World`'s method -- **World.canBlockBePlacedAt**, which is not the same method
-// as the block's own placement condition and is the one a placement actually
-// asks:
+// **`World.canBlockBePlacedAt`**, which is not the same method
+// as `Block.canPlaceBlockAt` and is the one a placement actually asks:
 //
 // The world's placement test runs three checks in order. If the block has a collision box and a blocking entity overlaps it, placement fails (the box check is skipped for blocks flagged to ignore it). If the target cell holds water, lava, fire or snow, placement succeeds whatever the block's own condition says. Otherwise it needs a real block id, an empty cell, and the block's own placement condition to agree.
 //
@@ -175,8 +174,7 @@ bool useSign(tick::TickWorld& world, const entity::RayHit& hit, float yawDegrees
     const int y = hit.placeY();
     const i32 z = hit.placeZ();
 
-    // The cell has to be free. the block's own placement condition is "air or
-    // something
+    // The cell has to be free. `Block.canPlaceBlockAt` is "air or something
     // that gets replaced", which is what `canBePlacedAt` already answers.
     BlockId placed = block::kAir;
     u8 metadata = 0;
@@ -280,7 +278,7 @@ bool useSlabImproved(tick::TickWorld& world, BlockId placed, const entity::RayHi
     return true;
 }
 
-// `ItemBlock`'s method -- ItemBlock.onItemUse, which every ordinary item
+// `ItemBlock.onItemUse`, which every ordinary item
 // in the hand goes through.
 bool useBlock(tick::TickWorld& world, BlockId placed, const entity::RayHit& hit,
               const AABB& playerBox, const Effects& effects)
@@ -358,8 +356,7 @@ bool useBlock(tick::TickWorld& world, BlockId placed, const entity::RayHit& hit,
 //     bit 2. It is what makes a pair of doors meet in the middle.
 //
 // There is no `checkIfAABBIsClear` here, which is not an omission: ItemDoor
-// asks the block's own placement condition directly and never the world's
-// placement test,
+// asks `Block.canPlaceBlockAt` directly and never the world's placement test,
 // so a1.1.2 lets you close a door on yourself.
 bool useDoor(tick::TickWorld& world, BlockId door, const entity::RayHit& hit,
              float yawDegrees, const Effects& effects)
@@ -515,7 +512,7 @@ bool useHoe(tick::TickWorld& world, const entity::RayHit& hit, const Effects& ef
 
 // ------------------------------------------------------------------ the seeds
 
-// a method of another original class -- **ItemSeeds.onItemUse**, which is seven lines
+// **`ItemSeeds.onItemUse`**, which is seven lines
 // and one of them is missing a test: planting writes the crop one cell above the
 // farmland, and decrements the stack, with no check of what is already there.
 //
@@ -550,7 +547,7 @@ bool useSeeds(tick::TickWorld& world, BlockId crop, const entity::RayHit& hit)
     return true;
 }
 
-// `ItemRecord`'s method -- **ItemRecord.onItemUse**, which is seven lines
+// **`ItemRecord.onItemUse`**, which is seven lines
 // and is the only way a disc gets into a jukebox: an empty jukebox gets the record's id
 // as metadata and starts it playing, and the stack shrinks by one.
 //
@@ -582,7 +579,7 @@ bool useRecord(tick::TickWorld& world, ItemId held, const char* track,
 // original the two are different objects for exactly that reason.
 JavaRandom itemRand{0};
 
-// `ItemFlintAndSteel`'s method -- **ItemFlintAndSteel.onItemUse**, and it is not
+// **`ItemFlintAndSteel.onItemUse`**, and it is not
 // an `ItemBlock` at all. The whole method: find the target cell from the face, and if it
 // is air play the ignite sound and set fire there; the tool is damaged either way.
 //
@@ -890,9 +887,9 @@ ItemUse useItem(tick::TickWorld& world, ItemId held, double eyeX, double eyeY, d
     // a method of another original class's three steps in its order: take an arrow, play `random.bow`,
     // spawn one `EntityArrow`. **The first is not done here** -- see
     // core/entity/arrow.hpp: this build has no stack depletion anywhere, so
-    // requiring ammunition would be the one place a Creative hand was a stock
+    // is a catalogue rather than a stock. The player gets it back by walking
     // rather than a catalogue. The pitch is the original's,
-    // `1 / (rand * 0.4 + 0.8)`.
+    // original's, `1 / (rand * 0.4 + 0.8)`.
     if (heldDef.spawns == SpawnsEntity::Arrow) {
         if (effects.entities.arrows == nullptr) {
             return ItemUse{false, held};

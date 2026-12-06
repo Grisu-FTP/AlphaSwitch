@@ -63,9 +63,8 @@ float strVsBlock(ItemId held, block::BlockId block)
 
 float playerStrVsBlock(ItemId held, block::BlockId block, bool eyeInWater, bool onGround)
 {
-    // `EntityPlayer`'s method: the break-speed rule: the held item's strength against the
-    // block, divided by 5 while the player's head is in water, and by 5 again
-    // while not on the ground
+    // `EntityPlayer.getCurrentPlayerStrVsBlock`: `f = inventory.getStrVsBlock(block); if (isInsideOfMaterial
+    // (water)) f /= 5; if (!onGround) f /= 5;`
     float f = strVsBlock(held, block);
     if (eyeInWater) {
         f /= 5.0f;

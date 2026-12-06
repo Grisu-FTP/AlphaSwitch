@@ -30,6 +30,11 @@
 
 namespace mc::net::ac {
 
+// **The game tag this console's sessions are filed under** -- "3ds", "wiiu" or
+// "switch". Cross-play is allowed, and a player should still be able to see
+// what they are joining. Each port defines it in src/platform/port/port.cpp.
+extern const char kGameTag[];
+
 // The socket, as core is willing to see one: two calls that never block and an
 // address this console believes it has. One implementation is a BSD socket, the
 // other is the test's.

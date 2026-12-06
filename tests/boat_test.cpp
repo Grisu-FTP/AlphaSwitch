@@ -521,7 +521,7 @@ TEST(a_boat_taken_over_from_the_wire_stays_on_the_ground_rather_than_sinking_a_b
     host.at(0).entityId = 70;
     CHECK(host.driveElsewhere(70, 9));
     CHECK(host.placeRemote(70, host[0].x, wire, host[0].z, host[0].yaw));
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 40; ++i) {
         host.tick(scene.w(), VehicleRider{});
     }
     CHECK(std::abs(host[0].y - wire) < 1e-9);

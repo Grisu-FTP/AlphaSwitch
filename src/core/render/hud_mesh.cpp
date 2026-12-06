@@ -79,15 +79,13 @@ int buildHud(const HudInput& in, mesh::DetailVertex* out, int maxVertices)
                             ? hudPixels(centre + 91) - kCellUnits
                             : hudPixels(in.screenWidth - kHudMargin) - kCellUnits;
 
-    // the heart-flash test (the hearts-life counter divided by 3 is odd, and never while
-    // it is below 10)
+    // `boolean flag = player.heartsLife / 3 % 2 == 1; if (heartsLife < 10) flag = false;`
     bool flash = (in.hurtResistant / 3) % 2 == 1;
     if (in.hurtResistant < 10) {
         flash = false;
     }
 
-    // seeding the random with the update counter times 312871 (an int product
-    // that wraps) -- an int product, wrapped,
+    // `rand.setSeed((long)(updateCounter * 312871))` -- an int product, wrapped,
     // then widened.
     JavaRandom rand(i64(i32(in.updateCounter * 312871u)));
 

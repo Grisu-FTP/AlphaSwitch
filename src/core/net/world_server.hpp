@@ -104,10 +104,9 @@ public:
     // the neighbour updates and the lighting all happen once, here.
     //
     // **`heldItem` is what decides whether anything drops**, and leaving it out
-    // is what made a guest's mining drop nothing at all. `TileEntitySignRenderer`'s method in the
-    // 0.2.1 server ends the harvest call made only after a successful removal
-    // by a player who can harvest it, so the drop is the digger's tool's, not
-    // the
+    // is what made a guest's mining drop nothing at all. `ItemInWorldManager.tryHarvestBlock` in the
+    // 0.2.1 server ends `if (removed && player.canHarvestBlock(block))
+    // block.harvestBlock(...)`, so the drop is the digger's tool's, not the
     // host's -- stone under a bare hand leaves nothing and under a pickaxe
     // leaves cobblestone, decided here because the guest's world has no item
     // entities of its own. It is `player.heldItem`, which the guest keeps

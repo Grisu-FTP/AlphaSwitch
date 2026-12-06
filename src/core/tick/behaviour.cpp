@@ -57,9 +57,8 @@ bool flowerGround(BlockId ground)
            ground == id(mcver::Block::Farmland);
 }
 
-// a method of another original class -- BlockMushroom overrides it with a plain lookup into
-// the original's per-id opaque-cube table, the array and not the live method.
-// That is why a
+// `BlockFlower.canThisPlantGrowOnThisBlockID` -- BlockMushroom overrides it with a plain lookup into
+// `Block.opaqueCubeLookup`, the array and not the live method. That is why a
 // mushroom will sit on a leaf block; see the note on BlockDef::opaqueCube.
 bool mushroomGround(BlockId ground) { return block::def(ground).opaqueCube; }
 
@@ -215,7 +214,7 @@ bool torchFloorHolds(const TickWorld& world, i32 x, int y, i32 z)
            && (world.dataAt(x, y - 1, z) & block::kSlabTopBit) != 0;
 }
 
-// `BlockTorch`'s method -- BlockTorch.canPlaceBlockAt: any of the five faces that
+// `BlockTorch.canPlaceBlockAt`: any of the five faces that
 // is an opaque cube will hold it. The sixth, the ceiling, will not.
 bool torchHasSupport(const TickWorld& world, i32 x, int y, i32 z)
 {
@@ -404,7 +403,7 @@ void farmlandTick(TickWorld& world, i32 x, int y, i32 z, JavaRandom& rand)
     world.setBlockWithNotify(x, y, z, id(mcver::Block::Dirt));
 }
 
-// `BlockFarmland`'s method -- BlockFarmland.onEntityWalking, and the whole of it
+// `BlockFarmland.onEntityWalking`, and the whole of it
 // is one roll in four: a quarter of the time the farmland turns back to dirt.
 //
 // **Nothing else is in it in a1.1.2.** No fall-distance test -- the version
@@ -433,7 +432,7 @@ bool canFallInto(const TickWorld& world, i32 x, int y, i32 z)
     return isLiquid(below);
 }
 
-// `BlockSand`'s method -- tryToFall, and **both of its branches**: if the cell below is free
+// `BlockSand.tryToFall`, and **both of its branches**: if the cell below is free
 // it spawns a falling block, or, while a chunk is populated, falls it to rest in place.
 //
 // `fallInstantly` is a static on BlockSand, set while a chunk is populated, and
@@ -497,10 +496,11 @@ int leafReach(const TickWorld& world, i32 x, int y, i32 z, int best, BlockId sel
 // **The budget is not optional.** Two adjacent leaf blocks can each decide the
 // other needs re-running, so the walk has to be bounded or a canopy overflows
 // the stack -- and on a 3DSX the main thread gets 32 KB that nothing in the
-// binary can enlarge. The original bounds it the same way, with a field of another original class: a
-// counter on the shared Block object, the counter that stops after 100 uses,
-// reset on a
-// neighbour change and in `updateTick`'s metadata-0 branch (checked against the jar). Copied as a shared counter, the same way the original does it.
+// binary can enlarge. The original bounds it the same way, with a
+// counter on the shared `BlockLeaves` object, `if (counter++ >= 100) return;`, reset at
+// the entry points. That is copied exactly, as a budget threaded through the
+// walk rather than as a field, because a field shared by every leaf in the
+// world is the one part of it that is an artefact of Java rather than a rule.
 constexpr int kLeafPassBudget = 100;
 
 // The original's counter is one field on the shared Block object. It is zeroed by the
@@ -548,7 +548,7 @@ void leafPass(TickWorld& world, i32 x, int y, i32 z, BlockId self)
     }
 }
 
-// a method of another original class.
+// `BlockLeaves.updateTick`.
 void leavesTick(TickWorld& world, i32 x, int y, i32 z, BlockId self, JavaRandom& rand)
 {
     const u8 md = world.dataAt(x, y, z);
@@ -1307,8 +1307,7 @@ bool blockActivated(TickWorld& world, i32 x, int y, i32 z)
     case TickBehaviour::Chest:
         return chestActivated(world, x, y, z);
     case TickBehaviour::Workbench:
-        // a method of another original class -- opening the workbench screen and reporting
-        // the click as used
+        // `BlockWorkbench.blockActivated` -- `player.displayWorkbenchGUI(); return true;`
         world.openContainer(TickWorld::ContainerKind::Workbench, x, y, z);
         return true;
     case TickBehaviour::Furnace:

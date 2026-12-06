@@ -70,7 +70,8 @@ void dropBlockAsItem(TickWorld& world, i32 x, int y, i32 z, block::BlockId self,
 // not this, so a layer that falls off or melts still leaves nothing.
 void harvestBlockDrop(TickWorld& world, i32 x, int y, i32 z, block::BlockId self, u8 metadata);
 
-// `Block`'s method -- **onBlockDestroyedByPlayer**, the hook a method of another original class
+// **`Block.onBlockDestroyedByPlayer`**, the hook
+// `PlayerController.onPlayerDestroyBlock`
 // runs on the block it has just written to air, with the metadata it read
 // before the write.
 //

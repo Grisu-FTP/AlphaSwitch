@@ -19,6 +19,7 @@
 // sees the same tick's motion, and the click that hits or interacts with an
 // entity instead of the block behind it.
 
+#include "core/gui/record_message.hpp"
 #include "core/audio/sound_engine.hpp"
 #include "core/entity/item_entity.hpp"
 #include "core/entity/player_body.hpp"
@@ -308,9 +309,8 @@ public:
     // inside an opaque block (that block's side-2 texture), or -1 when it is not.
     int insideBlockTile() const;
     // `GuiIngame.recordPlayingMessage`: "Now playing: C418 - <track>" for 60
-    // ticks after a jukebox starts a record, empty otherwise.
-    const char* recordMessage() const { return recordMessage_; }
-    int recordMessageTicks() const { return recordMessageTicks_; }
+    // ticks after a jukebox starts a record. See core/gui/record_message.hpp.
+    const gui::RecordMessage& recordMessage() const { return recordMessage_; }
     // Bumped whenever the inventory changes, so the HUD knows to redraw it.
     u32 inventorySerial() const { return inventorySerial_; }
     bool dead() const { return !vitals_.alive(); }
@@ -374,8 +374,7 @@ private:
     static void playTickSound(void* ctx, const char* key, double x, double y, double z,
                               float volume, float pitch);
     static void playRecordSound(void* ctx, const char* track, i32 x, int y, i32 z);
-    char recordMessage_[64] = {};
-    int recordMessageTicks_ = 0;
+    gui::RecordMessage recordMessage_;
     // `EntityPlayer`'s method, `EntityPlayer`'s method and `EntityPlayer`'s method arriving here: a container
     // block took a click and wants its screen. See `ContainerRequest`.
     static void requestContainer(void* ctx, tick::TickWorld::ContainerKind kind, i32 x, int y,

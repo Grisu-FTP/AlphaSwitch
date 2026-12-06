@@ -23,8 +23,7 @@
 
 namespace mc::entity {
 
-// `damage += i * 10`, the damage threshold test at 40 and `timeSinceHit = 10`
-// -- the
+// `damage += i * 10`, `if (damage > 40) ...` and `timeSinceHit = 10` -- the
 // scale an `attackEntityFrom` argument is multiplied by, the counter it has to
 // pass to break the vehicle, and how long the renderer rocks a struck one for.
 //
@@ -50,7 +49,7 @@ struct VehicleRider {
 // its own `yOffset`, which is the rider's business and not the vehicle's.
 //
 // **The same three numbers say where a rider lands when it gets off**, which
-// is the tail of `Entity`'s method -- mountEntity, called with the vehicle you are
+// is the tail of `Entity.mountEntity`, called with the vehicle you are
 // already on, which is how a1.1.2 dismounts: the rider is placed at the vehicle's x/z,
 // at the top of its box, keeping its own yaw and pitch,
 //

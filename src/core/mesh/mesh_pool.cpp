@@ -1,3 +1,6 @@
+// Section meshing on a worker thread: slots filled on the caller's thread, meshed on
+// the worker, collected and uploaded by the caller. See mesh_pool.hpp.
+
 #include "core/mesh/mesh_pool.hpp"
 
 namespace mc::mesh {

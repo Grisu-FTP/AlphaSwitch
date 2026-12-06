@@ -36,8 +36,7 @@ constexpr float kLavaRiseDecay = 0.06f;
 constexpr double kLavaSpawnChance = 0.005;
 constexpr float kLavaSpawnHeight = 1.5f;
 
-// a sine-based wobble scaled by 1.2 in the two lava class files -- how far
-// the
+// a sine-based wobble scaled by 1.2 in the two lava class files -- how far the
 // sample square is displaced, in whole cells, before the nine-cell blur reads
 // it. It is a sine of the *other* axis, so the displacement of a row and the
 // displacement of a column are out of phase and the field turns.

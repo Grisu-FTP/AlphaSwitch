@@ -71,8 +71,7 @@ public:
     void update() { prevProgress_ = progress_; }
 
     // The crack drawn over the block this frame -- `RenderGlobal`'s
-    // the damage partial time times 10, truncated, where the partial time is
-    // a method of another original class's
+    // `(int)(damagePartialTime * 10)`, where the partial time is `PlayerControllerMP.setPartialTime`'s
     // interpolation -- or -1 for none.
     int crackStage(float partial) const;
 

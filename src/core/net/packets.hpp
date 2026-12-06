@@ -237,7 +237,7 @@ Packet makePositionLook(double x, double feetY, double eyeY, double z, float yaw
 Packet makeDig(int status, i32 x, int y, i32 z, int face);
 Packet makePlace(int itemId, i32 x, int y, i32 z, int face);
 // **A right click with nothing under the crosshair, from a guest of this
-// family** -- 3DAlpha's, and the same bytes. a1.1.2's `Minecraft.clickMouse`
+// family.** a1.1.2's `Minecraft.clickMouse`
 // hands such a click straight to `ItemStack.useItemRightClick` and never to the
 // controller, so a bow shot never reaches the server: the arrow lives in the
 // shooter's world alone and nobody else ever sees it. A guest says it with the
@@ -256,8 +256,11 @@ bool isUseItem(const Packet& place);
 inline constexpr int kPlaceOnCell = kUseItemFace;
 
 // **The object type an arrow is announced under**, in a Vehicle Spawn from a
-// host of this family -- 3DAlpha's number, the one later versions gave
-// `EntityArrow`, so an arrow crosses between a Wii U, a Switch and a 3DS.
+// host of this family. a1.1.2's `NetClientHandler.handleVehicleSpawn` knows 1 (boat) and 10-12 (carts) only;
+// 60 is the number later versions gave `EntityArrow`, and it is used here at the
+// packet's own shape so nothing new has to be parsed. A host sends it only to its
+// own guests, never to a Java client. Every port uses the same number, so an
+// arrow crosses between them.
 inline constexpr int kObjectArrow = 60;
 
 // **A snowball's Vehicle Spawn type**, a1.1.2's own: `EntitySnowball` is announced

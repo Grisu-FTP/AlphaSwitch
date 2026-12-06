@@ -128,7 +128,8 @@ struct FireScene {
 //
 // With a `view`, the flames follow their entity's own draw: in the frustum, and
 // within a1.1.2's distance for that kind of entity when the view carries the
-// eye (entity_view.hpp).
+// eye (entity_view.hpp) -- so nothing burns in the distance with no entity
+// inside the fire, and a dropped stack's flames stop where the stack does.
 //
 // **The stack stands on the entity's `posY`**, which is not the same place for
 // everything here: a mob's is its feet, and for the five entities whose

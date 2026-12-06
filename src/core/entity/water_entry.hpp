@@ -5,8 +5,8 @@
 // entity tick that every pool here shares and that none of them had, which is
 // why it lives in a header of its own rather than in any one of them.
 //
-// **Which entities splash is derived, not assumed.** `Entity`'s method -- onUpdate on
-// the base class -- is one line, `y()`, so an entity reaches this branch
+// **Which entities splash is derived, not assumed.** `Entity.onUpdate` on
+// the base class is one line, `onEntityUpdate()`, so an entity reaches this branch
 // exactly when its own `onUpdate` calls `super.onUpdate()`. Disassembling the
 // eight entity classes this port has says that is `EntityLiving` (so the player and all
 // four animals), `EntityItem` (the dropped item), `EntityArrow` (the arrow) and `EntityBoat` (the boat).

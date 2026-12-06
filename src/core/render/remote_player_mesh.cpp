@@ -131,8 +131,9 @@ bool appendPlayerBody(const net::RemotePlayer& player, const net::PlayerSkins* s
     }
     passes->bodyCount += written;
 
-    // **Worn armour**, `RenderPlayer`'s method: the same posed biped, grown, off the
-    // armour sheet. It is hurt-tinted with the body.
+    // **Worn armour**, `RenderPlayer.setArmorModel`: the same posed biped, grown, off the
+    // armour sheet. It is hurt-tinted with the body, and in the body's entity
+    // encoding, so it reaches as far as the body does.
     if (passes->armour != nullptr) {
         const int count = buildPlayerArmour(parts, player.armour, place,
                                             passes->armour + passes->armourCount,

@@ -5,7 +5,7 @@
 #include "core/net/server_list.hpp"
 #include "core/settings/sensitivity.hpp"
 #include "core/texture/background.hpp"
-#include "core/util/about.hpp"
+#include "platform/port/about.hpp"
 #include "core/util/game_version.hpp"
 #include "core/util/java_random.hpp"
 #include "core/texture/atlas_image.hpp"

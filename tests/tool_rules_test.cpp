@@ -87,21 +87,18 @@ TEST(relative_hardness_is_the_jars_three_lines)
     CHECK(std::isinf(item::relativeHardness(0, b(Block::Torch), false, true)));
 }
 
-TEST(stairs_take_their_model_blocks_hardness_not_a_torchs)
+TEST(stairs_take_their_models_hardness_not_a_torchs)
 {
-    // BlockStairs never calls setHardness itself; the jar's constructor
-    // forwards its model block's value instead (cobblestone/planks, both
-    // 2.0F). Missing that forwarding leaves hardness at the generated
-    // table's zero default, which relativeHardness treats as infinite --
-    // the torch case -- and every stair breaks in one hit.
-    CHECK(!std::isinf(
-        item::relativeHardness(0, b(Block::CobblestoneStairs), false, true)));
-    CHECK_EQ(double(item::relativeHardness(0, b(Block::CobblestoneStairs), false, true)),
-             double(item::relativeHardness(0, b(Block::Cobblestone), false, true)));
-    CHECK(!std::isinf(
-        item::relativeHardness(0, b(Block::WoodenStairs), false, true)));
-    CHECK_EQ(double(item::relativeHardness(0, b(Block::WoodenStairs), false, true)),
-             double(item::relativeHardness(0, b(Block::Planks), false, true)));
+    // BlockStairs forwards setHardness/setResistance from the model block in
+    // its own constructor rather than the static initialiser's setter chain,
+    // so a naive read of the chain leaves it at the same default a torch
+    // gets -- zero, which relativeHardness treats as an instant break.
+    CHECK_EQ(double(block::def(b(Block::CobblestoneStairs)).hardness),
+             double(block::def(b(Block::Cobblestone)).hardness));
+    CHECK_EQ(double(block::def(b(Block::WoodenStairs)).hardness),
+             double(block::def(b(Block::Planks)).hardness));
+    CHECK(!std::isinf(item::relativeHardness(0, b(Block::CobblestoneStairs), false, true)));
+    CHECK(!std::isinf(item::relativeHardness(0, b(Block::WoodenStairs), false, true)));
 }
 
 TEST(digging_under_water_or_off_the_ground_is_five_times_slower_each)

@@ -12,6 +12,7 @@
 // 3DAlpha's 3 x 5 digits until the pack font can draw them.
 
 #include "core/gui/chat_log.hpp"
+#include "core/gui/record_message.hpp"
 #include "core/item/inventory.hpp"
 #include "core/util/types.hpp"
 #include "platform/switch/gpu.hpp"
@@ -50,9 +51,8 @@ struct HudState {
     u32 ticks = 0;  // `GuiIngame`'s field, the overlay's update counter
     float partial = 0.0f;  // the frame's tick fraction, for the pickup pop
     // The record-playing text (`GuiIngame.recordPlayingMessage` and its
-    // countdown, 60 ticks), empty for none.
-    const char* recordMessage = "";
-    int recordTicksLeft = 0;
+    // countdown, 60 ticks), null for none.
+    const gui::RecordMessage* record = nullptr;
     const item::Inventory* inventory = nullptr;
     u32 inventorySerial = 0;
 };

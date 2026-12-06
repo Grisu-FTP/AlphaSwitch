@@ -569,3 +569,60 @@ version than this build, green = newer**; same version or no record = no dot. `M
 formerly reserved word (`ManifestSummary::savedVersion`, `encodeGameVersion`), so the list still never inflates level.dat
 and the manifest format did not change. Version logic is `core/util/game_version.*`. Host tests pass; **menu.cpp only
 syntax-checked on the host, never run on a console**.
+
+## One core for both ports (2026-12-06)
+
+`src/core`, `src/impl` and `tests/` are now **byte-identical with 3DAlpha's**, apart from
+`tests/about_test.cpp`. They are ready to become one Git submodule; the submodule itself is not
+created. Host suite 2,282/2,282 (sanitized); Switch and Switch 2 builds pass. **Not run on
+hardware.**
+
+**Per-port values moved out of core** into `src/platform/port/`, globbed into `3dalpha_core` as
+`PORT_SOURCES`:
+
+- `port.cpp`: `settings::kSettingsPath` (`sdmc:/alpha/settings.ini`) and `net::ac::kGameTag`
+  (`switch`).
+- `about.*`, moved from `core/util/` with `git mv` (the rename is staged).
+
+**Settings core leaves to the port; the Switch keeps the defaults:**
+
+- Isometric icon cubes (`gui::setIconCubeHalfWidth`; the 3DS widens them for its 24-pixel
+  icons).
+- No pathfinder ceiling (`PathFinder::setNodeLimit`; the 3DS sets 1,024).
+- The renderer's own mob budget.
+
+**From 3DAlpha, now in this core:**
+
+- Movement prediction for remote players and mobs (`core/entity/server_track`).
+- The random-tick table.
+- The old world settings move.
+- Faster noise and ore generation.
+- Background effect preloading (`core/audio/sample_stage`).
+- The shared "Now playing" helper (`core/gui/record_message`), which `game.cpp` and `hud.cpp`
+  now use in place of their own copy.
+
+**Platform changes here:**
+
+- **Effects decode in the background.** `App::init` decodes `random.click`, the only sound a
+  menu plays, then `startPreload(&preloadEffects, WorkerRole::Io)`. Every other effect key (block
+  and mob sounds included) decodes on the I/O worker while the menu is up, and
+  `sound_->update()` commits it a frame at a time.
+  - The I/O role, not the audio one: on Switch 1 the mixer runs at the audio role's priority on
+    the same core and must not wait behind a decoder.
+  - Both loading screens wait for any tail (`soundsLoading()`), so no effect is silent in a
+    world.
+  - With no worker it decodes inline, as before.
+- Record message: `Game::recordMessage()` returns a `gui::RecordMessage`, and
+  `HudState::record` points at it.
+
+**3DAlpha took from here:**
+
+- `e501094`'s entity units, which replace its `entity_range.hpp`. Its PICA detail shader
+  decodes them behind a bool uniform.
+- The stairs' resistance in `blocks.json` and `extract_blocks.py`. 3DAlpha had divided the
+  model's setter value by three a second time.
+- The superset storage, streamer, chunk cache, HUD and diagnostics code.
+
+**Still different outside `src/platform`:** the packaging in `tools/`, `data/fonts`, and the
+docs. The generated game headers are identical.
+

@@ -26,7 +26,7 @@
 // metadata column: sand and gravel are the only two blocks that fall, and
 // neither uses its metadata.
 //
-// The tick, as read from a method of another original class. The cell it is in is cleared if it still holds the
+// The tick, as read from `EntityFallingSand.onUpdate`. The cell it is in is cleared if it still holds the
 // block. On landing it damps its motion and dies, then re-places the block, or drops it
 // as an item if the cell refuses; airborne for more than 100 ticks it drops as an item.
 //
@@ -61,8 +61,7 @@ namespace mc::entity {
 inline constexpr double kFallingBlockSize = 0.98000001907348633;   // (double)0.98f
 inline constexpr double kFallingBlockHalf = kFallingBlockSize / 2.0;
 
-// the per-tick drop in vertical speed of 0.04 and `*= 0.98`. Both are the
-// class file's own literals: the
+// `motionY -= 0.04` and `*= 0.98`. Both are the class file's own literals: the
 // pull is a float widened and the drag is the double `0.9800000190734863`.
 inline constexpr double kFallingBlockPull = 0.03999999910593033;
 inline constexpr double kFallingBlockDrag = 0.9800000190734863;

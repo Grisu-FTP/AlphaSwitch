@@ -105,30 +105,40 @@ bool same(const std::vector<u8>& got, const u8* expected, usize size)
 
 #define CHECK_SENT(transport, vector) CHECK(same((transport).last(), vector, sizeof(vector)))
 
-// **One of the server's vectors that carries the game label, with this port's name in it.** The server
-// prints its vectors with the game label `3ds`; this build says `switch` (so a
-// player browsing sessions sees what they are joining), and that is the only
-// byte range that differs. Everything else is still the server's own bytes.
-std::vector<u8> asSwitch(const u8* vector, usize size)
+// The server's List Sessions with its game filter taken off: the header and
+// token are its bytes, and the optional string after them is absent (0).
+std::vector<u8> unfiltered(const u8* vector, usize size)
+{
+    const usize header = size - 6;  // 0x01, then u16 length 3, then "3ds"
+    std::vector<u8> out(vector, vector + header);
+    out.push_back(0x00);
+    return out;
+}
+
+#define CHECK_SENT_BYTES(transport, bytes) \
+    CHECK(same((transport).last(), (bytes).data(), (bytes).size()))
+
+// **One of the server's vectors that carries the game label, with this port's
+// tag in it.** The server prints its vectors with the label `3ds`; a port files
+// its sessions under its own `kGameTag` (so a player browsing sessions sees
+// what they are joining), and that is the only byte range that differs.
+// Everything else is still the server's own bytes. On a 3DS it is the vector.
+std::vector<u8> asThisPort(const u8* vector, usize size)
 {
     std::vector<u8> out(vector, vector + size);
     const u8 from[] = {0x00, 0x03, '3', 'd', 's'};
-    const u8 to[] = {0x00, 0x06, 's', 'w', 'i', 't', 'c', 'h'};
+    const usize tagLength = std::strlen(kGameTag);
+    std::vector<u8> to = {u8(tagLength >> 8), u8(tagLength & 0xFF)};
+    to.insert(to.end(), kGameTag, kGameTag + tagLength);
     for (usize i = 0; i + sizeof(from) <= out.size(); ++i) {
         if (std::memcmp(&out[i], from, sizeof(from)) == 0) {
             out.erase(out.begin() + long(i), out.begin() + long(i + sizeof(from)));
-            out.insert(out.begin() + long(i), to, to + sizeof(to));
+            out.insert(out.begin() + long(i), to.begin(), to.end());
             break;
         }
     }
     return out;
 }
-
-#define CHECK_SENT_SWITCH(transport, bytes)                                   \
-    do {                                                                       \
-        const std::vector<u8> expected_ = asSwitch(bytes, sizeof(bytes));        \
-        CHECK(same((transport).last(), expected_.data(), expected_.size()));   \
-    } while (0)
 
 const Endpoint kServer = v4(203, 0, 113, 1, kDefaultPort);
 
@@ -228,10 +238,10 @@ TEST(a_login_is_a_hello_then_the_challenge_signed_with_the_consoles_key)
 // namespace for gets in at all.
 TEST(a_login_that_names_no_port_logs_in_as_other)
 {
-    const u8 bytes[kOtherDeviceIdBytes] = {0x3f, 0x9a, 0x1c, 0x0e, 0x8b, 0x7d, 0x4a, 0x2f,
-                                           0x6c, 0x5e, 0x0d, 0x1b, 0x7a, 0x8f, 0x2e, 0x40};
+    // The server's vector spells the identity out; this build has no reason to
+    // mint `other:` identities itself.
     Login login = vectorLogin();
-    login.identity = otherDeviceIdentity(bytes);
+    login.identity = "other:u-3f9a1c0e8b7d4a2f6c5e0d1b7a8f2e40";
     login.port.clear();
 
     FakeTransport transport;
@@ -783,7 +793,7 @@ TEST(hosting_listing_and_joining_are_the_servers_own_bytes)
     // characters its host reads out, not walked into off a public list.
     client.hostSession("New World", 4, true);
     client.pump(10);
-    CHECK_SENT_SWITCH(transport, test::kAcHostSession);
+    CHECK_SENT_BYTES(transport, asThisPort(test::kAcHostSession, sizeof(test::kAcHostSession)));
 
     client.onDatagram(test::kAcSessionOpened, sizeof(test::kAcSessionOpened), 20);
     CHECK(client.takeEvent() == Event::SessionOpened);
@@ -792,7 +802,10 @@ TEST(hosting_listing_and_joining_are_the_servers_own_bytes)
 
     client.listSessions();
     client.pump(30);
-    CHECK_SENT_SWITCH(transport, test::kAcListSessions);
+    // The vector filters by `3ds`; this port lists every port's sessions.
+    CHECK_EQ(int(test::kAcListSessions[sizeof(test::kAcListSessions) - 6]), 1);
+    CHECK_SENT_BYTES(transport,
+                     unfiltered(test::kAcListSessions, sizeof(test::kAcListSessions)));
     client.onDatagram(test::kAcSessionList, sizeof(test::kAcSessionList), 40);
     CHECK(client.takeEvent() == Event::SessionsListed);
     CHECK_EQ(int(client.sessions().size()), 2);

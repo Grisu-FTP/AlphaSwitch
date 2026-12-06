@@ -73,8 +73,7 @@ class MobSystem;
 class PaintingSystem;
 class PrimedTntSystem;
 
-// `setSize(0.5F, 0.5F)`, and the model offset set to zero -- so unlike a
-// dropped item the
+// `setSize(0.5F, 0.5F)`, and `yOffset = 0.0F` -- so unlike a dropped item the
 // position is the box's **bottom** centre, which is `Entity.setPosition`'s
 // ordinary rule.
 inline constexpr double kArrowSize = 0.5;
@@ -126,12 +125,9 @@ inline constexpr float kArrowTurnRate = 0.2f;
 // `ticksInAir >= 5` -- how long an arrow ignores the entity that fired it.
 inline constexpr int kArrowSelfGrace = 5;
 
-// **Who fired it** -- the kind, saved. The record drop asks the *live* shooter, as
-// the jar's `instanceof EntitySkeleton` of the attacker does, so an arrow read back
-// off the card (no shooter) drops no disc even though this byte says Skeleton.
-// a1.1.2 keeps `Entity shootingEntity` as a reference and reads it for exactly two things: the skip when the hit entity is the
-// shooter during the first five ticks, and a method of another original class's the type test for
-// that entity class. The second
+// **Who fired it**, which a1.1.2 keeps as an `Entity shootingEntity` reference
+// and reads for exactly two things: `if (entityHit == shootingEntity) skip`
+// during the first five ticks, and `EntityCreeper.onDeath`'s `instanceof EntitySkeleton`. The second
 // is the only way to get a music disc in this version -- see
 // `MobSystem::dropOnDeath` -- so the arrow has to remember which it was.
 enum class ArrowShooter : u8 { Player, Skeleton };

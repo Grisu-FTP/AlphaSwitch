@@ -2,27 +2,41 @@
 
 Minecraft Java Alpha 1.1.2 for the **Nintendo Switch**.
 
-A port of [AlphaU](../AlphaU) (the Wii U port) and, through it, of
-[3DAlpha](../3DAlpha), the "faithful" a1.1.2 remake for the Nintendo 3DS: the same world
-generation (seed-exact), physics, save format and server protocol. `src/core`, `src/impl`,
-`data/` and the host test suite are AlphaU's, unchanged; the new part is `src/platform/switch`,
-which talks to libnx and OpenGL ES instead of GX2. See [docs/switch-port.md](docs/switch-port.md).
+Part of "Alpha" series of Ports, a "faithful" a1.1.2 remake for the Nintendo Switch
 
-**This project heavily uses AI**, like its parents, with the same large host test suite behind it.
-
-## One screen
-
-The Wii U build has a television and a GamePad. The Switch has one display, so this build is
-the Wii U build's arrangement where *both screens show the game*: the menus are just their rows,
-and the inventory and the Creative palette are a1.1.2's own centred windows over the world. The
-map, the bottom screen's tabs and the menu previews belong to the second screen and are not here.
-Docked or in the hand, the touch screen drives the menus and the inventory.
+**This project uses AI**
 
 ## Assets
 
-AlphaSwitch ships **no Mojang content**. Textures and sounds are the only things a player may
-supply, both optional, exactly as in 3DAlpha — see [docs/assets.md](docs/assets.md). They live in
-`sdmc:/alpha/`.
+AlphaSwitch ships **no Mojang content**. Textures and sounds are supplied by the Player, both optional
+
+
+Import Assets:
+
+
+**Textures**
+
+Put a Compatible Texture Pack into SD:/Alpha/Packs/ or put a Jar into there to Extract its Textures and Create a TexturePack out of that
+
+Then To Apply go into `Options -> Texture Pack`
+
+**Sounds**
+
+
+
+
+
+## Features
+
+`1:1 Exact World Gen. Same Seed Produced the same World as The real Game `\
+`Version Exact Gameplay`\
+`Optional Fixes and Options (Bedrock-Style Bridging, Modern Fence placement, Fix Bedrock Generation Holes) `\
+`Good Performance`\
+`Vanilla TexturePack, Skin and World Compatible`\
+`Multiplayer (Crossplay between other Ports like the 3Ds and Wii u AND with vanilla servers on the same version)`\
+`World Transfer Feature`
+
+
 
 ## Each player has their own options
 

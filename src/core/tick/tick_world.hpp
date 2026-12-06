@@ -115,8 +115,7 @@ public:
     // whether it may stay somewhere dark.
     bool canSeeSky(i32 x, int y, i32 z) const;
 
-    // `World`'s method -- the live is-opaque-cube method, the live method. What a
-    // torch
+    // `World.isBlockOpaqueCube` -- `Block.isOpaqueCube()`, the live method. What a torch
     // asks of the block it hangs on.
     bool opaqueAt(i32 x, int y, i32 z) const { return block::def(blockAt(x, y, z)).opaque; }
 
@@ -144,9 +143,9 @@ public:
     // ---- entities ------------------------------------------------------
     //
     // **The one question block behaviour asks that is not about blocks.**
-    // `World`'s method and the by-class variant of that query
-    // build a
-    // list; the only caller in this version is a field of another original class, which does nothing with
+    // `World.getEntitiesWithinAABBExcludingEntity` and
+    // `World.getEntitiesWithinAABB` build a
+    // list; the only caller in this version is the pressure plate's, which does nothing with
     // it but ask whether it is empty -- so the seam is a predicate and not a
     // list, and nothing has to allocate to answer it.
     //
@@ -206,8 +205,8 @@ public:
     // mover's own answer rather than the neighbour's: asked of the mover about each
     // neighbour, and added to the list when it overlaps the box.
     //
-    // `Entity`'s field is null, so for a player, a mob, an item or a falling block this
-    // branch adds nothing at all. `EntityBoat`'s method and `EntityMinecart`'s method are both
+    // `Entity.getCollisionBox` is null, so for a player, a mob, an item or a falling block this
+    // branch adds nothing at all. `EntityBoat`'s and `EntityMinecart`'s overrides are both
     // `return e.boundingBox` -- unconditional, with no liveness or
     // can-be-collided-with test in front of them -- so **a moving boat or
     // minecart is stopped by every entity near it**, not only by the other
@@ -715,7 +714,7 @@ public:
     }
     void clearListener() { listenerSet_ = false; }
 
-    // a1.1.2's `World`'s method collects a 19x19 square of chunk coordinates around
+    // a1.1.2's `World.updateBlocksAndPlayCaveSounds` collects a 19x19 square of chunk coordinates around
     // every player. Ours cannot exceed what the streamer holds, so the caller
     // passes the smaller of this and its load radius.
     static constexpr int kChunkTickRadius = 9;

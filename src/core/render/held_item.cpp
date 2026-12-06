@@ -341,7 +341,7 @@ int addSprite(int tile, const Transform& outer, u8 light, mesh::DetailVertex* ou
     return written;
 }
 
-// **The player's own right arm** -- `RenderPlayer`'s method, which is
+// **The player's own right arm** --
 // `RenderPlayer.drawFirstPersonHand`, and is three lines: reset the swing, pose the
 // model with every angle zero, and draw its right arm at 1/16 scale.
 //

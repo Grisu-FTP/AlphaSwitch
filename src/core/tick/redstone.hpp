@@ -122,7 +122,7 @@ void switchRemoved(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
 // zero) notifies its own cell and the one below it.
 void plateRemoved(TickWorld& world, i32 x, int y, i32 z, block::BlockId self);
 
-// a method of another original class -- **setStateIfMobInteractsWithPlate**, and the whole of
+// **`BlockPressurePlate.setStateIfMobInteractsWithPlate`**, and the whole of
 // what a pressure plate does.
 //
 // It looks in a box an eighth of a block inset on the four sides and a quarter

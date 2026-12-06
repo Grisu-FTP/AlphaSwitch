@@ -41,7 +41,7 @@ i16 uvAt(int originTexels, int texels)
 
 }  // namespace
 
-// `RenderBlocks`'s method. After the brightness setup it picks one of five placements from the
+// `RenderBlocks.renderBlockTorch`. After the brightness setup it picks one of five placements from the
 // metadata: four wall-mounted tilts, or upright. The constants are `kTorchTilt` 0.4,
 // `kTorchOffset` 0.5 - 0.4 and `kTorchRise` 0.2.
 //

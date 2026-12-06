@@ -38,8 +38,7 @@ class TickWorld;
 // the tick method. `id` is the block that is actually there, already read.
 void updateTick(TickWorld& world, i32 x, int y, i32 z, block::BlockId id, JavaRandom& rand);
 
-// the added-to-world hook (`Block`'s method) -- run by `Chunk.setBlockID` on
-// the
+// `Block.onBlockAdded` -- run by `Chunk.setBlockID` on the
 // block that has just appeared, and **not** the same thing as a neighbour
 // notification. It is what schedules a flowing fluid and a sand block: without
 // it a fluid spreads one block and stops for ever, which is exactly the shape
@@ -58,7 +57,7 @@ void blockRemoved(TickWorld& world, i32 x, int y, i32 z, block::BlockId old);
 // world to generate it and nothing has changed, so the caller keeps waiting.
 bool growSapling(TickWorld& world, i32 x, int y, i32 z, block::BlockId self, JavaRandom& rand);
 
-// `World.notifyBlockOfNeighborChange` -> the neighbour-changed method.
+// `World.notifyBlockOfNeighborChange` -> `Block.onNeighborBlockChange`.
 // `fromId` is the block that changed, which a1.1.2 passes along and which only
 // redstone reads.
 void neighbourChanged(TickWorld& world, i32 x, int y, i32 z, block::BlockId fromId);
@@ -67,8 +66,7 @@ void neighbourChanged(TickWorld& world, i32 x, int y, i32 z, block::BlockId from
 // as by the block, which is why it is public.
 bool canPlaceSnowAt(const TickWorld& world, i32 x, int y, i32 z);
 
-// the block's own placement condition and its overrides: **may this block go
-// in this
+// `Block.canPlaceBlockAt` and its overrides: **may this block go in this
 // cell at all?**
 //
 // The base answer is "the cell is air or a liquid", and about a dozen classes
@@ -113,8 +111,7 @@ bool canPlaceAt(const TickWorld& world, block::BlockId id, i32 x, int y, i32 z);
 u8 attachedPlacementMetadata(const TickWorld& world, block::BlockId placed, i32 x, int y,
                              i32 z, u8 metadata);
 
-// the block's activation handler -- **what the block does when it is
-// right-clicked**,
+// `Block.blockActivated` -- **what the block does when it is right-clicked**,
 // and whether that click is finished with.
 //
 // `PlayerController.onPlayerRightClick` (a method of another original class) is four
@@ -147,7 +144,7 @@ bool blockActivated(TickWorld& world, i32 x, int y, i32 z);
 // take draws off the **world's** random and the fourth stops a sound. The disc item id is
 // `record13 + metadata - 1`, it spawns with a pickup delay of 10, and the offsets are the usual middle 70 % of the cell.
 //
-// **The y offset is not the other two.** `EntityItem` and `dz` are the usual middle
+// **The y offset is not the other two.** `dx` and `dz` are the usual middle
 // 70 % of the cell; `dy` is `nextFloat() * 0.7 + 0.3 * 0.2 + 0.6`, so a disc
 // comes out of the *top* of the block rather than its middle. Nothing else in
 // a1.1.2 spawns an item that way.

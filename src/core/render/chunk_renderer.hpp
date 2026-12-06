@@ -87,9 +87,9 @@ public:
     bool publishColumn(i32 chunkX, i32 chunkZ, const mesh::SectionVisibility* perSection);
 
     // Re-publishes one section's visibility mask after its blocks changed. The
-    // walk and the horizon test both read the published masks, so one left over
-    // from before a tunnel was dug still says the section is solid. No-op for a
-    // column the field does not hold.
+    // walk reads the published masks, so one left over from before a tunnel was
+    // dug still says the section is solid. No-op for a column the field does
+    // not hold.
     void setSectionVisibility(i32 chunkX, int sectionY, i32 chunkZ,
                               const mesh::SectionVisibility& mask);
 

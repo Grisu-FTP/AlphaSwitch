@@ -10,6 +10,7 @@
 #include "core/util/compress.hpp"
 #include "core/util/span.hpp"
 #include "core/util/worker.hpp"
+#include "items.hpp"  // generated; see tools/configure.py
 
 #include "items.hpp"  // generated; see tools/configure.py
 
@@ -697,6 +698,7 @@ void WorldServer::login(Player& player)
     // confused by it: `spawnFromServer` on both pools removes the id first, so
     // a second spawn replaces rather than twins. The cost is one burst per
     // join, which is the right price for a world that is actually there.
+    // The arrows the same way; `ArrowSystem::spawnRemote` replaces too.
     knownItems_.clear();
     knownMobs_.clear();
     knownPaintings_.clear();
@@ -2393,6 +2395,8 @@ void WorldServer::syncItems(i64 nowMillis)
     }
 }
 
+// ---- the arrows ------------------------------------------------------------
+
 void WorldServer::syncMobs(i64 nowMillis)
 {
     entity::MobSystem* mobs = world_->mobs();
@@ -2513,6 +2517,8 @@ void WorldServer::syncMobs(i64 nowMillis)
         knownMobs_.pop_back();
     }
 }
+
+// ---- the paintings ---------------------------------------------------------
 
 // ---- the guests' packets ---------------------------------------------------
 
@@ -2689,8 +2695,7 @@ void WorldServer::onPacket(Player& player, const Packet& p)
             break;
         }
         // **An empty hand is -1 and still reaches the block.** `activeBlockOrUseItem`
-        // asks the block's activation handler before it looks at the stack at
-        // all, which
+        // asks `Block.blockActivated` before it looks at the stack at all, which
         // is why a bare hand opens a chest, flips a lever and lights redstone
         // ore against a real server -- and why dropping the packet here left a
         // guest unable to do any of the three. `item::rightClick` takes 0 for

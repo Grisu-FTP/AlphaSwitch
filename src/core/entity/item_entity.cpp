@@ -167,6 +167,9 @@ ItemEntity* ItemEntitySystem::spawnFromServer(const tick::TickWorld& world, i32 
         return nullptr;
     }
     spawned->entityId = entityId;
+    spawned->serverX = px;
+    spawned->serverY = py;
+    spawned->serverZ = pz;
     spawned->motionX = motionX;
     spawned->motionY = motionY;
     spawned->motionZ = motionZ;
@@ -230,16 +233,30 @@ bool ItemEntitySystem::placeById(i32 entityId, double px, double py, double pz)
     if (item == nullptr || item->collecting()) {
         return false;
     }
-    // **`Entity`'s method -- `setPositionAndRotation2` -- which `EntityItem`
-    // (`EntityItem`) does not override**: `setPosition` and `setRotation`, and nothing
-    // else. The last tick's position and the motion are left as they were, so
-    // the frame interpolation runs from where the stack was to where the
-    // server says it is, and the next tick carries on with the motion the
-    // stack already had. This used to copy the target into `prev` and zero the
-    // motion as well, which is what made a guest's dropped items step twenty
-    // times a second and drop from rest between two teleports -- the same
-    // thing `MobSystem::placeById` once did to animals.
-    item->moveTo(px, py, pz);
+    item->serverX = px;
+    item->serverY = py;
+    item->serverZ = pz;
+
+    const double dx = px - item->x;
+    const double dy = py - item->y;
+    const double dz = pz - item->z;
+    if (dx * dx + dy * dy + dz * dz > kServerSnapDistance * kServerSnapDistance) {
+        // Too far to be the same fall seen late: the server's word, and the
+        // motion it had is spent -- what the next tick does from here is the
+        // fall, not the throw.
+        item->setPosition(px, py, pz);
+        item->motionX = 0.0;
+        item->motionY = 0.0;
+        item->motionZ = 0.0;
+        return true;
+    }
+    // Half the way, and `prev` is left where it was so the frame draws the
+    // pull rather than a jump. See `kServerSnapDistance`.
+    item->x += dx * 0.5;
+    item->y += dy * 0.5;
+    item->z += dz * 0.5;
+    item->box = AABB{item->x - kItemHalf, item->y - kItemHalf, item->z - kItemHalf,
+                     item->x + kItemHalf, item->y + kItemHalf, item->z + kItemHalf};
     return true;
 }
 
@@ -550,8 +567,7 @@ void ItemEntitySystem::tick(const tick::TickWorld& world)
             e.motionZ = double((rand_.nextFloat() - rand_.nextFloat()) * 0.2f);
             // **The fizz, which used to be the one thing missing here.** It is
             // its own volume and its own pitch and neither matches the entity
-            // splash above: `0.4F` and a pitch of 2.0 plus a single random
-            // draw up to 0.4, a
+            // splash above: `0.4F` and `2.0F + rand.nextFloat() * 0.4F`, a
             // single draw rather than two, so every one of them is above two.
             //
             // The three draws before it are the jar's order and have to stay

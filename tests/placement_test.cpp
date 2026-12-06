@@ -16,8 +16,7 @@
 // matters and the one that would have caught this.
 //
 // The fixture said "only the lever" until the sweep itself was fixed. It was
-// calling the block's clicked hook after each placement -- the *left*
-// button's
+// calling `Block.onBlockClicked` after each placement -- the *left* button's
 // method, not a placement's -- so every block it put down was then punched,
 // which flips a lever, opens a door, presses a button and lights redstone ore.
 // Four rows of the shipped table were that punch rather than the placement.

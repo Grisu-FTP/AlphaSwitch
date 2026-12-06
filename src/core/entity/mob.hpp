@@ -63,6 +63,7 @@
 #include "core/entity/path_finder.hpp"
 #include "core/entity/player_body.hpp"
 #include "core/entity/rider.hpp"
+#include "core/entity/server_track.hpp"
 #include "core/util/aabb.hpp"
 #include "core/util/java_random.hpp"
 #include "core/util/segmented_pool.hpp"
@@ -536,8 +537,13 @@ struct Mob {
     // it and never to where the body has got to -- `gy` accumulates into
     // `kh.bd/be/bf`, the fixed-point server position, and divides that -- so a
     // body still catching up does not fall further behind with every packet.
-    // Seeded by the spawn, as a method of another original class seeds it.
-    double serverX = 0.0, serverY = 0.0, serverZ = 0.0;
+    // Seeded by the spawn, as `NetClientHandler.handleMobSpawn` seeds it.
+    //
+    // **The position no longer walks those three ticks**: it is carried on
+    // through a late packet and taken back when the silence says the animal
+    // stopped -- see core/entity/server_track.hpp. The look still turns over
+    // `smoothTicks` as the jar's does.
+    ServerTrack track;
     double serverYaw = 0.0, serverPitch = 0.0;
     i16 smoothTicks = 0;
 
@@ -610,7 +616,7 @@ struct Mob {
 
     // ---- the monsters ---------------------------------------------------
 
-    // **`EntityCreature`'s `f` -- entityToAttack.** Zero is none, `kTargetPlayer` is
+    // **`EntityCreature.entityToAttack`.** Zero is none, `kTargetPlayer` is
     // the player (the one `EntityMob`'s method finds with `getClosestPlayer`), and
     // anything else is the `Mob::handle` of another mob. The jar holds an `Entity`
     // here, and `EntityMob`'s attackEntityFrom writes it with *whoever hit this*, so
@@ -837,8 +843,9 @@ public:
     Mob* findById(i32 entityId);
     bool removeById(i32 entityId);
 
-    // `gy` -> `Entity`'s method -- where the server says it is, to be walked to
-    // over the next `kServerSmoothTicks` ticks rather than jumped to. The legs
+    // `NetClientHandler` -> `Entity.setPositionAndRotation2` -- where the server says it is, to be followed
+    // (and predicted past) rather than jumped to; the look turns over the next
+    // `kServerSmoothTicks` ticks. The legs
     // follow from how far the body actually moves, as they do for another
     // player, so they are driven in `tick` and not here.
     bool placeById(i32 entityId, double x, double y, double z, bool hasLook, float yaw,
@@ -1063,7 +1070,8 @@ private:
     // The pool index of the live mob holding `handle`, or -1.
     int indexOfHandle(u32 handle) const;
 
-    // a method of another original class -- the slime's whole action state, which is not `EntityCreature`'s at all:
+    // `EntitySlime.updatePlayerActionState` -- the slime's whole action state, which is
+    // not `EntityCreature`'s at all:
     // no path, no `moveSpeed`, one hop every 10 to 30 ticks.
     void hopAbout(const tick::TickWorld& world, Mob& mob, const MobSurroundings& around);
 
@@ -1151,8 +1159,9 @@ private:
     // `nextInt` calls the original makes. Every mob ticked after it in that
     // world saw a different stream from the one a1.1.2 would have given it.
     //
-    // A search has no node ceiling either: `PathFinder`'s buffers grow to the
-    // largest search seen and are kept, as the jar's hash map would be.
+    // A search has no node ceiling either unless the port sets one
+    // (`PathFinder::setNodeLimit`): `PathFinder`'s buffers grow to the largest
+    // search seen and are kept, as the jar's hash map would be.
     int searchesThisTick_ = 0;
     int peakSearchesPerTick_ = 0;
 };

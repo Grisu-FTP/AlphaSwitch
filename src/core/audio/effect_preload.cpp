@@ -24,8 +24,7 @@ usize preloadEffects(SoundEngine& engine)
     loaded += engine.preloadSound("fire.ignite");
 
     // **What a block's *display* tick plays**, which is a second seam and not
-    // the one above: the block's random display tick runs off `World`'s method's
-    // thousand
+    // the one above: `Block.randomDisplayTick` runs off `World.randomDisplayUpdates`'s thousand
     // darts rather than off a world tick, and two of the seven blocks that
     // answer it make a noise as well as a particle -- see core/tick/display.hpp.
     //

@@ -16,10 +16,8 @@
 // **It is rasterised here rather than rendered.** The bottom screen has no GPU
 // behind it (core/gui/paint.hpp says why), so the cube is three parallelograms
 // filled by inverse-mapping each destination pixel back into its face's tile.
-// The projection is the flat 2:1 one every isometric sprite uses, not the
-// original's 30-degree matrix: at sixteen pixels across, the difference between
-// the two is under half a pixel and the 2:1 version lands its edges exactly on
-// pixel boundaries, so the silhouette has no stair-stepping to dither away.
+// How wide the cube is drawn is the one thing a port chooses here: see
+// `setIconCubeHalfWidth` below.
 //
 // The shades **are** the original's, and are the same table the world mesher
 // uses -- `mesh::kFaceShadeFloat`. A slot lit differently from the world would
@@ -68,6 +66,27 @@ struct IconSheets {
     int animatedItemsTile = -1;
 };
 
+// **How far one unit of x + z moves a block icon's corner sideways**, as a
+// fraction of the icon: half the cube's width. Two widths are right, and which
+// one depends on the pixels a port draws an icon at, so each port picks:
+//
+//   kIconCubeIsometric    0.866 / 2, the horizontal edge of a unit cube at
+//                         (cos 30, sin 30) * 0.5 -- the original's matrix. The
+//                         default, and what the Switch draws.
+//   kIconCubeEvenColumns  `RenderItem` scales a block by 10 and turns it 45
+//                         degrees in a 16-unit slot: 10 * sqrt(2) = 14.14 of 16,
+//                         0.884, halved. A cube centred on a pixel boundary can
+//                         only cover an even number of columns, and at the 24
+//                         pixels the 3DS draws an icon 0.866 is 20.8 of them,
+//                         which comes out as 20 and looks pinched; 0.884 is 22.
+//                         At 16, 32, 48 and 64 pixels the two agree.
+//
+// Set once at start-up, before the first icon is drawn; not thread-safe.
+inline constexpr float kIconCubeIsometric = 0.4330127f;
+inline constexpr float kIconCubeEvenColumns = 0.44194174f;
+void setIconCubeHalfWidth(float halfWidth);
+float iconCubeHalfWidth();
+
 // Draws item `id` as a `size` x `size` icon with its top-left at (x, y).
 // Clips against the surface. Id 0 -- an empty slot -- draws nothing.
 void drawItemIcon(const Surface& surface, int x, int y, int size, const IconSheets& sheets,
@@ -81,6 +100,14 @@ void drawSheetTile(const Surface& surface, int x, int y, int size, const u8* she
 // know: a cube fills its box corner to corner and a flat sprite does not, so a
 // row of mixed icons reads better when the flat ones are inset by a pixel.
 bool itemDrawsAsCube(item::ItemId id);
+
+// Draws terrain tile `tile` scaled to `width` x `height` at (x, y), but plots
+// only its bottom `visible` rows -- the furnace's fuel gauge, which reveals
+// more of a fixed flame image as more fuel remains rather than rescaling one.
+// `visible` is clamped to `height`; nothing is drawn for a null sheet, a
+// negative tile, or a non-positive size, the last of which is `visible <= 0`.
+void drawTerrainTileBottom(const Surface& surface, int x, int y, int width, int height,
+                           const u8* sheet, int tile, int visible);
 
 // **The wear bar under a damaged item** -- `RenderItem`'s method,
 // RenderItem.renderItemOverlayIntoGUI, and the one part of that method no

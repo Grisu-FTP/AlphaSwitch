@@ -14,7 +14,7 @@ namespace {
 
 constexpr int kColumns = 9;
 
-// a constructor of another original class: `a = 176`, `h = 166`.
+// `ee.<init>`: `a = 176`, `h = 166`.
 constexpr int kBackpackRows = 3;
 
 SlotRect slotAt(int x, int y)
@@ -114,7 +114,7 @@ void buildInventory(ContainerArt* out)
         add(out, 8, 8 + i * kArtSlotPitch);
     }
     addPlayer(out, 84, 142);
-    // a method of another original class.
+    // `fontRenderer.drawString("Crafting", 86, 16, 4210752)`.
     title(out, "Crafting", 86, 16);
 }
 
@@ -134,8 +134,8 @@ void buildWorkbench(ContainerArt* out)
         }
     }
     addPlayer(out, 84, 142);
-    // a method of another original class and the 'Inventory' title text drawn at x =
-    // 8, near the bottom.
+    // `fontRenderer.drawString("Crafting", 28, 6, ...)` and
+    // `fontRenderer.drawString("Inventory", 8, h - 96 + 2, ...)`.
     title(out, "Crafting", 28, 6);
     title(out, "Inventory", 8, kArtWindowHeight - 96 + 2);
 }
@@ -243,7 +243,7 @@ void buildContainerArt(const item::ContainerSession& session, ContainerArt* out,
 
 int containerArtSlotAt(const ContainerArt& art, int x, int y)
 {
-    // a method of another original class tests `x >= d - 1 && x < d + 17`: the socket's bevel
+    // The slot's hit test is `x >= slotX - 1 && x < slotX + 17`: the socket's bevel
     // belongs to the hit test, not to the icon.
     return slotAtRects(art.rect, art.slots, x, y, 1);
 }

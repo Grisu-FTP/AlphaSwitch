@@ -25,6 +25,7 @@
 #include "core/tick/tick_world.hpp"
 #include "core/net/packets.hpp"
 #include "core/net/world_server.hpp"
+#include "items.hpp"  // generated; see tools/configure.py
 
 #include "blocks.hpp"  // generated; see tools/configure.py
 #include "items.hpp"   // generated; see tools/configure.py
@@ -455,8 +456,7 @@ TEST(a_dig_that_says_the_block_gave_breaks_it_here)
 
 TEST(a_dig_carries_what_the_guest_was_holding)
 {
-    // `TileEntitySignRenderer`'s method ends the harvest check, which needs both a successful
-    // removal and a player who can harvest the block, so the
+    // `ItemInWorldManager.tryHarvestBlock` ends `if (removed && player.canHarvestBlock(block))`, so the
     // break the host runs has to know the digger's tool or it can only ever
     // drop what a bare hand drops -- which is what a guest's mining did.
     FakeWorld world;
@@ -501,8 +501,7 @@ TEST(a_place_carries_the_face_and_where_the_guest_is_standing)
     CHECK(world.placed[0].playerFeetY > 41.9 && world.placed[0].playerFeetY < 42.1);
 
     // **An empty hand is -1 on the wire and still reaches the block.**
-    // `activeBlockOrUseItem` asks the block's activation handler before it
-    // looks at
+    // `activeBlockOrUseItem` asks `Block.blockActivated` before it looks at
     // the stack, which is how a bare hand opens a chest, flips a lever and
     // lights redstone ore. It arrives as item 0, which is what
     // `item::rightClick` calls "nothing held".
@@ -2386,8 +2385,8 @@ TEST(a_boat_crosses_the_link_and_the_guest_in_it_steers_it)
     CHECK(guestBoats[0].x > 9.0);
     CHECK_EQ(toWirePosition(fixture.fleet[0].track.x), toWirePosition(guestBoats[0].x));
     CHECK_EQ(toWirePosition(fixture.fleet[0].track.y), toWirePosition(guestBoats[0].y));
-    // The host's copy walks there over its own three ticks.
-    for (int t = 0; t < 3; ++t) {
+    // The host's copy follows it there, and stops on the last word it heard.
+    for (int t = 0; t < 40; ++t) {
         fixture.fleet.tick(*fixture.ticks, entity::VehicleRider{});
     }
     CHECK(std::fabs(fixture.fleet[0].x - fixture.fleet[0].track.x) < 1e-9);

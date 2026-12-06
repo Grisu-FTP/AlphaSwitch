@@ -84,9 +84,7 @@ void Game::playRecordSound(void* ctx, const char* track, i32 x, int y, i32 z)
     // `RenderGlobal.playRecord(name, ...)`: a non-null name shows
     // "Now playing: C418 - <name>" over the hotbar for 60 ticks.
     if (track != nullptr) {
-        std::snprintf(self->recordMessage_, sizeof(self->recordMessage_),
-                      "Now playing: C418 - %s", track);
-        self->recordMessageTicks_ = 60;
+        self->recordMessage_.start(track);
     }
     if (self->sound_ != nullptr) {
         self->sound_->playRecord(track, double(x), double(y), double(z));
@@ -1529,9 +1527,7 @@ void Game::tick(const GameInput& input, int ticks)
             }
 
             inventory_.tickAnimations();
-            if (recordMessageTicks_ > 0) {
-                --recordMessageTicks_;
-            }
+            recordMessage_.tick();
             bool inWater = false;
             if (!spawnHolding) {
                 inWater = body_.updateWaterEntry(*tick).inWater;

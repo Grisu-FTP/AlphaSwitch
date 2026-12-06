@@ -47,7 +47,20 @@ u32 cellHash(i32 x, int y, i32 z)
     return a ^ (b << 10) ^ (c << 20) ^ (c >> 12);
 }
 
+// See `PathFinder::setNodeLimit`. 0 is no ceiling.
+int gNodeLimit = 0;
+
 }  // namespace
+
+void PathFinder::setNodeLimit(int nodes)
+{
+    gNodeLimit = nodes > 0 ? nodes : 0;
+}
+
+int PathFinder::nodeLimit()
+{
+    return gNodeLimit;
+}
 
 void PathRoute::position(float width, double* x, double* y, double* z) const
 {
@@ -110,8 +123,13 @@ int PathFinder::openPoint(i32 x, int y, i32 z)
     if (slot != nullptr && *slot >= 0) {
         return *slot;
     }
-    // A new node. Keep the table under half full, then look the slot up again:
-    // growing moved every entry.
+    // A new node, unless the port's limit is reached -- before anything grows,
+    // so a port with a limit at the initial capacity never allocates here.
+    if (gNodeLimit > 0 && int(nodes_.size()) >= gNodeLimit) {
+        return -1;
+    }
+    // Keep the table under half full, then look the slot up again: growing
+    // moved every entry.
     if ((nodes_.size() + 1) * 2 > table_.size()) {
         tableGrow();
         slot = tableSlot(x, y, z);
@@ -355,6 +373,13 @@ bool PathFinder::find(const tick::TickWorld& world, const AABB& box, float width
             }
         }
 
+        if (gNodeLimit > 0 && int(nodes_.size()) >= gNodeLimit) {
+            // At the port's limit. Answer with the nearest node reached, which is
+            // what the original does when it runs out of candidates -- the mob
+            // walks part of the way and asks again.
+            ++exhausted_;
+            break;
+        }
     }
 
     if (int(nodes_.size()) > highWater_) {

@@ -718,8 +718,7 @@ TEST(a_scheduled_update_is_dropped_at_the_edge_of_what_is_loaded)
 namespace {
 
 // **A source is placed as the *flowing* form.** That is not a quirk of the
-// test: a1.1.2's bucket places the flowing-water block with metadata 0, and
-// the
+// test: a1.1.2's bucket places `Block.waterMoving` with metadata 0, and the
 // still block is what a flowing one becomes once it has settled. Placing the
 // still form and scheduling it does nothing at all -- correctly, because a
 // still block does not tick, which is the whole reason a lake is free.
@@ -1081,8 +1080,7 @@ TEST(fire_spreads_through_a_wooden_structure_and_consumes_it)
 
 TEST(a_fully_aged_fire_stops_scheduling_itself)
 {
-    // `BlockFire`'s field only writes the metadata and re-schedules the age check below
-    // 15, so a
+    // `BlockFire.updateTick` only writes the metadata and re-schedules `if (age < 15)`, so a
     // fire that has reached 15 and is still being fed drops out of the
     // scheduled list entirely and is revisited only by a **random** tick --
     // fire is one of the 25 blocks that get those. It looks like a leak and is
@@ -1154,8 +1152,7 @@ namespace {
 
 // **With notification**, which is what actually placing a block does --
 // `setBlockAndMetadataWithNotify`. The raw setter runs `onBlockAdded` but not
-// the neighbour fan-out, and the added-to-world hook for a torch notifies the
-// six
+// the neighbour fan-out, and `Block.onBlockAdded` for a torch notifies the six
 // cells *around* it rather than the six cells *of* it, so a wire laid beside a
 // torch placed raw never hears about it. That is faithful; the test just has
 // to place blocks the way the game does.

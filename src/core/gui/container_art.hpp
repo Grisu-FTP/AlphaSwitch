@@ -69,7 +69,7 @@ inline constexpr int kArtMaxTitles = 2;
 inline constexpr int kArtMaxOverlays = 2; // the furnace's flame and arrow
 
 // a1.1.2's own title colour, `4210752`, which is 0x404040 -- dark grey on the
-// panel, drawn without a shadow (a field of another original class is drawString, not drawStringWithShadow).
+// panel, drawn without a shadow (`FontRenderer.drawString`, not `drawStringWithShadow`).
 inline constexpr u32 kArtTitleColour = 0xFF404040u;
 // `ee` highlights the slot under the pointer with `-2130706433`.
 inline constexpr u32 kArtHighlight = 0x80FFFFFFu;
@@ -108,7 +108,7 @@ struct ContainerArt {
     int overlays = 0;
     ArtPiece overlay[kArtMaxOverlays];
 
-    // a method of another original class, at pixels inside the window.
+    // `FontRenderer.drawString(text, x, y, 4210752)`, at pixels inside the window.
     int titles = 0;
     const char* title[kArtMaxTitles] = {};
     i16 titleX[kArtMaxTitles] = {};
@@ -124,10 +124,10 @@ void buildContainerArt(const item::ContainerSession& session, ContainerArt* out,
                        int chestFirstRow = 0);
 
 // The slot a point inside the window landed on, or -1. Generous by the
-// socket's bevel, which is a method of another original class's own one pixel.
+// socket's bevel, which is the slot hit test's own one pixel.
 int containerArtSlotAt(const ContainerArt& art, int x, int y);
 
-// The slot one d-pad press away from `from` in the direction (`EntityItem`, `dy`), or
+// The slot one d-pad press away from `from` in the direction (`dx`, `dy`), or
 // `from` itself when nothing lies that way. The same walk
 // `gui::containerStep` does, over these rectangles.
 int containerArtStep(const ContainerArt& art, int from, int dx, int dy);

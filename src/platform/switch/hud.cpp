@@ -240,32 +240,13 @@ void Hud::build(GuiDraw& gui, GuiDraw::List* list, const HudState& state) const
     // (w/2, h-48) with the text's y at -4. Fades over its last 20/256 of a
     // second's worth (alpha = f * 256 / 20, capped at 255) and cycles hue with
     // f / 50 at saturation 0.7, brightness 0.6 (`Color.HSBtoRGB`).
-    if (state.recordTicksLeft > 0 && state.recordMessage != nullptr
-        && state.recordMessage[0] != '\0') {
-        const float f = float(state.recordTicksLeft) - state.partial;
-        int alpha = int(f * 256.0f / 20.0f);
-        alpha = alpha > 255 ? 255 : alpha;
-        if (alpha > 0) {
-            const float hue = f / 50.0f - std::floor(f / 50.0f);
-            const float s = 0.7f, v = 0.6f;
-            const float hh = (hue - std::floor(hue)) * 6.0f;
-            const float fr = hh - std::floor(hh);
-            const float p = v * (1.0f - s), q = v * (1.0f - s * fr), t = v * (1.0f - s * (1.0f - fr));
-            float r = v, g = t, b = p;
-            switch (int(hh)) {
-            case 0: r = v; g = t; b = p; break;
-            case 1: r = q; g = v; b = p; break;
-            case 2: r = p; g = v; b = t; break;
-            case 3: r = p; g = q; b = v; break;
-            case 4: r = t; g = p; b = v; break;
-            default: r = v; g = p; b = q; break;
-            }
-            const u32 rgb = (u32(r * 255.0f + 0.5f) << 16) | (u32(g * 255.0f + 0.5f) << 8)
-                            | u32(b * 255.0f + 0.5f);
-            // `kd.b` -- the jar's unshadowed draw -- not `kd.a`.
-            gui.centredText(list, centre, h - 48 - 4, state.recordMessage,
-                            rgb | (u32(alpha) << 24), /*shadow=*/false);
-        }
+    u32 rgb = 0;
+    int alpha = 0;
+    if (state.record != nullptr
+        && gui::recordMessageColour(*state.record, state.partial, &rgb, &alpha)) {
+        // `kd.b` -- the jar's unshadowed draw -- not `kd.a`.
+        gui.centredText(list, centre, h - 48 - 4, state.record->text,
+                        rgb | (u32(alpha) << 24), /*shadow=*/false);
     }
 }
 

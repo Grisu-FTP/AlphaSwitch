@@ -25,7 +25,7 @@
 // about a quarter more tilt than the geometry has. It exaggerates on purpose.
 //
 // **A chest or furnace cart carries its block, and that is a second pass.**
-// `RenderMinecart`'s field draws it between the tilt and the cart's own model, when the type is not 0:
+// `RenderMinecart` draws it between the tilt and the cart's own model, when the type is not 0:
 // bind terrain.png, scale by 0.75, lift 0.3125, turn 90 degrees, and draw the chest or
 // furnace block as an inventory item.
 //

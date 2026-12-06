@@ -1,7 +1,7 @@
 #pragma once
 
 // **What the block an entity is standing in does to it** -- the loop in the
-// tail of `Entity`'s method (Entity.moveEntity) that runs just before the fire test
+// tail of `Entity.moveEntity` that runs just before the fire test
 // core/entity/fire_entry.hpp already ports, and out of the same method. Every cell the
 // box overlaps is visited and its block told an entity touched it:
 //
@@ -13,8 +13,7 @@
 // reason a cactus destroys what lands on it.
 //
 // **One class answers this call with damage in a1.1.2 and it is the cactus**:
-// `BlockCactus`'s method is one point of damage with no attacker and nothing
-// else
+// `BlockCactus.onEntityCollidedWithBlock` is `entity.attackEntityFrom(null, 1)` and nothing else
 // -- no metadata test, no cooldown, no sound. See `block::Contact`, which is
 // the column this asks, and which also records the pressure plate's override;
 // the plate is driven from its own sense pass in core/tick/redstone.cpp and is

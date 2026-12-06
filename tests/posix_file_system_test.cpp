@@ -331,8 +331,8 @@ TEST(an_unset_volume_query_is_an_answer_rather_than_a_crash)
 // **The Wii U's `lseek` refuses an offset past the end of the file** (EINVAL),
 // where libctru's extends it. The region container writes past the end of its
 // file constantly -- a new region's directory, a payload beyond a header not
-// yet written -- so on the console every column of every region the player had
-// not been in was refused ("packed 524 errno 8022", "packed 414 errno 8022").
+// yet written -- so on the Wii U every column of every region the player had not
+// been in was refused.
 // `writeAt` now writes the gap itself; this runs that road on a host that
 // refuses the seek the way the console does.
 TEST(a_write_past_the_end_works_on_a_file_system_that_will_not_seek_there)

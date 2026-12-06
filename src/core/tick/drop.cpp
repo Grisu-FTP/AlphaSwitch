@@ -141,7 +141,7 @@ void blockDestroyedByPlayer(TickWorld& world, i32 x, int y, i32 z, block::BlockI
         return;
     }
 
-    // `BlockCrops`'s method: three passes, each succeeding on `nextInt(15) <= metadata`, each
+    // `BlockCrops.onBlockDestroyedByPlayer`: three passes, each succeeding on `nextInt(15) <= metadata`, each
     // spawning one seed item at a random offset inside the cell with a pickup delay of 10.
     //
     // **The roll is `nextInt(15) <= metadata`**, so each of the three passes

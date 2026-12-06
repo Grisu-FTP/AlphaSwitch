@@ -75,6 +75,9 @@ constexpr Row kRows[] = {
      {"RelEntityMoveLook is/bg", 6, {F::Int, F::Byte, F::Byte, F::Byte, F::Byte, F::Byte}}},
     {packet::EntityTeleport,
      {"EntityTeleport jl/cf", 6, {F::Int, F::Int, F::Int, F::Int, F::Byte, F::Byte}}},
+    // Ours; see the note beside `packet::Painting`.
+    {packet::Painting,
+     {"Painting (ours; a1.2.0's 0x19)", 6, {F::Int, F::String, F::Int, F::Int, F::Int, F::Int}}},
     {packet::PreChunk, {"PreChunk ka/da", 3, {F::Int, F::Int, F::Bool}}},
     // The three sizes are sent less one and read back plus one; the codec keeps
     // the wire value and chunk_payload adds the one.

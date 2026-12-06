@@ -262,9 +262,7 @@ Mob* MobSystem::spawnFromServer(const tick::TickWorld& world, i32 entityId, MobT
     // body there, so the first relative move that arrives is measured against
     // the spawn point and not against zero. Nothing is owed yet, so the clock
     // is at rest.
-    mob.serverX = x;
-    mob.serverY = y;
-    mob.serverZ = z;
+    mob.track.place(x, y, z);
     mob.serverYaw = double(yaw);
     mob.serverPitch = double(pitch);
     mob.smoothTicks = 0;
@@ -312,14 +310,12 @@ bool MobSystem::placeById(i32 entityId, double x, double y, double z, bool hasLo
     // do -- is what made a remote animal step twenty times a second: `prev`
     // and the live position were equal on every frame of the gap between two
     // packets, so there was nothing for the frame interpolation to interpolate.
-    mob->serverX = x;
-    mob->serverY = y;
-    mob->serverZ = z;
+    mob->track.receive(x, y, z);
     if (hasLook) {
         mob->serverYaw = double(yaw);
         mob->serverPitch = double(pitch);
+        mob->smoothTicks = i16(kServerSmoothTicks);
     }
-    mob->smoothTicks = i16(kServerSmoothTicks);
     return true;
 }
 
@@ -523,9 +519,8 @@ RiderSeat MobSystem::dismount()
 
 void MobSystem::dropOnDeath(const tick::TickWorld& world, const Mob& mob, bool fromSkeleton)
 {
-    // `EntityLiving`'s method: the death-drop rule: ask the mob's drop id; if it is
-    // positive, draw a count below 3 and drop that many of the item -- so
-    // **nought to two**, and
+    // `EntityLiving.onDeath`: `int i = getDropItemId(); if (i > 0) { int j = rand(3);
+    // for (k = 0; k < j; k++) dropItem(i, 1); }` -- so **nought to two**, and
     // an empty-handed kill really does leave nothing a third of the time.
     const MobDef& def = mobDef(mob.type);
     const double midY = mob.body.y + double(mob.body.height) * 0.5;
@@ -549,8 +544,7 @@ void MobSystem::dropOnDeath(const tick::TickWorld& world, const Mob& mob, bool f
     // `Item.record13.shiftedIndex + rand(2)`, which is one of the two records
     // a1.1.2 has. Nothing crafts them, no chest generates them and no other
     // entity drops them, so a player who wants one has to get a skeleton to
-    // shoot a creeper. the type test for that entity class in the jar; the
-    // arrow carries who fired
+    // shoot a creeper. `instanceof cw` in the jar; the arrow carries who fired
     // it here -- see core/entity/arrow.hpp.
     if (mob.type == MobType::Creeper && fromSkeleton) {
         world.spawnItem(mob.body.x, midY, mob.body.z,
@@ -648,11 +642,9 @@ bool MobSystem::attack(tick::TickWorld& world, int index, int amount, bool fromP
                           mob.body.z, def.soundVolume, pitch);
     }
 
-    // `EntityMob`'s method -- **a monster that is hit turns on whoever hit it**,
-    // whatever it was doing and however far away, and whoever it was: the jar
-    // stores the `Entity` it is handed, so a skeleton's arrow makes a zombie go
-    // for the skeleton and not for the player. It is what makes a skeleton shot
-    // from a distance start walking, and it is the only thing besides
+    // `EntityMob.attackEntityFrom` -- **a monster that is hit turns on whoever hit it**,
+    // whatever it was doing and however far away. It is what makes a skeleton
+    // shot from a distance start walking, and it is the only thing besides
     // `findPlayerToAttack` that ever writes `entityToAttack`. The jar excludes
     // the mount, the rider and the mob itself.
     //
@@ -778,8 +770,7 @@ int MobSystem::indexOfHandle(u32 handle) const
 bool MobSystem::canSee(const tick::TickWorld& world, const Mob& mob, double x, double y,
                        double z) const
 {
-    // `EntityLiving`'s method -- the line-of-sight ray from one eye to the other hitting
-    // nothing. The port's ray
+    // `EntityLiving.canEntityBeSeen` -- `rayTraceBlocks(eye, theirEye) == null`. The port's ray
     // takes a direction and a length rather than two points, which is the same
     // segment written differently.
     const double eyeY = mob.body.y + double(mob.body.height) * kEyeScale;
@@ -1160,8 +1151,8 @@ bool MobSystem::updateCreatureActionState(tick::TickWorld& world, int index,
         // **`hasAttacked` turns the walk into a sidestep.** A skeleton that has
         // just fired points its body at you and converts the path's forward
         // into strafe plus forward about that heading, which is why one circles
-        // rather than marching in. `EntityCreature`'s method's the guard that there is a target
-        // and the mob is set to attack it.
+        // rather than marching in. `EntityCreature.updatePlayerActionState`'s
+        // `if (hasAttacked && entityToAttack != null)`.
         if (mob.hasAttacked && mob.target != 0 && prey != nullptr) {
             const double tx = prey->x - mob.body.x;
             const double tz = prey->z - mob.body.z;
@@ -1758,7 +1749,7 @@ void MobSystem::shove(Mob& mob, double otherX, double otherZ, double* otherMotio
     }
 }
 
-// **`EntityLiving`'s method's first block** -- the walk towards where the server last said.
+// **`EntityLiving.onLivingUpdate`'s first block** -- the walk towards where the server last said.
 //
 // The divisor is what is *left* on the clock, not what it started at, so the
 // gap is closed by a third, then a half, then wholly -- a body that hears
@@ -1769,25 +1760,34 @@ void MobSystem::shove(Mob& mob, double otherX, double otherZ, double* otherMotio
 // **`setPosition`, not `moveEntity`.** Nothing is swept and nothing collides:
 // the server has already decided where this animal is, and a client that
 // clipped the walk would argue with it.
+//
+// **Only the turn is still the jar's.** The walk trailed the server by three
+// ticks and stalled whenever a packet was late, so the position is now aimed
+// ahead of the last packet and taken back when that guess is proven wrong.
 void MobSystem::interpolateToServer(Mob& mob) const
 {
-    if (mob.smoothTicks <= 0) {
-        return;
+    if (mob.smoothTicks > 0) {
+        const double steps = double(mob.smoothTicks);
+        const double turn = double(wrapDegrees(float(mob.serverYaw - double(mob.yaw))));
+        mob.yaw = float(double(mob.yaw) + turn / steps);
+        mob.pitch = float(double(mob.pitch) + (mob.serverPitch - double(mob.pitch)) / steps);
+        --mob.smoothTicks;
     }
-    const double steps = double(mob.smoothTicks);
-    const double x = mob.body.x + (mob.serverX - mob.body.x) / steps;
-    const double y = mob.body.y + (mob.serverY - mob.body.y) / steps;
-    const double z = mob.body.z + (mob.serverZ - mob.body.z) / steps;
 
-    const double turn = double(wrapDegrees(float(mob.serverYaw - double(mob.yaw))));
-    mob.yaw = float(double(mob.yaw) + turn / steps);
-    mob.pitch = float(double(mob.pitch) + (mob.serverPitch - double(mob.pitch)) / steps);
-    --mob.smoothTicks;
-
+    // **The position is this port's, not `onLivingUpdate`'s**: predicted past a late
+    // packet and taken back on a wrong guess. See core/entity/server_track.hpp.
+    double x = mob.body.x;
+    double y = mob.body.y;
+    double z = mob.body.z;
+    const bool snapped = mob.track.step(&x, &y, &z);
     // `setPosition`, not a placement: the tick began with the render position
     // snapped (`MobSystem::tick`'s remote branch), and this step is what the
     // frames until the next one are drawn sliding across.
     mob.body.moveFeet(x, y, z);
+    if (snapped) {
+        // A teleport is not drawn as a streak across the frame.
+        mob.body.snapRenderPosition();
+    }
     // A server's animal is placed, never pushed, so whatever motion it had is
     // not carried into the next tick -- there is no next tick for it here.
     mob.body.motionX = 0.0;
@@ -2258,8 +2258,7 @@ void MobSystem::tick(tick::TickWorld& world, const MobSurroundings& around)
         // ---- the body's heading, `EntityLiving`'s method's tail -----------------------
         headingAndLight(world, mob, beforeX, beforeZ);
 
-        // `EntityMob`'s method's last line: **the removal of the mob when the difficulty is
-        // peaceful**,
+        // `EntityMob.onUpdate`'s last line: **`if (world.difficulty == 0) setEntityDead()`**,
         // after the whole tick and not before it. So on Peaceful a monster is
         // spawned, ticks once, and is gone -- it is a removal and not a
         // suppression, which is why the 200-cap spawner still runs and still

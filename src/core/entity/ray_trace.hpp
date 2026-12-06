@@ -74,8 +74,7 @@ struct RayHit {
 // aiming at it.
 // **`hitLiquids` is the third argument of `World.rayTraceBlocks_do`**, and one
 // caller in a1.1.2 passes it true: `ItemBucket`, looking for something to
-// scoop. It reaches the block's can-collide check, where the only class that
-// reads it
+// scoop. It reaches `Block.canCollideCheck`, where the only class that reads it
 // is BlockFluid -- so a true here makes the ray stop on a *source* block of
 // water or lava, and still not on a flowing one, and changes nothing else.
 // The crosshair passes false and is the default.

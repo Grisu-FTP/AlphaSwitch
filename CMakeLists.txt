@@ -78,6 +78,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # implementations this version selected are compiled at all.
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS "src/core/*.cpp")
+# src/platform/port: what core asks each port to name (the settings path, the
+# game tag, the About screen's notices). Compiled into the core library on every
+# build, the host's and the tests' included, because core is shared between the
+# ports and these are the words that differ.
+file(GLOB_RECURSE PORT_SOURCES CONFIGURE_DEPENDS "src/platform/port/*.cpp")
 
 set(SLOT_SOURCES "")
 foreach(dir IN LISTS MCVER_SLOT_DIRS)
@@ -151,7 +156,7 @@ endif()
 # platform layer or a main(). The target keeps 3DAlpha's name on purpose: the
 # shared sources and docs refer to it, and a rename would make every future
 # sync from 3DAlpha noisier than it has to be.
-add_library(3dalpha_core STATIC ${CORE_SOURCES} ${SLOT_SOURCES})
+add_library(3dalpha_core STATIC ${CORE_SOURCES} ${PORT_SOURCES} ${SLOT_SOURCES})
 
 target_include_directories(3dalpha_core PUBLIC "${GEN_DIR}" "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(3dalpha_core PUBLIC ZLIB::ZLIB)

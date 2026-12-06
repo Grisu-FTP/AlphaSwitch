@@ -7,14 +7,6 @@
 
 namespace mc::net::ac {
 
-namespace {
-
-// The game tag a session is filed under. Cross-play is allowed, and a player
-// should still be able to see what they are joining.
-constexpr char kGame[] = "switch";
-
-}  // namespace
-
 Client::Client()
 {
     scratch_.reserve(kMaxDatagram);
@@ -153,7 +145,7 @@ void Client::sendPending(u32 nowMs)
     case Pending::Host:
         msg.kind = ClientKind::HostSession;
         msg.worldName = hostWorldName_;
-        msg.game = kGame;
+        msg.game = kGameTag;
         msg.maxPlayers = hostMaxPlayers_;
         msg.locked = hostLocked_;
         if (transport_ != nullptr) {
@@ -166,8 +158,10 @@ void Client::sendPending(u32 nowMs)
         break;
     case Pending::List:
         msg.kind = ClientKind::ListSessions;
-        msg.hasGameFilter = true;
-        msg.game = kGame;
+        // **Every port's sessions, not this one's.** The filter is what a port
+        // that refuses cross-play would send; with it a console sees only
+        // sessions filed under its own tag, and the other ports never appear. Each listed session still carries its own tag.
+        msg.hasGameFilter = false;
         break;
     case Pending::Join:
         msg.kind = ClientKind::JoinRequest;

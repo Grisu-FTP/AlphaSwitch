@@ -69,7 +69,7 @@ struct SkinEntry {
     // without its extension.
     std::string name;
 
-    // **What goes in `settings.ini`**, and a name rather than a path so that moving
+    // **What goes in the settings file** (`settings::kSettingsPath`), and a name rather than a path so that moving
     // the card's `3dalpha` folder does not orphan the setting -- the same rule
     // `texturePack` follows:
     //

@@ -2,7 +2,6 @@
 #include "platform/switch/splash_defaults.hpp"
 #include "core/texture/splash_text.hpp"
 
-#include "core/audio/block_sound.hpp"
 #include "core/audio/effect_preload.hpp"
 #include "core/block/collision.hpp"
 #include "core/diag/section_timer.hpp"
@@ -249,12 +248,24 @@ bool App::init()
     sound_->setSoundVolume(settings_.soundVolume < 0 ? 1.0f
                                                      : float(settings_.soundVolume) / 100.0f);
     if (entries > 0 && audioBackend_->available()) {
-        // Decoded once, here: a click has to be audible on the frame the button
-        // was pressed, and a card read on that frame is a dropped one.
-        const usize effects = audio::preloadEffects(*sound_);
-        const usize blocks = audio::preloadBlockSounds(*sound_);
-        logPrintf("audio: %u resources, %u effects, %u block sounds", unsigned(entries),
-                     unsigned(effects), unsigned(blocks));
+        // **The click now, everything else while the menu is up.** A click has
+        // to be audible on the frame the button was pressed, and a card read on
+        // that frame is a dropped one, so it is decoded here. The rest -- every
+        // effect key this build can name, block and mob sounds included; see
+        // core/audio/effect_preload.hpp -- used to be decoded here too, with the
+        // screen black while it ran. Now a worker decodes them and
+        // `sound_->update()` commits them a frame at a time; the loading screen
+        // waits for any tail, so no effect is silent in a world.
+        //
+        // The I/O role, not the audio one: the mixer runs at the audio role's
+        // priority on the same core and must not queue behind a decoder.
+        const usize click = sound_->preloadSound("random.click");
+        const bool background = sound_->startPreload(&audio::preloadEffects, WorkerRole::Io);
+        if (!background) {
+            audio::preloadEffects(*sound_);  // no worker to lend it: here, as it was
+        }
+        logPrintf("audio: %u resources, click %u, effects %s", unsigned(entries),
+                  unsigned(click), background ? "decoding in the background" : "decoded");
     } else {
         logPrintf("audio: %u resources, silent", unsigned(entries));
     }
@@ -2291,7 +2302,7 @@ void App::frame(float dt)
             && ground->chunkResident(chunkOf(game_->body().x), chunkOf(game_->body().z));
         placedFrames_ = net_->placed() ? placedFrames_ + 1 : 0;
         if (++loadingFrames_ > 30 && net_->placed()
-            && (standing || placedFrames_ > kGroundGraceFrames)) {
+            && (standing || placedFrames_ > kGroundGraceFrames) && !soundsLoading()) {
             mode_ = Mode::Playing;
         }
     } else if (mode_ == Mode::Loading) {
@@ -2300,7 +2311,7 @@ void App::frame(float dt)
         menu_->setLoading("Loading level", "Building terrain", percent > 100 ? 100 : percent);
         // At least a few frames of the screen, so it is seen rather than
         // flashed, and then as soon as the player is standing somewhere.
-        if (++loadingFrames_ > 30 && game_->ready()) {
+        if (++loadingFrames_ > 30 && game_->ready() && !soundsLoading()) {
             mode_ = Mode::Playing;
         }
     }
@@ -2677,8 +2688,7 @@ void App::draw()
         hudState.eyeInWater = game_->eyeInWater();
         hudState.ticks = u32(tickCount_);
         hudState.partial = partial_;
-        hudState.recordMessage = game_->recordMessage();
-        hudState.recordTicksLeft = game_->recordMessageTicks();
+        hudState.record = &game_->recordMessage();
         hudState.showCrosshair = !game_->thirdPerson();
         if (settings_.vignette) {
             // `GuiIngame`'s method: 1 - brightness, clamped, eased per frame.

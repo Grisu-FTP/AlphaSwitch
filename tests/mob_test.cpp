@@ -335,8 +335,7 @@ TEST(a_chicken_lays_an_egg_between_five_and_ten_minutes)
 
 TEST(a_falling_chicken_keeps_three_fifths_of_its_descent)
 {
-    // a method of another original class: the rule that an airborne, falling mob has its downward speed
-    // multiplied by 0.6. Dropped from a
+    // `EntityChicken.onLivingUpdate`: `if (!onGround && motionY < 0) motionY *= 0.6`. Dropped from a
     // height, a chicken should be much slower than gravity alone would make it.
     Field field;
     const int chicken = field.add(MobType::Chicken, 0.5, 0.5);
@@ -517,6 +516,34 @@ TEST(the_pathfinder_has_no_node_ceiling_and_keeps_its_buffers)
     finder.find(field.w(), start, 0.9f, 0.9f, 20.5, Field::kGround, 0.5, 40.0f, &route);
     CHECK_EQ(finder.growths(), grown);
     CHECK_EQ(finder.highWater(), high);
+}
+
+// **A port that sets a ceiling gets one** (`PathFinder::setNodeLimit`; the 3DS
+// sets the initial capacity): the same sealed target stops at the limit, says
+// so, answers with the nearest node reached, and never grows a buffer.
+TEST(a_port_node_limit_stops_the_search_there_and_allocates_nothing)
+{
+    Field field;
+    for (i32 x = 18; x <= 22; ++x) {
+        for (i32 z = -2; z <= 2; ++z) {
+            for (int y = 64; y <= 66; ++y) {
+                if (x == 18 || x == 22 || z == -2 || z == 2 || y == 66) {
+                    field.scene.place(x, y, z, bid(mcver::Block::Stone), 0);
+                }
+            }
+        }
+    }
+    entity::PathFinder::setNodeLimit(entity::PathFinder::kInitialNodes);
+    entity::PathFinder finder;
+    entity::PathRoute route;
+    const AABB start{0.05, Field::kGround, 0.05, 0.95, Field::kGround + 0.9, 0.95};
+    finder.find(field.w(), start, 0.9f, 0.9f, 20.5, Field::kGround, 0.5, 40.0f, &route);
+    CHECK(finder.highWater() <= entity::PathFinder::kInitialNodes);
+    CHECK_EQ(int(finder.exhausted()), 1);
+    CHECK_EQ(int(finder.growths()), 0);
+    CHECK(route.count > 0);  // the nearest node reached, not nothing
+    entity::PathFinder::setNodeLimit(0);
+    CHECK_EQ(entity::PathFinder::nodeLimit(), 0);
 }
 
 TEST(two_animals_in_the_same_spot_push_each_other_apart)
@@ -756,10 +783,10 @@ TEST(a_drawn_animal_stands_on_its_own_feet)
     const int cow = field.add(MobType::Cow, 0.5, 0.5);
     field.mobs.at(cow).body.snapRenderPosition();
 
-    // **The origin has to be near the animal.** A `DetailVertex` position is a
-    // signed short in the entity encoding, so the builder skips anything more
-    // than 164 blocks from the origin, and is finest near it -- the renderer
-    // passes the eye's own block for exactly this reason.
+    // **The origin has to be near the animal.** A mob vertex's position is a
+    // signed short in 1/256 of a block, so the builder skips anything more
+    // than about 124 blocks from the origin -- the renderer passes the eye's
+    // own block for exactly this reason.
     static std::vector<mesh::DetailVertex> verts(render::kMobMaxVertices);
     const int written = render::buildMobs(field.mobs, 0.0, Field::kGround, 0.0, 1.0f,
                                           verts.data(), render::kMobMaxVertices);

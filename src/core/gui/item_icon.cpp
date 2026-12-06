@@ -76,14 +76,13 @@ struct Screen {
     float x, y;
 };
 
-// The horizontal edge of a unit cube runs (cos 30, sin 30) * 0.5 on screen, as
-// in the original's matrix: the vertical edge is 0.5 and the cube is
-// 0.866 wide, not square. Half of 0.866 * 0.5 per unit of x + z.
-constexpr float kHalfWidth = 0.4330127f;
+// See `setIconCubeHalfWidth` in the header for the two values a port picks
+// between.
+float gHalfWidth = kIconCubeIsometric;
 
 Screen project(float bx, float by, float bz)
 {
-    return Screen{0.5f + (bx + bz - 1.0f) * kHalfWidth,
+    return Screen{0.5f + (bx + bz - 1.0f) * gHalfWidth,
                   0.25f + (bz - bx) * 0.25f + (1.0f - by) * 0.5f};
 }
 
@@ -371,6 +370,16 @@ void drawShape(const Surface& surface, int x, int y, int size, const u8* sheet,
 
 }  // namespace
 
+void setIconCubeHalfWidth(float halfWidth)
+{
+    gHalfWidth = halfWidth;
+}
+
+float iconCubeHalfWidth()
+{
+    return gHalfWidth;
+}
+
 bool itemDrawsAsCube(item::ItemId id)
 {
     if (id == 0) {
@@ -401,6 +410,31 @@ bool itemDrawsAsCube(item::ItemId id)
             return true;
         default:
             return false;
+    }
+}
+
+void drawTerrainTileBottom(const Surface& surface, int x, int y, int width, int height,
+                           const u8* sheet, int tile, int visible)
+{
+    if (sheet == nullptr || tile < 0 || width <= 0 || height <= 0 || visible <= 0) {
+        return;
+    }
+    if (visible > height) {
+        visible = height;
+    }
+    for (int py = height - visible; py < height; ++py) {
+        const int tv = (py * kTilePixels) / height;
+        for (int pxi = 0; pxi < width; ++pxi) {
+            const int tu = (pxi * kTilePixels) / width;
+            u8 r, g, b;
+            if (!sampleTile(sheet, tile, tu, tv, &r, &g, &b)) {
+                continue;
+            }
+            Pixel* out = surface.at(x + pxi, y + py);
+            if (out != nullptr) {
+                *out = rgb565(int(r), int(g), int(b));
+            }
+        }
     }
 }
 

@@ -11,8 +11,9 @@
 //     without meaning it. Round-tripping other people's tags verbatim is a
 //     promise this project makes (see core/nbt/preserved.hpp); inventing tags
 //     of our own is the other side of that promise.
-//   * Not `settings.ini`. That file is the console's, and a per-world setting kept
-//     there would be one value shared by every world on the card.
+//   * Not the console's settings file (`settings::kSettingsPath`). That one is
+//     the console's, and a per-world setting kept there would be one value
+//     shared by every world on the card.
 //
 // So it is a plain file in the world folder, which a real Minecraft client
 // never reads: the Alpha loader looks for `level.dat` and the base36 chunk
@@ -25,9 +26,16 @@
 // means defaults, and the file is written when something changes rather than
 // on sight, so merely listing worlds never writes to the card.
 //
-// The format is the `key=value` shape `settings.ini` uses, sharing its parser --
-// see core/settings/ini.hpp. Saving rewrites the file from the keys below, so
+// The format is the `key=value` shape the console's settings file uses, sharing
+// its parser -- see core/settings/ini.hpp. Saving rewrites the file from the keys below, so
 // **a key this build does not know is dropped**.
+//
+// **The file was called `3dalpha.ini` until the card's folder became `alpha/`.**
+// Loading still falls back to the old name, so a world played on an older build
+// keeps its gamemode; saving only ever writes the new one, so the first change
+// a player makes to such a world moves it across. The old file is left where it
+// is rather than deleted -- it is inert once `alpha.ini` exists, and a rename
+// that eats a file a player may have hand-edited is not worth the tidiness.
 
 #include "core/io/file_system.hpp"
 #include "core/util/types.hpp"
@@ -43,10 +51,8 @@ namespace mc::settings {
 // also what lets the world list read a gamemode without opening a container.
 inline constexpr char kWorldSettingsName[] = "alpha.ini";
 
-// **What 3DAlpha calls the same file.** A world carried over from the 3DS has
-// this one instead, and it is read when `alpha.ini` is absent so the gamemode
-// and difficulty a player set there survive the move. Writes always go to
-// `alpha.ini`; nothing is written back to this name.
+// What the same file was called before, and the only thing this name is for:
+// `loadWorldSettings` reads it when `alpha.ini` is missing. Nothing writes it.
 inline constexpr char kLegacyWorldSettingsName[] = "3dalpha.ini";
 
 // **a1.1.2 has no gamemode at all** -- there is one way to play and the word is
@@ -136,8 +142,8 @@ struct WorldSettings {
     // Everything below this line is **deliberately not a1.1.2**. The rest of
     // this port exists to reproduce the version, bugs included, and the rows
     // on the Extra Settings screen are the one place a player is offered a
-    // choice the original never had. They live here rather than in `settings.ini`
-    // for the reason everything else here does: a fix that changes what a
+    // choice the original never had. They live here rather than in the console's
+    // settings file for the reason everything else here does: a fix that changes what a
     // chunk generates is a property of the world it generated, not of the
     // console that happened to generate it. Carry the card to another console
     // and the world keeps generating the way its first chunks did.
@@ -153,8 +159,7 @@ struct WorldSettings {
     // See docs/worldgen-a1.1.2.md.
     bool fixOreGeneration = false;
 
-    // `ChunkProviderGenerate`'s field's bedrock test is the floor test (a height at most a draw below
-    // 6, minus 1), so y = 0 is left
+    // `ChunkProviderGenerate`'s bedrock test is `y <= random.nextInt(6) - 1`, so y = 0 is left
     // as stone on the one draw in six that comes back 0 -- a hole through the
     // bottom of the world. True lays bedrock at y = 0 unconditionally, and
     // **still makes the draw**, because the draw is what every column after
@@ -250,17 +255,25 @@ bool difficultyFromToken(std::string_view token, Difficulty* out);
 const char* boolToken(bool value);
 bool boolFromToken(std::string_view token, bool* out);
 
-// `<worldDir>/3dalpha.ini`.
+// `<worldDir>/alpha.ini` -- where the file is read from first and the only
+// place it is ever written.
 std::string worldSettingsPath(std::string_view worldDir);
 
-// False when there is no file, which is the ordinary state of every world that
-// predates this feature; *out is left at its defaults either way. An
-// unrecognised value is ignored rather than failing the load.
+// `<worldDir>/3dalpha.ini`, the pre-rename name. Read-only fallback; a caller
+// that carries this file across a conversion needs it, and nobody else should.
+std::string legacyWorldSettingsPath(std::string_view worldDir);
+
+// False when there is no file under *either* name, which is the ordinary state
+// of every world that predates this feature; *out is left at its defaults
+// either way. An unrecognised value is ignored rather than failing the load.
+// `alpha.ini` wins outright when both exist -- the older file is not merged
+// into it, because a key absent from the newer one was turned off, not unset.
 bool loadWorldSettings(io::FileSystem& fs, std::string_view worldDir, WorldSettings* out);
 
 // Writes through writeFileAtomic, so a console switched off mid-save keeps the
 // settings it had. Creates nothing but the file: the world folder is already
-// there by the time anyone can change a setting in it.
+// there by the time anyone can change a setting in it. Always `alpha.ini`,
+// whichever name the values were loaded from.
 bool saveWorldSettings(io::FileSystem& fs, std::string_view worldDir,
                        const WorldSettings& settings);
 

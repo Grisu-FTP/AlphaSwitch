@@ -38,3 +38,6 @@ __pycache__/
 # Console keys for `make nsp` -- never commit these.
 /.switch/
 *.keys
+
+/.idea/
+AlphaSwitch.iml

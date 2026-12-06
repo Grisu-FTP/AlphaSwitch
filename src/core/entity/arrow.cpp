@@ -205,9 +205,8 @@ bool ArrowSystem::shoot(const tick::TickWorld& world, double eyeX, double eyeY, 
 }
 
 // **`random.drr`, at the arrow rather than at whoever is listening.** Both of
-// `EntityArrow`'s method's sites play it with the same numbers -- volume 1.0 and a pitch of
-// 1.2 over (a random float times 0.2, plus 0.9), which is a divisor and so
-// runs
+// `EntityArrow.onUpdate`'s sites play it with the same numbers -- volume 1.0 and a pitch of
+// `1.2F / (rand.nextFloat() * 0.2F + 0.9F)`, which is a divisor and so runs
 // *down* from 1.33 as the draw runs up.
 //
 // This used to be a count the frame loop read back and play at the player's own

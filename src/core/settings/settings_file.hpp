@@ -1,7 +1,7 @@
 #pragma once
 
-// alpha/3ds.ini -- the handful of choices that have to survive a power
-// cycle.
+// The port's settings file -- `kSettingsPath`, alpha/3ds.ini on a 3DS -- and
+// the handful of choices that have to survive a power cycle.
 //
 // docs/assets.md has named this file since before anything wrote it. It is ours
 // rather than the original's: a1.1.2's own `options.txt` is a different file
@@ -23,7 +23,10 @@
 
 namespace mc::settings {
 
-inline constexpr char kSettingsPath[] = "sdmc:/alpha/settings.ini";
+// **Where this port keeps the file.** Not core's to say: each port names its
+// own in src/platform/port/port.cpp -- "sdmc:/alpha/3ds.ini" on a 3DS,
+// "sdmc:/alpha/settings.ini" on a Switch.
+extern const char kSettingsPath[];
 
 struct GameSettings {
     // 0 means "not chosen yet"; the menu fills in the per-model default it has
@@ -57,8 +60,7 @@ struct GameSettings {
     int audio = -1;
 
     // 0..100, because that is what the original's own label prints --
-    // the label text: the option name followed by the percentage, or OFF at
-    // zero -- and because
+    // `"Music: " + (v > 0 ? (int)(v * 100) + "%" : "OFF")` -- and because
     // parseInt is the only parser this file has. The conversion to the float
     // the gain arithmetic wants happens once, at the seam.
     //

@@ -106,6 +106,9 @@ private:
     // Reports why a world would not open, on screen and in the log.
     void failed(const char* what);
     void applyWorldRules();
+    // The effects the boot left decoding in the background, still not all in.
+    // Loading waits for them, which it almost never has to.
+    bool soundsLoading() const { return sound_ != nullptr && sound_->preloading(); }
     void closeWorld();
     void frame(float dt);
     void draw();

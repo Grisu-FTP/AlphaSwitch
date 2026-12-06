@@ -257,7 +257,7 @@ public:
     // something else for the other two. See the header.
     bool mount(int index);
 
-    // **`EntityMinecart`'s method -- interact**, and it is one method with three bodies: type 0 mounts,
+    // **`EntityMinecart.interact`**, and it is one method with three bodies: type 0 mounts,
     // type 1 opens the chest, and type 2 (furnace) consumes one coal for 1200 ticks of fuel
     // and records a push away from the player.
     //

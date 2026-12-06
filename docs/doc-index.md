@@ -149,7 +149,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-629 lines, ~12,909 tokens.
+642 lines, ~13,121 tokens.
 
 - **5-21** AlphaComputer protocol 6: the port in `Hello` (2026-12-05), host-tested with the server's vectors, both NROs build, not run on hardware
 - **22-50** Chunk `Entities` lists are read and written (2026-12-05), host-tested, both NROs build, not run on hardware
@@ -185,7 +185,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **546-554** World Version Records (2026-11-20)
 - **555-562** Pack Version Record (2026-11-20)
 - **563-572** Version Dots on World and Pack Rows (2026-11-20)
-- **573-629** One core for both ports (2026-12-06)
+- **573-642** One core for both ports (2026-12-06)
 
 ## `docs/entity-render-a1.1.2.md`
 

@@ -16,15 +16,20 @@ Import Assets:
 
 **Textures**
 
-Put a Compatible Texture Pack into SD:/Alpha/Packs/ or put a Jar into there to Extract its Textures and Create a TexturePack out of that
+Put a Compatible Texture Pack into `SD:/Alpha/Packs/` or put a Jar into there to Extract its Textures and Create a TexturePack out of that
 
 Then To Apply go into `Options -> Texture Pack`
 
 **Sounds**
 
+Run the Minecraft Version you want to get the Sounds from once on a Linux, Windows or Mac PC with your real game license once to let the Minecraft launcher download the Assets (Sounds are not stored in the Jar)
 
+Then Download & Run [AlphaExtractor](https://github.com/Grisu-FTP/AlphaExtractor) to extract and Sort those Assets\
+It will Try to automatically detect the location of the Launcher Asset Files, but if you use a special launcher you might have to tell it where to look manually
 
-
+Then Put the Folder created into `SD:/Alpha/Resources/`\
+Each version above 1.6 will have difference Assets and thus Every version gets its own Folder (Pre 1.6 Versions share 1 Folder)\
+example for Alpha 1.1.2 `SD:/Alpha/Resources/P1.6Re/`
 
 ## Features
 
@@ -36,33 +41,35 @@ Then To Apply go into `Options -> Texture Pack`
 `Multiplayer (Crossplay between other Ports like the 3Ds and Wii u AND with vanilla servers on the same version)`\
 `World Transfer Feature`
 
-
-
-## Each player has their own options
-
-The options (`settings.ini`) and the online identity key are saved **per Switch user**: in that
-user's own save data when installed as a title, and under `alpha/users/<id>/` when
-run from the Homebrew Menu. Two people sharing a console keep their own render distance,
-controls and online identity. Worlds, packs and skins are shared.
-
-## Online
-
-AlphaComputer identifies a console by an identity string plus an ed25519 key staked on first
-contact, as on the 3DS and Wii U. A Switch title cannot read the friend code, so the identity is
-`switch:u-<32 hex>` derived from the user's account — see
-[docs/switch-identity.md](docs/switch-identity.md), which is the contract the server implements.
-
 ## Building
+
+**SWITCH 1**
 
 ```sh
 sudo dkp-pacman -S --needed switch-dev switch-mesa switch-zlib   # libnx, devkitA64, EGL/GLES
 make            # build/a1.1.2/AlphaSwitch-a1.1.2.nro    (Homebrew Menu)
 make nsp        # build/a1.1.2/nsp-out/<title id>.nsp    (installable; needs hacBrewPack + your keys)
-make run        # send the NRO to a console over nxlink
-make test       # host test suite
 ```
 
-Details in [docs/toolchain-setup.md](docs/toolchain-setup.md).
+**SWITCH 2**
+
+```sh
+#Setting up the Repo
+sudo dkp-pacman-key --lsign-key DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29                                                                                                                                                                                  
+                 
+# add to /opt/devkitpro/pacman/etc/pacman.conf:                                                                                                                                                                                                                            
+# [ounce]                                                                                                                                                                                                                                                                
+# Server = https://pkg.ouncebrew.org                                                                                                                                                                                                            
+                           
+make TARGET=switch2        # build/switch2-a1.1.2/AlphaSwitch2-a1.1.2.nro                                                                                                                                                                                                  
+make TARGET=switch2 nsp    # build/switch2-a1.1.2/nsp-out/<title id>.nsp (has its own title ID)
+```
+
+**CHANGE VERSION**
+
+```sh
+make VERSION=a1.2.6        # another game version; can be combined with TARGET=switch2 
+```
 
 ## Acknowledgements
 

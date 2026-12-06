@@ -584,6 +584,19 @@ hardware.**
   (`switch`).
 - `about.*`, moved from `core/util/` with `git mv` (the rename is staged).
 
+**AlphaU joined the same day** (2026-12-06): `src/core`, `src/impl` and `tests/` are now
+byte-identical in **all three** repos, `tests/about_test.cpp` included (it checks the
+`github.com/Grisu-FTP/` prefix, not one repository). Two changes came with it, made for the Wii U
+and identical in every repo:
+
+- **The card paths are the port's too**: `audio::kResourcesDir`, `texture::kPacksDir`/`kSkinsDir`,
+  `net::kServerListPath` and `net::ac::kIdentityKeyPath`/`Prefix` are `extern` in core and defined
+  in each `port.cpp` (`sdmc:/alpha/...` here, unchanged; `fs:/vol/external01/alpha/...` on the Wii
+  U, whose card is not `sdmc:`).
+- **No `thread_local` in core**: the leaf-decay pass counter is `TickWorld::leafPassCounter()`.
+  wut's `elf2rpl` cannot relocate TLS, so a `thread_local` anywhere in core fails the Wii U build at
+  its last step.
+
 **Settings core leaves to the port; the Switch keeps the defaults:**
 
 - Isometric icon cubes (`gui::setIconCubeHalfWidth`; the 3DS widens them for its 24-pixel

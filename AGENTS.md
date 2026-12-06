@@ -1,9 +1,13 @@
 # Working in AlphaSwitch
 
 Minecraft Java Alpha 1.1.2 for the Nintendo Switch; C++17, no exceptions/RTTI. A port of **AlphaU**
-(`../AlphaU`, the Wii U port) and through it **3DAlpha** (`../3DAlpha`), whose core, tests, data and
-behaviour docs were copied here from AlphaU. Preserve format/protocol compatibility. Use the
-session's actual shell (fish).
+(`../AlphaU`, the Wii U port) and through it **3DAlpha** (`../3DAlpha`), whose data and behaviour
+docs were copied here from AlphaU. Preserve format/protocol compatibility. Use the session's actual
+shell (fish).
+
+**The core is the AlphaCore submodule at `AlphaCore/`** (`src/core`, `src/impl`, `tests/`; GitHub
+`Grisu-FTP/AlphaCore`), shared with 3DAlpha and AlphaU. Its `README.md` is the contract with a port,
+its `AGENTS.md` the core's rules. A fresh clone needs `git submodule update --init`.
 
 ## Read narrowly
 
@@ -14,7 +18,8 @@ session's actual shell (fish).
 - `docs/task-map.md`, `docs/code-map.md`, `docs/doc-index.md` -- navigation, inherited. Rows naming
   `src/platform/ctr/...` point at **`../3DAlpha/src/platform/ctr/`**, rows naming
   `src/platform/cafe/...` at **`../AlphaU/src/platform/cafe/`**; the Switch code is in
-  `src/platform/switch/`.
+  `src/platform/switch/`. In every doc, `src/core/...`, `src/impl/...` and `tests/...` are in
+  **`AlphaCore/`** (`AlphaCore/src/core/...`); `code-map.md` already prints the full paths.
 - Behaviour docs (`physics-`, `tick-`, `mobs-`, `worldgen-`, `protocol-`, `audio-a1.1.2.md`,
   `world-format.md`, ...) apply unchanged. `status.md` and `3ds-performance.md` are 3DAlpha's record:
   its measurements are **3DS measurements**. Don't open `status.md` whole (~53k tokens); use
@@ -22,10 +27,12 @@ session's actual shell (fish).
 
 ## Essential constraints
 
-- `src/core` and `src/impl` stay platform-independent: no libnx/EGL/GL headers, no `__SWITCH__`
-  conditionals except a newlib capability check like `posix_file_system.cpp`'s. They should remain
-  syncable with AlphaU and 3DAlpha -- prefer fixing a shared bug in a way that applies to all, and
-  say so when a change should go back.
+- The core (`AlphaCore/`) stays platform-independent: no libnx/EGL/GL headers, no `__SWITCH__`
+  conditionals except a newlib capability check like `posix_file_system.cpp`'s. **A core change
+  reaches all three ports**: commit and push it in `AlphaCore/` (its own repository, its own
+  commit), then commit the moved submodule pointer here; 3DAlpha and AlphaU take it by moving
+  theirs. A value that differs per console is `extern` in core and defined in
+  `src/platform/port/`.
 - **One display.** Do not reintroduce the GamePad's second-screen features (map, bottom screen,
   menu previews, swap); the menus are rows, windows are centred.
 - **AArch64 has FMA.** `-ffp-contract=off` stays; never add `-ffast-math`/`-Ofast`. Seed-exact
@@ -45,13 +52,14 @@ session's actual shell (fish).
   Hardware performance claims need hardware numbers.
 - **Two consoles, one tree.** Switch 2-only code goes behind `__SWITCH2__` (libounce defines it
   together with `__SWITCH__`) or in a file only the Switch 2 target compiles; never in
-  `src/core`/`src/impl`. Both targets must keep building (CI builds both).
+  `AlphaCore/`. Both targets must keep building (CI builds both).
 - Commit messages carry no AI attribution trailers.
 
 ## Build and verify
 
 ```sh
 make                 # NRO: build/a1.1.2/AlphaSwitch-a1.1.2.nro
+git submodule update --init   # once per clone: fetches AlphaCore/
 make host && make test   # host, ASan/UBSan; ./build-host/3dalpha_tests <substring>
 make nsp             # needs hacBrewPack + keys
 make TARGET=switch2  # Switch 2 (libounce): build/switch2-a1.1.2/AlphaSwitch2-a1.1.2.nro; also `nsp`

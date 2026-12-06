@@ -93,6 +93,9 @@ grep -E '^(header_key|key_area_key_application_00)[[:space:]]*=' .switch/prod.ke
 Any workflow in the repository can read the secret, so anyone with write access could too. Without it,
 a run still builds and publishes every NRO and warns that it has no NSP.
 
+The core is the `AlphaCore/` submodule (`Grisu-FTP/AlphaCore`). That repository is public, so the
+test and build jobs check it out with `submodules: true` and need no secret.
+
 ## Seeing the log
 
 `sdmc:/alpha/log.txt` is rewritten every run. With the Homebrew Menu's netloader,

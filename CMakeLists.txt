@@ -8,8 +8,9 @@ cmake_minimum_required(VERSION 3.13)
 #   Switch  (aarch64-none-elf-cmake/libnx)     core + src/platform/switch -> .nro, and the
 #                                              ExeFS an .nsp is packed from
 #
-# `src/core` and `src/impl` came over from AlphaU unchanged in structure and
-# must stay platform-independent -- see docs/architecture.md.
+# The core -- `src/core`, `src/impl` and `tests` -- is the AlphaCore submodule
+# at AlphaCore/, shared with 3DAlpha and AlphaU, and must stay
+# platform-independent -- see AlphaCore/README.md and docs/architecture.md.
 
 # ---------------------------------------------------------------------------
 # Version selection happens here, before anything is compiled.
@@ -77,7 +78,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Sources: core is version- and platform-independent; only the slot
 # implementations this version selected are compiled at all.
 # ---------------------------------------------------------------------------
-file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS "src/core/*.cpp")
+# AlphaCore is a submodule; a clone without --recursive has an empty folder.
+set(CORE_DIR "${CMAKE_SOURCE_DIR}/AlphaCore")
+if(NOT EXISTS "${CORE_DIR}/src/core")
+	message(FATAL_ERROR "AlphaCore/ is empty: run `git submodule update --init`.")
+endif()
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS "${CORE_DIR}/src/core/*.cpp")
 # src/platform/port: what core asks each port to name (the settings path, the
 # game tag, the About screen's notices). Compiled into the core library on every
 # build, the host's and the tests' included, because core is shared between the
@@ -86,7 +92,7 @@ file(GLOB_RECURSE PORT_SOURCES CONFIGURE_DEPENDS "src/platform/port/*.cpp")
 
 set(SLOT_SOURCES "")
 foreach(dir IN LISTS MCVER_SLOT_DIRS)
-	file(GLOB_RECURSE found CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/${dir}/*.cpp")
+	file(GLOB_RECURSE found CONFIGURE_DEPENDS "${CORE_DIR}/${dir}/*.cpp")
 	list(APPEND SLOT_SOURCES ${found})
 endforeach()
 
@@ -158,7 +164,7 @@ endif()
 # sync from 3DAlpha noisier than it has to be.
 add_library(3dalpha_core STATIC ${CORE_SOURCES} ${PORT_SOURCES} ${SLOT_SOURCES})
 
-target_include_directories(3dalpha_core PUBLIC "${GEN_DIR}" "${CMAKE_SOURCE_DIR}/src")
+target_include_directories(3dalpha_core PUBLIC "${GEN_DIR}" "${CORE_DIR}/src" "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(3dalpha_core PUBLIC ZLIB::ZLIB)
 
 # Per-section CPU timing and per-pass GPU marks (src/core/diag/section_timer.hpp).
@@ -246,10 +252,10 @@ if(NOT NINTENDO_SWITCH)
 
 	enable_testing()
 
-	file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "tests/*.cpp")
+	file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "${CORE_DIR}/tests/*.cpp")
 	add_executable(3dalpha_tests ${TEST_SOURCES})
 	target_link_libraries(3dalpha_tests PRIVATE 3dalpha_core)
-	target_include_directories(3dalpha_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+	target_include_directories(3dalpha_tests PRIVATE "${CORE_DIR}/tests")
 
 	# Sanitizers are PUBLIC on core so the code under test is instrumented, not
 	# only the test files. float-cast-overflow is named separately because GCC

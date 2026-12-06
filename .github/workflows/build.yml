@@ -54,7 +54,7 @@ jobs:
   # The host unit suite, once per version manifest. Compiling only proves the
   # code parses; running the suite is what proves a change made for one version
   # did not quietly alter entity, world, net or tick behaviour for the others.
-  # `src/core/` is platform-independent, so an ordinary runner builds it.
+  # The core (AlphaCore/) is platform-independent, so an ordinary runner builds it.
   test:
     needs: versions
     runs-on: ubuntu-latest
@@ -64,7 +64,10 @@ jobs:
         version: ${{ fromJSON(needs.versions.outputs.matrix) }}
 
     steps:
+      # The core and the tests are the AlphaCore submodule (public).
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       # zlib is required outright. libvorbis is not: without it the host build
       # compiles the audio layer to stubs. It is installed anyway, because a
@@ -141,7 +144,10 @@ jobs:
             bin: AlphaSwitch2
 
     steps:
+      # The AlphaCore submodule, as in the test job.
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       # actions/checkout leaves the workspace owned by a different uid than the
       # container's root, which git refuses to operate on without this.

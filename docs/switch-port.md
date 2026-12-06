@@ -3,7 +3,9 @@
 AlphaSwitch is AlphaU's game on a different console. `src/core`, `src/impl`, `data/`, `tests/` and
 the behaviour docs came over from AlphaU **unchanged in structure**; the work is a new platform
 layer, `src/platform/switch`, written against the same core interfaces `src/platform/cafe` used
-(AlphaU) and `src/platform/ctr` (3DAlpha). The old layers are not copied here.
+(AlphaU) and `src/platform/ctr` (3DAlpha). The old layers are not copied here. Since 2026-12-06
+`src/core`, `src/impl` and `tests/` are one repository shared by all three ports, the AlphaCore
+submodule at `AlphaCore/`.
 
 ## Hardware, against the Wii U
 

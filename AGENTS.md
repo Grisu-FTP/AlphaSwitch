@@ -21,9 +21,11 @@ its `AGENTS.md` the core's rules. A fresh clone needs `git submodule update --in
   `src/platform/switch/`. In every doc, `src/core/...`, `src/impl/...` and `tests/...` are in
   **`AlphaCore/`** (`AlphaCore/src/core/...`); `code-map.md` already prints the full paths.
 - Behaviour docs (`physics-`, `tick-`, `mobs-`, `worldgen-`, `protocol-`, `audio-a1.1.2.md`,
-  `world-format.md`, ...) apply unchanged. `status.md` and `3ds-performance.md` are 3DAlpha's record:
-  its measurements are **3DS measurements**. Don't open `status.md` whole (~53k tokens); use
-  `doc-index.md` ranges.
+  `world-format.md`, ...) apply unchanged. Use `doc-index.md` ranges rather than whole files.
+- `status.md`, `3ds-performance.md`, `todo-m3.md`, `map.md` and `working-guide.md` are 3DAlpha's
+  and are not in this repo: a mention of one (in these docs or in `AlphaCore/` comments) means
+  `../3DAlpha/docs/`. Its measurements are **3DS measurements**; don't open `status.md` whole
+  (~53k tokens), use 3DAlpha's `doc-index.md`.
 
 ## Essential constraints
 

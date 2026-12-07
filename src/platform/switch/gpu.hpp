@@ -84,7 +84,7 @@ private:
 };
 
 // An off-screen colour + depth pair the world is drawn into and then sampled out
-// of as a texture -- `docs/3ds-performance.md` section 6's resolution scale. A
+// of as a texture -- 3DAlpha's `docs/3ds-performance.md` section 6's resolution scale. A
 // target whose size already matches the display is not created, and the renderer
 // draws straight into the window as it always did.
 class RenderTarget {

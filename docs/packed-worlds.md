@@ -77,7 +77,7 @@ reports — and they are the number that matters, because the cost is per operat
 byte. **The wall-clock figure is still owed and can only be taken on hardware**: on a Linux host
 with a warm page cache the same walk differs by 8% (0.559 s → 0.517 s meshing the whole world),
 which measures the host's cheap `open`, not the console's expensive one. See
-[3ds-performance.md](3ds-performance.md).
+[3ds-performance.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md).
 
 It also makes the chunk-index cache redundant: for a packed world the region header **is** the
 index, so `cache/<world>.idx` isn't built at all.

@@ -952,7 +952,7 @@ different world.
 **Generation runs on a worker thread.** The main thread appends columns to a queue in spiral order
 and the worker consumes them one at a time, so job N always starts against the world left by every
 job before it. Which column is job N is **the one nearest the camera**, not the oldest — see
-[status.md](status.md) §0g for why, and for the measurement that forced it: strict oldest-first
+[status.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/status.md) §0g for why, and for the measurement that forced it: strict oldest-first
 stranded a player who outran the generator behind hundreds of columns of ground they had already
 left, and a1.1.2 keeps no queue to be faithful to, generating inline and nearest-to-the-player.
 
@@ -962,7 +962,7 @@ is not. `a_worker_thread_produces_the_same_world_as_inline_while_it_keeps_up` pi
 half: it settles at each waypoint so nothing is behind, then compares every chunk file across
 inline, threaded, and threaded-with-the-chunk-cache. What is a pure function of the seed regardless
 is the land itself — terrain, caves, ores, the Far Lands — which is checked against a real JVM
-elsewhere in this document. The full account is in [status.md](status.md) §0 and §0g.
+elsewhere in this document. The full account is in [status.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/status.md) §0 and §0g.
 
 Two rules the wiring has to keep, both learned the hard way:
 

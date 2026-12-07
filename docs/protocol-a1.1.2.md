@@ -205,7 +205,7 @@ and were only damaged by fire.
 - Codec is **table-driven**: a `PacketTable` maps ID → an array of field descriptors, one table per
   direction per protocol version. No ID literals anywhere else. Adding a1.2.6 is a second table.
 - Decompress `0x33` payloads on the worker thread, never on core0. See
-  [3ds-performance.md](3ds-performance.md) on inflate cost.
+  [3ds-performance.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md) on inflate cost.
 - The receive path must handle partial reads: sockets deliver arbitrary fragments, and without a
   length prefix the parser has to be resumable. Buffer until a full packet's shape is satisfied.
 - 3DS sockets come from the SOC service (`socInit` with a `memalign(0x1000, …)` buffer), are

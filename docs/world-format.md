@@ -337,7 +337,7 @@ enumeration. Compatibility is a hard requirement, so we adapt around it rather t
   `FSFILE_Flush`, and `archive_dirnext` reads **32 directory entries per `FSDIR_Read`** and serves
   the rest from a cache. The devoptab is a thin wrapper. What does cost is the newlib `FILE` layer
   stacked on top of it — its own buffering, `_reent` lookup and per-call locking — and the file
-  descriptor path skips all of that. See [3ds-performance.md §Storage I/O](3ds-performance.md).
+  descriptor path skips all of that. See [3ds-performance.md §Storage I/O](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md).
 - One consequence of that batching: an open `DIR` caches 32 × 552 bytes ≈ **17.7 KB**. The index
   scan should hold one directory open at a time, not recurse with several.
 - Directories are created lazily on first write, exactly as the original does. Chunks save in bursts

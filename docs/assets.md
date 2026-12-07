@@ -170,14 +170,14 @@ rather than implying more of them are read than are.
 The atlas is **always 256×256**, whatever the pack's tile size, and that is a decision with a
 measurement behind it. VRAM is 6 MB, render targets already take 0.8–1.5 MB, and a 64× pack's
 1024×1024 atlas is 4 MB at RGBA8. Rather than make the atlas edge a runtime value that every VRAM
-number in [3ds-performance.md](3ds-performance.md) would have to be re-measured against, a larger
+number in [3ds-performance.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md) would have to be re-measured against, a larger
 `terrain.png` is box-filtered down on load. The mesher's UVs are in 1/16384 of the whole atlas
 (`core/mesh/vertex.hpp`), so nothing downstream can tell.
 
 **On the Wii U the cap is no longer a memory argument**, and it is kept anyway: an HD pack's 4 MB
 atlas is nothing next to this console's MEM2, but the tile size is baked into the cube atlas the
 renderer builds (3x3 repeats plus a gutter, `platform/cafe/renderer.cpp`) and into every number in
-[3ds-performance.md](3ds-performance.md) that the shared mesher is still tuned against. Lifting it
+[3ds-performance.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md) that the shared mesher is still tuned against. Lifting it
 is a change to make deliberately, with pictures, rather than one to get for free here.
 
 Two details of that scaling are not free choices:
@@ -342,7 +342,7 @@ take 0.8–1.5 MB of.
 **The atlas is capped at 256×256 rather than clamped by a `texture_quality` option**, and anything
 larger is box-filtered down at load. That is the same downscale this section always described, with
 the option removed: making the atlas edge a runtime value would put every VRAM number in
-[3ds-performance.md](3ds-performance.md) back in question, and the option would have had exactly one
+[3ds-performance.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md) back in question, and the option would have had exactly one
 useful setting on each model. A pack that cannot be made to fit is refused with a message that names
 the limit — the rule this section set, and it is kept.
 
@@ -355,7 +355,7 @@ fill-bound GPU.
 colour multiplier returns 0xFFFFFF, no subclass overrides it, the jar contains no
 `misc/grasscolor.png` or `misc/foliagecolor.png`, and `terrain.png`'s grass and leaf tiles are
 already green rather than greyscale masks. The derivation is in
-[status.md](status.md#answered).
+[status.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/status.md#answered).
 
 So for this version there is no tint byte, no colour map in the asset list, and no TEV stage to
 spend on it. A pack's grass tiles are whatever colour the pack made them.

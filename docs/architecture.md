@@ -156,7 +156,7 @@ asking for core 2 and getting it are different questions.
 the worker consumes a queue built by the main thread in spiral order, strictly in order, one at a
 time; job N therefore starts against the world left by jobs 1..N-1 on any machine at any frame rate.
 `tests/streamer_generate_test.cpp` compares a threaded and an inline run of the same path chunk file
-for chunk file. See [status.md](status.md) §0.
+for chunk file. See [status.md](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/status.md) §0.
 
 Rules:
 
@@ -190,13 +190,13 @@ from linear memory and VRAM, never from the newlib heap.
 That pool row used to read "VRAM-first, linear fallback". **The CPU cannot write VRAM** — the store
 takes a permission fault — so a tier the CPU fills every frame cannot live there. Textures and
 render targets still do, because the GPU is what writes them. See
-[3ds-performance.md §3](3ds-performance.md).
+[3ds-performance.md §3](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md).
 
 **The linear heap is the binding constraint, not total RAM.** libctru's default split gave 91 MB
 newlib heap and only 32 MB linear on a New 3DS — 70 MB parked where meshes cannot go. We replace
 `__system_allocateHeaps` with a linear-heavy policy, measured on hardware at **40 MB heap / 82 MB
 linear**, which multiplies the mesh budget by 2.6× and therefore the achievable render distance. See
-[3ds-performance.md §2b](3ds-performance.md).
+[3ds-performance.md §2b](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md).
 
 The generator's row is transient and only exists while ground is being made: it holds two rings of
 frontier that its population passes have not finished with, and that band's length grows with the
@@ -206,7 +206,7 @@ the columns are on the SD card the streamer reads them and the generator never r
 
 A raw Alpha chunk column is **80 KB**; at render distance 8 that would be 23 MB of block data alone.
 Palette-compressed 16³ sections bring a typical column to ~25 KB. See
-[3ds-performance.md §Storage](3ds-performance.md).
+[3ds-performance.md §Storage](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md).
 
 The debug overlay reports free linear heap and free VRAM every frame. Watch it during sustained
 flight, not just at spawn — fragmentation shows up over minutes.
@@ -247,7 +247,7 @@ projection matrix and the draw pass differ per eye.
 
 Time of day never enters this loop. Sky light is sampled per fragment from a 16x16 lightmap texture
 rather than baked into vertex colour, so advancing the clock rewrites 256 texels and rebuilds
-nothing. Measured free on hardware — see [3ds-performance.md §1b](3ds-performance.md).
+nothing. Measured free on hardware — see [3ds-performance.md §1b](https://github.com/Grisu-FTP/3DAlpha/blob/main/docs/3ds-performance.md).
 
 ## Rendering far from the origin
 

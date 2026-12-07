@@ -30,7 +30,7 @@ submodule at `AlphaCore/`.
 | `shaders/*.vert,frag` (CafeGLSL) | GLSL ES 3.00 | same maths; embedded as strings by CMake |
 | `gui_draw.*`, `hud.*`, `container.*`, `creative.*` | same | GUI batches go through `gfx::draw` |
 | `menu.*` | same | rows only: no swap icon, no explanation panel, no preview screens |
-| `menu_preview.*` | same | kept for the inventory's picture of the player; the diorama/skins/pack screens are switched off |
+| `menu_preview.*` | same | used for the inventory's picture of the player; the diorama/skins/pack screens are switched off, kept for a planned GamePad-style second-screen mode |
 | `bottom_screen.*`, `map_screen.*` | — | second-screen only; dropped |
 | `capture.*` | — | Cemu scripting tool; dropped |
 | `audio.*` | `audio.*` | AX voices → mixer thread + `audout` |
@@ -50,6 +50,16 @@ build is the **mirror** arrangement: the game is always drawn, the menus are the
 inventory and the Creative palette are a1.1.2's centred windows (`containerOrigin`/`creativeOrigin`),
 and `-` is no longer a swap or a focus. `Todo.txt` items about the bottom screen do not apply.
 
+## Switch 2 display (found on hardware, 2026-11-21)
+
+* Docked, the console pairs the output resolution with the refresh rate asked for: 60 stays at the
+  TV's 4K, 120 moves the output to 1080p 120 Hz (the dock has no 4K 120) and the window follows. So
+  `gpu.cpp` `effectiveFrameLimit` holds a docked 90/120 to 60 when 4K, or native on a 4K TV, is wanted.
+* The docked window must be sized `0 x 0` (the console's own size). Passing the TV's 3840x2160
+  explicitly, or `nwindowSetCrop`, makes the compositor zoom the picture in 5-10 %.
+* `vi2QueryDisplayModeCapability` describes the current mode, not what the display could do, so it
+  cannot list resolution/refresh combinations ahead of time. 1440p is greyed out by the console.
+
 ## Per-player options
 
 `user.cpp` picks the user (`accountGetPreselectedUser`, else the system's user selector) and tries
@@ -61,11 +71,10 @@ app commits the save (`fsdevCommitDevice`) when options change, every half minut
 
 ## Not done / not verified
 
-* **Nothing here has run on a console or an emulator.** The build links and the host suite passes;
-  the GL path, audout, swkbd, the account/save mounting and the NSP packing are written against the
-  libnx headers and the AlphaU behaviour, and want a first run on hardware (or Ryujinx/yuzu forks).
+* The port runs on Switch and Switch 2 hardware; what is still unchecked there is listed in
+  [current-work.md](current-work.md) (mostly console-to-console play).
 * Audio decoding needs `switch-libvorbisidec` and `switch-libogg`; without them the build is silent.
 * The wide-line selection box depends on the driver honouring `glLineWidth`; otherwise it is 1 px.
-* Console-to-console play (`host_play`/`guest_play`) is carried over from AlphaU as it was, over
+* Console-to-console play (`host_play`/`guest_play`) is carried over from AlphaU, over
   AlphaComputer's relay; there is no Switch local-wireless transport.
-* `make nsp` needs hacBrewPack and your own keys, and is the least tested step.
+* `make nsp` needs hacBrewPack and your own keys.

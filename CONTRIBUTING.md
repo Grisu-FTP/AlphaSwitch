@@ -27,23 +27,27 @@ to remove.
 
 ### Platform separation
 
-- [ ] Nothing in `src/core/` includes `<3ds.h>`, `<citro3d.h>`, or any devkitPro header.
-- [ ] Nothing in `src/core/` has an `#ifdef _3DS`.
-- [ ] New platform functionality is added to the interface *and* to both `platform/ctr/` and
-      `platform/host/`.
+- [ ] The core lives in the `AlphaCore/` submodule and is shared with 3DAlpha and AlphaU: nothing
+      in it includes libnx, EGL or GL headers, and it has no `__SWITCH__` conditionals (see its
+      `AGENTS.md`). A core change is committed in `AlphaCore/` first, then the pointer here.
+- [ ] A value that differs per console is `extern` in core and defined in `src/platform/port/`.
+- [ ] Switch 2-only code is behind `__SWITCH2__` or in a file only that target compiles; both
+      targets keep building.
+- [ ] New platform functionality is added to `platform/switch/` *and* `platform/host/`.
 - [ ] New core logic has a host-side test.
 
 ### Performance
 
 - [ ] No allocation in the per-frame path. Pools and arenas, not `malloc`.
-- [ ] No filesystem access or decompression on core0.
+- [ ] No filesystem access or decompression on the main thread.
 - [ ] Nothing blocks the main thread waiting on a worker; results are drained with a try-lock.
 - [ ] Worker results carry a revision stamp and are discarded when stale.
-- [ ] `GSPGPU_FlushDataCache` before the GPU reads anything the CPU just wrote.
-- [ ] New render passes are behind a config option, and turning that option off actually skips the
-      pass (see the options contract in [docs/3ds-performance.md](docs/3ds-performance.md)).
+- [ ] GL calls stay on the main thread, which owns the context.
+- [ ] Frames stay under 8 KB of stack (`-Werror=stack-usage=8192`).
+- [ ] `-ffp-contract=off` stays; never `-ffast-math`/`-Ofast` (seed-exact worldgen depends on it).
+- [ ] New render passes are behind an option, and turning that option off actually skips the pass.
 - [ ] Changes that touch the renderer or mesher report before/after numbers from **hardware**,
-      not from Azahar.
+      not from an emulator.
 
 ### Documentation that others navigate by
 
@@ -51,7 +55,7 @@ to remove.
       first sentence is a real summary — `docs/code-map.md` is generated from it.
 - [ ] Adding, removing or renaming a file, or editing a heading under `docs/`, is followed by
       `make index`. CI-style check: `python3 tools/gen_index.py --check`.
-- [ ] A milestone that moves updates `docs/status.md`, which is the handoff.
+- [ ] Meaningful work updates `docs/current-work.md`, which is the short handoff.
 
 ### Correctness of formats
 
@@ -95,7 +99,7 @@ converting. Textures and sounds are the only things a player may optionally supp
       which it interprets bytecode with) are run by hand, are never invoked by the build, and say so
       in their docstring.
 - [ ] No feature is gated behind having a jar. Missing textures fall back to the bundled pack;
-      missing sounds and missing DSP firmware degrade to silence with an explanation.
+      missing sounds degrade to silence with an explanation.
 
 Deriving a table from the real jar is good practice and stays — it is how the numbers get to be
 correct. The rule is about *who* does it and *when*: once, by a maintainer, with the result checked

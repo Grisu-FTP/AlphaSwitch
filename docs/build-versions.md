@@ -361,7 +361,7 @@ The `test` job runs first and the Switch builds `need:` it, so a red suite for a
 no artifacts at all — an artifact that boots but silently broke shared code for another version is
 worse than no artifact. It builds host-side only (`src/core/` is platform-independent, so no
 devkitA64), Debug with `SANITIZE=ON`, matching the `build-host` configuration in
-[working-guide.md](working-guide.md) so a CI failure reproduces locally with the same command. The
+the Makefile's `make host` so a CI failure reproduces locally with the same command. The
 suite binary is invoked directly rather than through `ctest`, because `add_test` wraps all of it as
 a single test and would report one line either way, where the binary names the failing case.
 

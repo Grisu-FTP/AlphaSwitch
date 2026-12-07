@@ -149,44 +149,45 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-653 lines, ~13,312 tokens.
+669 lines, ~13,677 tokens.
 
-- **5-15** The core is the AlphaCore submodule (2026-12-06)
-- **16-32** AlphaComputer protocol 6: the port in `Hello` (2026-12-05), host-tested with the server's vectors, both NROs build, not run on hardware
-- **33-61** Chunk `Entities` lists are read and written (2026-12-05), host-tested, both NROs build, not run on hardware
-- **62-72** Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
-- **73-93** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
-- **94-102** Round 4 (2026-11-24), checked against the jar, not run on hardware
-- **103-111** Round 4 (2026-11-24), checked against the jar, not run on hardware
-- **112-119** Round 3 (2026-11-23), none of it run on hardware
-- **120-139** Jar-parity round 2 (2026-11-22)
-- **140-165** Jar-parity fixes (2026-11-22)
-- **166-196** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
-- **197-203** GUI scale row (2026-11-22)
-- **204-225** Snowballs, snow layers, ice (2026-11-20)
-- **226-247** Switch 2 build target (2026-11-19)
-- **248-255** Debug menu (2026-11-18)
-- **256-276** Performance mod ideas (2026-11-10)
-- **277-291** First Switch port (2026-10-25)
-- **292-301** Container pointer (2026-10-28)
-- **302-313** F5 views (2026-10-28)
-- **314-327** GitHub builds (2026-11-09)
-- **328-335** The first guest's nametag vanished against the sky (2026-11-09)
-- **336-343** Docking and undocking left the window part-filled (2026-11-09)
-- **344-362** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
-- **363-387** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
-- **388-424** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
-- **425-464** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
-- **465-507** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
-- **508-515** Entity sync between consoles (2026-10-31)
-- **516-526** Joining failed with "Lost the connection to the server." (2026-10-31)
-- **527-537** Guest fog follows the ground that has arrived (2026-11-20)
-- **538-546** Improved slabs, an Extra Setting (2026-11-20)
-- **547-556** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
-- **557-565** World Version Records (2026-11-20)
-- **566-573** Pack Version Record (2026-11-20)
-- **574-583** Version Dots on World and Pack Rows (2026-11-20)
-- **584-653** One core for both ports (2026-12-06)
+- **5-20** Furnace flame and remote walkers' stops (2026-12-06), host-tested, both NROs build, not run on hardware, uncommitted in `AlphaCore/`
+- **21-31** The core is the AlphaCore submodule (2026-12-06)
+- **32-48** AlphaComputer protocol 6: the port in `Hello` (2026-12-05), host-tested with the server's vectors, both NROs build, not run on hardware
+- **49-77** Chunk `Entities` lists are read and written (2026-12-05), host-tested, both NROs build, not run on hardware
+- **78-88** Cloud layer follows the render distance (2026-12-05), host-tested, both NROs build, not run on hardware
+- **89-109** Entity draw distance and the mob budget (2026-12-05), host-tested, both NROs build, not run on hardware
+- **110-118** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **119-127** Round 4 (2026-11-24), checked against the jar, not run on hardware
+- **128-135** Round 3 (2026-11-23), none of it run on hardware
+- **136-155** Jar-parity round 2 (2026-11-22)
+- **156-181** Jar-parity fixes (2026-11-22)
+- **182-212** Graphics screen, view bobbing, entity shadows, clouds (2026-11-22)
+- **213-219** GUI scale row (2026-11-22)
+- **220-241** Snowballs, snow layers, ice (2026-11-20)
+- **242-263** Switch 2 build target (2026-11-19)
+- **264-271** Debug menu (2026-11-18)
+- **272-292** Performance mod ideas (2026-11-10)
+- **293-307** First Switch port (2026-10-25)
+- **308-317** Container pointer (2026-10-28)
+- **318-329** F5 views (2026-10-28)
+- **330-343** GitHub builds (2026-11-09)
+- **344-351** The first guest's nametag vanished against the sky (2026-11-09)
+- **352-359** Docking and undocking left the window part-filled (2026-11-09)
+- **360-378** Dropped items on guests, sinking a block on join and in vehicles (2026-11-01)
+- **379-403** Mob smoothing, held items, shoving and jukeboxes between consoles (2026-11-01)
+- **404-440** Guests are players in the host's world; riding no longer skips the link (2026-11-01)
+- **441-480** Chest and furnace carts, TNT fuse, blasts and arrows across the link (2026-11-01)
+- **481-523** Boats, carts, falling blocks and lit TNT between consoles (2026-10-31)
+- **524-531** Entity sync between consoles (2026-10-31)
+- **532-542** Joining failed with "Lost the connection to the server." (2026-10-31)
+- **543-553** Guest fog follows the ground that has arrived (2026-11-20)
+- **554-562** Improved slabs, an Extra Setting (2026-11-20)
+- **563-572** Bedrock-Style Bridging, an Extra Setting (2026-11-20)
+- **573-581** World Version Records (2026-11-20)
+- **582-589** Pack Version Record (2026-11-20)
+- **590-599** Version Dots on World and Pack Rows (2026-11-20)
+- **600-669** One core for both ports (2026-12-06)
 
 ## `docs/entity-render-a1.1.2.md`
 

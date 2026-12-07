@@ -342,6 +342,8 @@ private:
     // one, which means the body neither walks nor flies this tick. See
     // core/entity/rider.hpp and platform/switch/entities.hpp.
     bool tickVehicle(const entity::PlayerInput& bodyInput);
+    // **The third-person body's animation tick**, walking or riding.
+    void tickSelfBody();
     // **The end of the player's tick, however they moved** -- walked, flew or
     // rode: what they pick up, the blows and blasts the link brought, and the
     // link's own tick (the move report, a driven vehicle's report, a host's

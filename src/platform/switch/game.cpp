@@ -1600,6 +1600,7 @@ void Game::tick(const GameInput& input, int ticks)
             // stepped inside this loop and not beside the other pools. A rider
             // placed by one neither walks nor flies.
             if (tickVehicle(bodyInput)) {
+                tickSelfBody();
                 finishPlayerTick(tick);
                 continue;
             }
@@ -1618,22 +1619,7 @@ void Game::tick(const GameInput& input, int ticks)
             } else {
                 body_.tick(*tick, bodyInput);
             }
-            {
-                // The walk, from the distance covered -- the same arithmetic
-                // `RemoteEntities::tick` does for a visitor.
-                net::RemotePlayer& me = selfBody_;
-                const double mx = body_.x - body_.prevX;
-                const double mz = body_.z - body_.prevZ;
-                float speed = float(std::sqrt(mx * mx + mz * mz)) * 4.0f;
-                speed = speed > 1.0f ? 1.0f : speed;
-                me.prevLimbAmount = me.limbAmount;
-                me.prevRenderYaw = me.renderYaw;
-                me.yaw = yaw_;
-                me.limbAmount += (speed - me.limbAmount) * 0.4f;
-                me.limbSwing += me.limbAmount;
-                me.turnBody(mx, mz);
-                ++me.ticksExisted;
-            }
+            tickSelfBody();
             {
                 // `EntityPlayer.onLivingUpdate`'s camera sway, smoothed per tick.
                 float amp = float(std::sqrt(body_.motionX * body_.motionX
@@ -1917,6 +1903,27 @@ void Game::touchGuestBlocks(tick::TickWorld& tick)
     for (int g = 0; g < kMaxGuests; ++g) {
         guestWalks_[g] = walks[g];
     }
+}
+
+// **The third-person stand-in's tick**: the walk, from the distance covered --
+// the same arithmetic `RemoteEntities::tick` does for a visitor -- and the
+// body's heading. Run on every tick the body is placed, riding included:
+// `Entity.updateRidden` still runs the rider's `onUpdate`, and skipping it
+// left the body frozen in a boat while the head alone followed the look.
+void Game::tickSelfBody()
+{
+    net::RemotePlayer& me = selfBody_;
+    const double mx = body_.x - body_.prevX;
+    const double mz = body_.z - body_.prevZ;
+    float speed = float(std::sqrt(mx * mx + mz * mz)) * 4.0f;
+    speed = speed > 1.0f ? 1.0f : speed;
+    me.prevLimbAmount = me.limbAmount;
+    me.prevRenderYaw = me.renderYaw;
+    me.yaw = yaw_;
+    me.limbAmount += (speed - me.limbAmount) * 0.4f;
+    me.limbSwing += me.limbAmount;
+    me.turnBody(mx, mz);
+    ++me.ticksExisted;
 }
 
 // **The boat, the cart or the pig under the player.** True when it put the rider

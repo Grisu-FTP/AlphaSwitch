@@ -2,6 +2,22 @@
 
 Last verified: 2026-12-06. A compact handoff, not a substitute for inspecting the current diff.
 
+## Furnace flame and remote walkers' stops (2026-12-06), host-tested, both NROs build, not run on hardware, uncommitted in `AlphaCore/`
+
+* **Furnace flame drawn as a tall corrupt strip.** `currentItemBurnTime` is not saved, and the load left it at 0,
+  so the screen scaled against 200: after a reload, coal drew a 96 px flame and a lava bucket (20,000 ticks)
+  a 1,200 px one cut from outside the sheet. The jar's readFromNBT asks the fuel slot again, but a lava
+  bucket leaves that slot empty, so the jar overflows too. Now `tick::furnaceLoaded` (called by
+  `chunk_nbt` decode) takes the fuel slot's time as the jar does, raised to at least the burn left, and
+  `furnaceBurnScaled` clamps to its scale (guests of a host without the fix).
+* **Remote players and mobs rocked back and forth when they stopped.** `ServerTrack` guessed a full-pace
+  walk through every silence, so each stop overshot and was pulled back; jitter made it 1-2 swings.
+  Walkers now `place` with `ServerTrack::kOnFoot` (a1.1.2's ground friction, 0.546): each guessed tick
+  keeps that share of the last, which is what letting go of the stick does. Vehicles, falling blocks and TNT keep
+  1. A sample also spans at least as many ticks as it holds packets, so a burst is not read as a sprint.
+  Cost: a walker draws under half a tick behind the newest packet instead of on it. On a replay with 0-2
+  ticks of jitter, total backward motion after a stop dropped from 0.71 to 0.01 blocks.
+
 ## The core is the AlphaCore submodule (2026-12-06)
 
 * `src/core`, `src/impl` and `tests/` moved to `Grisu-FTP/AlphaCore`, checked out at `AlphaCore/`. It is

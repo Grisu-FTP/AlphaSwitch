@@ -186,6 +186,11 @@ private:
     // The debug rows, stacked down the left under the version line. Reads
     // nothing from the game for a row that is off.
     void buildDebugRows(GuiDraw::List* list, int top);
+    // **A Debug Menu command, carried out on the open world**: the menu has no
+    // `Game`, so it hands the command here. Back to the world when it worked;
+    // the menu stays up and says why when it did not. Nothing when no command
+    // is waiting.
+    void runDebugCommand(u32 trigger);
     // Where the container window goes: a1.1.2's own centring over the darkened
     // world.
     void containerOrigin(int* x, int* y) const;

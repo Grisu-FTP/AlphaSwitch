@@ -1824,6 +1824,8 @@ void App::frame(float dt)
         if (result == Keyboard::Result::Ok) {
             const bool wasChat = menu_->pendingEdit() == Menu::Edit::Chat;
             menu_->applyEdit(typed);
+            // The Teleport row's line, read into a command by `applyEdit`.
+            runDebugCommand(0);
             // **A typed line goes out and the pause ends with it**, which is
             // what a1.1.2's chat screen does: `Material` closes on Enter and hands
             // the player straight back to the world. Nothing else the keyboard
@@ -1909,6 +1911,9 @@ void App::frame(float dt)
         case MenuResult::JoinSession:
             break;
         case MenuResult::SendChat:
+            break;
+        case MenuResult::DebugCommand:
+            runDebugCommand(pad.trigger);
             break;
         case MenuResult::ConvertWorld:
             // **Blocks until it is done, drawing as it goes**: the world is
@@ -2625,6 +2630,39 @@ void App::drawInventoryPlayer()
                       renderer_->armourTexture(), pageX, pageY,
                       float(originX + kFootX), float(originY + kFootY), kPixelsPerBlock,
                       originX + kBoxX, originY + kBoxY, kBoxW, kBoxH, pose);
+}
+
+void App::runDebugCommand(u32 trigger)
+{
+    const DebugCommand command = menu_->takeDebugCommand();
+    if (command.kind == DebugCommand::Kind::None) {
+        return;
+    }
+    bool done = false;
+    if (game_ != nullptr) {
+        switch (command.kind) {
+        case DebugCommand::Kind::SpawnMob:
+            done = game_->debugSpawnMob(command.mob);
+            break;
+        case DebugCommand::Kind::Teleport:
+            done = game_->debugTeleport(command.x, command.y, command.z);
+            break;
+        case DebugCommand::Kind::SetTime:
+            done = game_->debugSetTimeOfDay(command.timeOfDay);
+            break;
+        case DebugCommand::Kind::None:
+            break;
+        }
+    }
+    if (!done) {
+        menu_->setMessage(game_ != nullptr && game_->remote()
+                              ? "Not in a world played through a server."
+                              : "That did not work here.");
+        return;
+    }
+    mode_ = Mode::Playing;
+    // The press that chose the row is the menu's, not the game's.
+    triggerTaken_ |= trigger;
 }
 
 void App::buildDebugRows(GuiDraw::List* list, int top)

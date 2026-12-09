@@ -41,6 +41,24 @@ a blast reaches boats, carts, paintings, TNT, sand, arrows and snowballs. 3DAlph
   (`Game::attackLatched_`; ours -- a1.1.2 re-fires the click while held). No host test (no `Game`
   harness).
 
+## Debug Menu commands (2026-12-10), uncommitted in `AlphaCore/` and here, not on hardware
+
+Under the three overlay toggles: Spawn Mob (a submenu, one row per `entity::MobType`, spawned at the
+feet facing the player's way), Teleport (keyboard, "10 50 1000"; whole x/z land mid-block, y is the
+feet), then after a gap Set Time to Day / Night (forward only to 1000 / 13000 of the next day, because
+scheduled block ticks are keyed on world time). Each resumes the game; a remote world refuses with
+a message. Core: `Game::debugSpawnMob/debugTeleport/debugSetTimeOfDay`, a teleport holds the player
+until the column is resident (`teleportPending_`) and then only lifts them out of ground; parsing and
+time math in `core/play/debug_commands` with host tests. Menu: `Screen::DebugSpawn`,
+`MenuResult::DebugCommand`, `App::runDebugCommand`. Both NROs build.
+
+## Creative reach and tower (2026-12-10), uncommitted in `AlphaCore/`, not on hardware
+
+Creative's crosshair reaches `entity::kCreativeBlockReach` (6, Survival 4); the entity pick keeps
+3. Holding place while looking down at the top of a block in the player's own column, wholly below
+the feet (`entity::isTowerPlacement`), repeats every tick instead of every 5, so a flight upwards
+(0.6/tick) keeps the column under it. Host tests in `ray_trace_test.cpp`; both NROs build.
+
 ## Sign editor (2026-12-09), host tests and both NROs build, not on hardware
 
 Placing a sign opens Legacy Console Edition's line picker: "Edit sign message:", the board cut from

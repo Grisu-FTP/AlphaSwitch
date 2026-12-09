@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/net/server_list.hpp"
+#include "core/play/debug_commands.hpp"
 #include "core/settings/sensitivity.hpp"
 #include "core/texture/background.hpp"
 #include "platform/port/about.hpp"
@@ -136,6 +137,13 @@ enum : int {
     kDebugEntities,
     kDebugPerf,
     kDebugResume,
+    kDebugSpawn,     // "Spawn Mob": the DebugSpawn screen
+    kDebugTeleport,  // "Teleport": the keyboard, "x y z"
+    kDebugDay,
+    kDebugNight,
+
+    kDebugMobBack = 770,
+    kDebugMobFirst,  // ..., one per `entity::MobType`, in its order
 
     kPauseResume = 700,
     kPauseWorld,
@@ -950,7 +958,18 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
             value(kDebugEntities, "Show Entity Count", debug_->entities ? "ON" : "OFF");
             value(kDebugPerf, "Show Performance Metrics", debug_->performance ? "ON" : "OFF");
         }
-        button(kDebugResume, "Resume", true, 1);
+        button(kDebugSpawn, "Spawn Mob", true, 1);
+        button(kDebugTeleport, "Teleport", true, 1);
+        button(kDebugDay, "Set Time to Day", true, 2);
+        button(kDebugNight, "Set Time to Night", true, 2);
+        button(kDebugResume, "Resume", true, 3);
+        break;
+
+    case Screen::DebugSpawn:
+        for (int i = 0; i < entity::kMobTypeCount; ++i) {
+            button(kDebugMobFirst + i, entity::mobDef(entity::MobType(i)).saveId);
+        }
+        button(kDebugMobBack, "Back", true, 1);
         break;
 
     case Screen::GameOver:
@@ -1221,6 +1240,14 @@ std::string Menu::explainRow(int id) const
         return "How many animals, monsters, drops and vehicles are alive.";
     case kDebugPerf:
         return "Per-core CPU, RAM and GPU load. Costs nothing while off.";
+    case kDebugSpawn:
+        return "Pick a mob to spawn where you stand.";
+    case kDebugTeleport:
+        return "Type x y z, like 10 50 1000. Y is where your feet go.";
+    case kDebugDay:
+        return "Moves the clock forward to the next morning.";
+    case kDebugNight:
+        return "Moves the clock forward to the next nightfall.";
     case kPauseResume:
         return "Back to the world.";
     case kPauseWorld:
@@ -1260,6 +1287,8 @@ std::string Menu::editInitial() const
     case Edit::Chat:
         // The box opens empty: a chat line is never an edit of the last one.
         return std::string();
+    case Edit::Teleport:
+        return teleportText_;
     case Edit::Seed:
     case Edit::None:
         break;
@@ -1296,6 +1325,9 @@ int Menu::editMaxLength() const
     case Edit::Chat:
         // `Material`'s own cap on a chat line, which the server enforces too.
         return 100;
+    case Edit::Teleport:
+        // Three signed numbers with room for decimals.
+        return 48;
     case Edit::Seed:
     case Edit::None:
         break;
@@ -1372,6 +1404,17 @@ void Menu::applyEdit(const std::string& text)
         net::parsePort(text, &editing_.port);
     } else if (edit_ == Edit::Chat) {
         chat_ = text;
+    } else if (edit_ == Edit::Teleport) {
+        teleportText_ = text;
+        play::debug::TeleportTarget target;
+        if (play::debug::parseTeleport(text, &target)) {
+            debugCommand_.kind = DebugCommand::Kind::Teleport;
+            debugCommand_.x = target.x;
+            debugCommand_.y = target.y;
+            debugCommand_.z = target.z;
+        } else if (!text.empty()) {
+            message_ = "Type three numbers: x y z, like 10 50 1000.";
+        }
     } else if (edit_ == Edit::JoinCode) {
         std::string code;
         for (const char c : text) {
@@ -2403,6 +2446,24 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::SettingsChanged;
     case kDebugResume:
         return MenuResult::Resume;
+    case kDebugSpawn:
+        open(Screen::DebugSpawn);
+        return MenuResult::None;
+    case kDebugTeleport:
+        message_.clear();
+        edit_ = Edit::Teleport;
+        return MenuResult::EditText;
+    case kDebugDay:
+    case kDebugNight:
+        debugCommand_ = DebugCommand{};
+        debugCommand_.kind = DebugCommand::Kind::SetTime;
+        debugCommand_.timeOfDay = id == kDebugDay ? play::debug::kDayTime
+                                                  : play::debug::kNightTime;
+        return MenuResult::DebugCommand;
+    case kDebugMobBack:
+        open(Screen::Debug);
+        cursor_ = kDebugSpawn;
+        return MenuResult::None;
 
     case kPauseResume:
         return MenuResult::Resume;
@@ -2426,6 +2487,12 @@ MenuResult Menu::activate(int id, int step)
         break;
     }
 
+    if (id >= kDebugMobFirst && id < kDebugMobFirst + entity::kMobTypeCount) {
+        debugCommand_ = DebugCommand{};
+        debugCommand_.kind = DebugCommand::Kind::SpawnMob;
+        debugCommand_.mob = entity::MobType(id - kDebugMobFirst);
+        return MenuResult::DebugCommand;
+    }
     if (id >= kMpFirst) {
         const usize index = usize(id - kMpFirst);
         if (index < servers_.size()) {
@@ -2825,6 +2892,10 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         case Screen::Pause:
         case Screen::Debug:
             return MenuResult::Resume;
+        case Screen::DebugSpawn:
+            open(Screen::Debug);
+            cursor_ = kDebugSpawn;
+            break;
         default:
             break;
         }
@@ -3018,6 +3089,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         break;
     case Screen::Debug:
         gui.centredText(list, w / 2, 16, "Debug Menu", kInk);
+        break;
+    case Screen::DebugSpawn:
+        gui.centredText(list, w / 2, 16, "Spawn Mob", kInk);
         break;
     case Screen::Pause:
         gui.centredText(list, w / 2, 30, "Game menu", kInk);

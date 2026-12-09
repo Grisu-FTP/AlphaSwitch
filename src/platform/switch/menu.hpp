@@ -36,6 +36,7 @@
 // now a readout.
 
 #include "core/audio/sound_engine.hpp"
+#include "core/entity/mob.hpp"
 #include "core/io/file_system.hpp"
 #include "core/net/server_list.hpp"
 #include "core/play/guest_play.hpp"
@@ -99,6 +100,19 @@ enum class MenuResult {
     // The confirm screen's Convert was pressed: call `runConvert`, which blocks
     // and draws its own progress through the callback it is given.
     ConvertWorld,
+    // A Debug Menu row asked the world for something: `takeDebugCommand`.
+    DebugCommand,
+};
+
+// **What a Debug Menu row wants done to the world**, which the menu cannot do
+// itself: it has no `Game`. The App carries it out and either resumes or says
+// why it could not (`Menu::setMessage`).
+struct DebugCommand {
+    enum class Kind { None, SpawnMob, Teleport, SetTime };
+    Kind kind = Kind::None;
+    entity::MobType mob = entity::MobType::Pig;  // SpawnMob
+    double x = 0.0, y = 0.0, z = 0.0;            // Teleport: the feet
+    i64 timeOfDay = 0;                           // SetTime
 };
 
 // What Create World asks for, handed to the caller to make.
@@ -161,8 +175,11 @@ public:
         // status line, a code where there is one, and a way out.
         Transfer,
         Pause,
-        // The debug overlay's switches, opened over the world with - and Y.
+        // The debug overlay's switches, opened over the world with - and Y,
+        // and the commands below them.
         Debug,
+        // Debug's Spawn Mob: one row per kind of mob.
+        DebugSpawn,
         GameOver,
         Loading,
     };
@@ -193,10 +210,19 @@ public:
     void runConvert(ConvertFrame frame, void* context);
     bool inGameScreen() const
     {
-        return screen_ == Screen::Pause || screen_ == Screen::Debug || screen_ == Screen::GameOver;
+        return screen_ == Screen::Pause || screen_ == Screen::Debug
+               || screen_ == Screen::DebugSpawn || screen_ == Screen::GameOver;
     }
     // The three debug switches the Debug screen edits; owned by the caller.
     void setDebugOptions(DebugOptions* options) { debug_ = options; }
+    // What `MenuResult::DebugCommand` -- or a Teleport line typed into the
+    // keyboard -- asked for, cleared by the read. Kind::None when nothing did.
+    DebugCommand takeDebugCommand()
+    {
+        const DebugCommand out = debugCommand_;
+        debugCommand_ = DebugCommand{};
+        return out;
+    }
 
     // ---------------------------------------------------------------------
     // Multiplayer.
@@ -321,7 +347,7 @@ public:
     // with what was typed.
     enum class Edit {
         None, Name, Seed, ServerName, ServerAddress, ServerPort, Chat, ServerUrl, JoinCode,
-        ImportWorldName, TransferCode, RenameWorld
+        ImportWorldName, TransferCode, RenameWorld, Teleport
     };
     Edit pendingEdit() const { return edit_; }
     std::string editInitial() const;
@@ -426,6 +452,10 @@ private:
                     int* gap, int* first, int* visible) const;
 
     DebugOptions* debug_ = nullptr;
+    DebugCommand debugCommand_;
+    // The last line the Teleport row was given, offered again when it reopens
+    // so a mistyped coordinate is one correction away.
+    std::string teleportText_;
     io::FileSystem* fs_ = nullptr;
     std::string savesDir_;
     settings::GameSettings* settings_ = nullptr;

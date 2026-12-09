@@ -1525,7 +1525,7 @@ std::string Menu::transferStatusText() const
         // bare "Failed" `profileStatusText` gives the Profile screen -- there
         // the reason is a line under the heading; here the Status row is the
         // only place for it to go.
-        if (online_ != nullptr && online_->stage() == Online::Stage::Failed
+        if (online_ != nullptr && online_->stage() == play::Online::Stage::Failed
             && !online_->message().empty()) {
             return online_->message();
         }
@@ -1561,7 +1561,7 @@ std::string Menu::transferStatusText() const
 bool Menu::transferClosable() const
 {
     return share_ == nullptr || share_->finished() || !shareError_.empty()
-           || (online_ != nullptr && online_->stage() == Online::Stage::Failed);
+           || (online_ != nullptr && online_->stage() == play::Online::Stage::Failed);
 }
 
 std::string Menu::transferActionLabel() const
@@ -1613,7 +1613,7 @@ std::string Menu::takeChat()
 void Menu::startOnline(bool hosting)
 {
     if (online_ == nullptr) {
-        online_ = std::make_unique<Online>();
+        online_ = std::make_unique<play::Online>(onlinePlatform());
     }
     const std::string url = settings_ != nullptr && !settings_->serverUrl.empty()
                                 ? settings_->serverUrl
@@ -1725,7 +1725,7 @@ void Menu::pumpOnline(u32 nowMs)
     // for a world. Whoever punches through later is welcomed into whatever is
     // running by then.
     if (screen_ == Screen::Session && hostWanted_ && online_->ready() && host_ == nullptr) {
-        host_ = std::make_unique<HostPlay>();
+        host_ = std::make_unique<play::HostPlay>();
         net::link::GeneratorId world;
         world.version = net::link::generatorVersion();
         // **A lobby, not a world.** The seed is not known until level.dat has
@@ -1741,7 +1741,7 @@ void Menu::pumpOnline(u32 nowMs)
     // what makes this crossplay rather than a second protocol.
     if (screen_ == Screen::Session && !hostWanted_ && guest_ == nullptr
         && online_->connection().connected()) {
-        guest_ = std::make_unique<GuestPlay>();
+        guest_ = std::make_unique<play::GuestPlay>();
         guest_->joinOnline(online_->link(), username());
         guestJoined_ = true;
     }
@@ -1776,7 +1776,7 @@ void Menu::startOnlineExport()
     // reader faster than three, and the upload is the one that matters.
     quiescePreview(selectedDir_);
 
-    share_ = std::make_unique<OnlineShare>(*fs_);
+    share_ = std::make_unique<play::OnlineShare>(*fs_);
     share_->exportWorld(selectedDir_, selectedName_);
     shareLeaving_ = false;
     shareError_.clear();
@@ -1800,7 +1800,7 @@ void Menu::startOnlineImport()
     }
     importCode_ = code;
 
-    share_ = std::make_unique<OnlineShare>(*fs_);
+    share_ = std::make_unique<play::OnlineShare>(*fs_);
     share_->importWorld(savesDir_, importName_, code);
     shareLeaving_ = false;
     shareError_.clear();
@@ -1855,17 +1855,17 @@ std::string Menu::profileStatusText() const
         return "Not connected";
     }
     switch (online_->stage()) {
-    case Online::Stage::Off:
+    case play::Online::Stage::Off:
         return "Not connected";
-    case Online::Stage::Resolving:
+    case play::Online::Stage::Resolving:
         return "Looking up...";
-    case Online::Stage::WaitingForAddress:
+    case play::Online::Stage::WaitingForAddress:
         return "Waiting for the network...";
-    case Online::Stage::Connecting:
+    case play::Online::Stage::Connecting:
         return "Connecting...";
-    case Online::Stage::Ready:
+    case play::Online::Stage::Ready:
         return "Connected";
-    case Online::Stage::Failed:
+    case play::Online::Stage::Failed:
         return "Failed";
     }
     return "Not connected";

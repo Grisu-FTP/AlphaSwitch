@@ -33,7 +33,7 @@ to remove.
 - [ ] A value that differs per console is `extern` in core and defined in `src/platform/port/`.
 - [ ] Switch 2-only code is behind `__SWITCH2__` or in a file only that target compiles; both
       targets keep building.
-- [ ] New platform functionality is added to `platform/switch/` *and* `platform/host/`.
+- [ ] New platform functionality is added to `platform/switch/`; anything the host harness needs goes in `AlphaCore/src/host/`.
 - [ ] New core logic has a host-side test.
 
 ### Performance

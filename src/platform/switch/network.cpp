@@ -5,6 +5,7 @@
 #include "core/net/ac_identity.hpp"
 #include "core/net/dns.hpp"
 #include "core/net/server_list.hpp"
+#include "core/play/online.hpp"
 #include "platform/switch/log.hpp"
 #include "platform/switch/user.hpp"
 
@@ -188,6 +189,41 @@ bool randomBytes(void* context, u8* out, usize size)
     }
     randomGet(out, size);
     return true;
+}
+
+namespace {
+
+class SwitchOnline final : public play::OnlinePlatform {
+public:
+    bool startNetwork(std::string* error) override { return nx::startNetwork(error, 0); }
+    u32 localAddress() override { return nx::localAddress(); }
+    std::string identityName() override { return nx::identityName(); }
+    std::string identityKeyPath() override { return nx::identityKeyPath(); }
+    // A key made just now lives in the user's save data, which is not durable
+    // until it is committed.
+    void identityCreated() override { userCommit(); }
+    std::string accountName() override { return nx::accountName(); }
+    const char* portTag() override { return nx::portTag(); }
+    bool randomBytes(u8* out, usize size) override { return nx::randomBytes(nullptr, out, size); }
+    const char* noAddressMessage() override
+    {
+        return "This console has no network address. Check its internet connection in System "
+               "Settings.";
+    }
+    const char* noAccountMessage() override
+    {
+        return "This console has no account to play under. Make a user account in System "
+               "Settings.";
+    }
+};
+
+SwitchOnline gOnlinePlatform;
+
+}  // namespace
+
+play::OnlinePlatform& onlinePlatform()
+{
+    return gOnlinePlatform;
 }
 
 }  // namespace mc::nx

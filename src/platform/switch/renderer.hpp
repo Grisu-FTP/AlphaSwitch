@@ -41,32 +41,13 @@
 #include "core/util/math.hpp"
 #include "core/util/types.hpp"
 #include "core/world/view_fog.hpp"
-#include "platform/switch/entities.hpp"
+#include "core/play/camera.hpp"
+#include "core/play/entities.hpp"
 #include "platform/switch/gpu.hpp"
 
 #include <vector>
 
 namespace mc::nx {
-
-struct Camera {
-    double x = 0.0, y = 0.0, z = 0.0;  // eye position, world blocks
-    float yaw = 0.0f;                  // a1.1.2 degrees -- see view.hpp
-    float pitch = 0.0f;
-    // `EntityRenderer.hurtCameraEffect`: the roll a dying player's view takes,
-    // and how far a hit leans the view and around which way. All zero for a
-    // player nothing has touched. The two are independent and both apply
-    // during the first ticks of a death, as they do in the jar. See view.hpp.
-    float deathRoll = 0.0f;
-    float hurtRoll = 0.0f;
-    float hurtYaw = 0.0f;
-    // `setupViewBobbing`'s three inputs; both amplitudes zero is no bob. See view.hpp.
-    float bobWalk = 0.0f;
-    float bobAmplitude = 0.0f;
-    float bobTilt = 0.0f;
-    // `EntityRenderer.d(F)`: 70, 60 with the head in water, widened toward a
-    // pinch by death. Zero means "use the renderer's configured FOV".
-    float fovDegrees = 0.0f;
-};
 
 // **One frame's worth of dynamic geometry**, double buffered: at most one frame
 // is in flight, so the buffer the GPU may still be reading is never the one
@@ -265,7 +246,7 @@ public:
 
     // This frame's view: the matrix and frustum for `camera`, relative to the
     // camera's chunk. Call before ChunkRenderer::beginFrame with frustum().
-    void setCamera(const Camera& camera, float aspect);
+    void setCamera(const play::Camera& camera, float aspect);
     const Frustum& frustum() const { return frustum_; }
     i32 originChunkX() const { return originChunkX_; }
     i32 originChunkZ() const { return originChunkZ_; }
@@ -279,8 +260,8 @@ public:
     // **Everything alive in the world**, borrowed for the frame, with the eye
     // the geometry is built relative to and the yaw the billboards face. A
     // default-constructed scene clears them, which is what a closed world hands
-    // over. See `EntityScene` in entities.hpp.
-    void setScene(const EntityScene& scene, double eyeX, double eyeY, double eyeZ,
+    // over. See `EntityScene` in core/play/entities.hpp.
+    void setScene(const play::EntityScene& scene, double eyeX, double eyeY, double eyeZ,
                   float viewYawDegrees, float partialTicks, float viewPitchDegrees = 0.0f);
 
     // **What is in the player's hand**, in the bottom right: `ItemRenderer`, and the last
@@ -575,7 +556,7 @@ private:
     // The hurt lean and the walk's sway, which the hand is drawn under as well as the world.
     Mat4 handEffect_ = Mat4::identity();
 
-    EntityScene scene_;
+    play::EntityScene scene_;
     double eyeX_ = 0.0, eyeY_ = 0.0, eyeZ_ = 0.0;
     float viewYaw_ = 0.0f;
     float viewPitch_ = 0.0f;  // `playerViewX`: the snowball sprite tips with it

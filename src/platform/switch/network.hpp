@@ -19,6 +19,10 @@
 
 #include <string>
 
+namespace mc::play {
+class OnlinePlatform;
+}  // namespace mc::play
+
 namespace mc::nx {
 
 // Starts the socket service and waits for the connection, up to a few seconds,
@@ -87,5 +91,11 @@ std::string identityKeyPath();
 // core/net/ac_identity.hpp asks for: the console's own random number service
 // (`csrng`), which the Switch -- unlike the 3DS and the Wii U -- has.
 bool randomBytes(void* context, u8* out, usize size);
+
+// **All of the above, as core/play/online.hpp asks for it**: what `play::Online`
+// is constructed with. One for the process; the network starts without waiting
+// (`Online` polls `localAddress` from the menu thread), the key is committed to
+// the user's save as soon as it is made.
+play::OnlinePlatform& onlinePlatform();
 
 }  // namespace mc::nx

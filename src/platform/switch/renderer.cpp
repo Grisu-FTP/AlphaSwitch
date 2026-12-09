@@ -678,7 +678,7 @@ bool Renderer::setFont(const texture::FontImage& font)
     return true;
 }
 
-void Renderer::setScene(const EntityScene& scene, double eyeX, double eyeY, double eyeZ,
+void Renderer::setScene(const play::EntityScene& scene, double eyeX, double eyeY, double eyeZ,
                         float viewYawDegrees, float partialTicks, float viewPitchDegrees)
 {
     scene_ = scene;
@@ -742,7 +742,7 @@ void Renderer::shutdown()
                        &bodyHeldBuf_[0], &bodyHeldBuf_[1]}) {
         b->destroy();
     }
-    scene_ = EntityScene{};
+    scene_ = play::EntityScene{};
 }
 
 void Renderer::setSelection(const AABB* box)
@@ -1443,7 +1443,7 @@ void Renderer::setWorldTime(i64 timeTicks, float partialTicks, world::FogMedium 
     writeLightmap(world::skyLightSubtracted(timeTicks, partialTicks));
 }
 
-void Renderer::setCamera(const Camera& camera, float aspect)
+void Renderer::setCamera(const play::Camera& camera, float aspect)
 {
     aspect_ = aspect > 0.0f ? aspect : aspect_;
     fovDegrees_ = camera.fovDegrees > 0.0f ? camera.fovDegrees : config_.fovDegrees;

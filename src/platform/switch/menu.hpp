@@ -38,10 +38,10 @@
 #include "core/audio/sound_engine.hpp"
 #include "core/io/file_system.hpp"
 #include "core/net/server_list.hpp"
-#include "platform/switch/guest_play.hpp"
-#include "platform/switch/host_play.hpp"
-#include "platform/switch/online.hpp"
-#include "platform/switch/online_share.hpp"
+#include "core/play/guest_play.hpp"
+#include "core/play/host_play.hpp"
+#include "core/play/online.hpp"
+#include "core/play/online_share.hpp"
 #include "core/settings/settings_file.hpp"
 #include "core/settings/world_settings.hpp"
 #include "core/texture/jar_import.hpp"
@@ -231,12 +231,12 @@ public:
     // link from `Online`, which this menu owns and would otherwise let go the
     // moment it leaves the lobby screen -- and the world opens by leaving it.
     // See `stopOnline` and `endSession`.
-    std::unique_ptr<HostPlay> takeHost()
+    std::unique_ptr<play::HostPlay> takeHost()
     {
         sessionLive_ = host_ != nullptr;
         return std::move(host_);
     }
-    std::unique_ptr<GuestPlay> takeGuest()
+    std::unique_ptr<play::GuestPlay> takeGuest()
     {
         sessionLive_ = guest_ != nullptr;
         return std::move(guest_);
@@ -244,8 +244,8 @@ public:
     // The world that was running over the session has closed: the pin comes
     // off and the login goes with it.
     void endSession();
-    void putHost(std::unique_ptr<HostPlay> host) { host_ = std::move(host); }
-    void putGuest(std::unique_ptr<GuestPlay> guest) { guest_ = std::move(guest); }
+    void putHost(std::unique_ptr<play::HostPlay> host) { host_ = std::move(host); }
+    void putGuest(std::unique_ptr<play::GuestPlay> guest) { guest_ = std::move(guest); }
     // `HostWorld` refers to these.
     const std::string& hostWorldPath() const { return hostWorldPath_; }
     const std::string& hostWorldName() const { return hostWorldName_; }
@@ -477,8 +477,8 @@ private:
     // lobby instead. 3DAlpha's `pickingHost_`.
     bool pickingHost_ = false;
     std::string hostWorldPath_, hostWorldName_;
-    std::unique_ptr<HostPlay> host_;
-    std::unique_ptr<GuestPlay> guest_;
+    std::unique_ptr<play::HostPlay> host_;
+    std::unique_ptr<play::GuestPlay> guest_;
     // The guest's handshake has been started over the punched link.
     bool guestJoined_ = false;
     // Somebody outside this menu is holding a session over `online_`, so the
@@ -489,7 +489,7 @@ private:
     std::string chat_;
     // **Null until the player asks for it.** Nothing in a single-player
     // session constructs this, opens a socket or resolves a name.
-    std::unique_ptr<Online> online_;
+    std::unique_ptr<play::Online> online_;
     std::string onlineMessage_;
     // The last account the Profile screen saw, so the row still says who this
     // console is after the socket has been let go.
@@ -501,7 +501,7 @@ private:
     // `shareLeaving_` is the screen waiting for the worker to finish a cancel
     // or a withdrawal before it goes; `shareError_` is a job that could not
     // start at all. See platform/switch/online_share.hpp.
-    std::unique_ptr<OnlineShare> share_;
+    std::unique_ptr<play::OnlineShare> share_;
     bool shareLeaving_ = false;
     std::string shareError_;
     // What an incoming world will be called on this card, and the code that

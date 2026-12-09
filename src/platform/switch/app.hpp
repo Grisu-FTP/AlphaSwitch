@@ -47,7 +47,7 @@
 #include "platform/switch/creative.hpp"
 #include "platform/switch/debug_stats.hpp"
 #include "platform/switch/container.hpp"
-#include "platform/switch/game.hpp"
+#include "core/play/game.hpp"
 #include "platform/switch/gpu.hpp"
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
@@ -55,9 +55,9 @@
 #include "platform/switch/input.hpp"
 #include "platform/switch/keyboard.hpp"
 #include "platform/switch/menu.hpp"
-#include "platform/switch/guest_play.hpp"
-#include "platform/switch/host_play.hpp"
-#include "platform/switch/net_play.hpp"
+#include "core/play/guest_play.hpp"
+#include "core/play/host_play.hpp"
+#include "core/play/net_play.hpp"
 #include "platform/switch/network.hpp"
 #include "platform/switch/perf.hpp"
 #include "platform/switch/renderer.hpp"
@@ -127,7 +127,7 @@ private:
     void readTouch(const PadStatus& pad);
 
     MenuInput menuInput(const PadStatus& pad, float dt);
-    GameInput gameInput(const PadStatus& pad) const;
+    play::GameInput gameInput(const PadStatus& pad) const;
     // A new touch on the HUD's hotbar: the slot it is on, or -1. Takes the touch.
     int hotbarTouch();
     ContainerInput containerInput(const PadStatus& pad, float dt);
@@ -153,7 +153,7 @@ private:
     // The part of it that puts the window up, once there is something true to
     // show: at once in single player and for a workbench, and for a chest or a
     // furnace on a guest only after the host has sent what is in it.
-    void openBlockScreen(const ContainerRequest& request);
+    void openBlockScreen(const play::ContainerRequest& request);
     // **Waiting on the host's answer for a chest or a furnace**, and giving up on
     // it. See `pendingTile_`.
     void pumpPendingTile();
@@ -230,13 +230,13 @@ private:
     // The open world, if any.
     std::unique_ptr<render::ChunkRenderer> chunks_;
     std::unique_ptr<render::WorldStreamer> streamer_;
-    std::unique_ptr<Game> game_;
+    std::unique_ptr<play::Game> game_;
     // The session behind a remote world, and the loop's side of it. Both are
     // on the heap because the parser buffers, the event queue and NetPlay's
     // scratch packets are large and neither belongs in `App`'s own storage
     // while a local world is being played.
     std::unique_ptr<net::ClientSession> session_;
-    std::unique_ptr<NetPlay> net_;
+    std::unique_ptr<play::NetPlay> net_;
     // **The page of the entity sheet the player's own skin is on**, as the last
     // `ensureAtlas` left it, so a session can send it to the others. Empty until
     // there is a sheet. See core/net/player_skin.hpp.
@@ -245,8 +245,8 @@ private:
     // world opens and given back when it closes. Exactly one of these is ever
     // set, and `net_` is set with `guest_` because a guest plays a remote
     // world exactly as it plays a Java server's.
-    std::unique_ptr<HostPlay> host_;
-    std::unique_ptr<GuestPlay> guest_;
+    std::unique_ptr<play::HostPlay> host_;
+    std::unique_ptr<play::GuestPlay> guest_;
     // `GuiIngame`'s message list -- the server's chat, and this port's own notices.
     gui::ChatLog chat_;
     // **The two fire tiles, still running.** `applyAnimatedTiles` bakes a
@@ -312,7 +312,7 @@ private:
     // that are not there.
     struct PendingTile {
         bool waiting = false;
-        ContainerRequest request;
+        play::ContainerRequest request;
         int frames = 0;
         // **Or a chest cart**: the screen opens on `cartId` (local) once the
         // host has sent `cartEntity`'s slots. See `net::kCartTileY`.

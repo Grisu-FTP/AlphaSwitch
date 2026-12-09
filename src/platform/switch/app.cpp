@@ -4,6 +4,7 @@
 
 #include "core/audio/effect_preload.hpp"
 #include "core/block/collision.hpp"
+#include "core/diag/log.hpp"
 #include "core/diag/section_timer.hpp"
 #include "core/diag/self_check.hpp"
 #include "core/entity/player_vitals.hpp"
@@ -165,6 +166,8 @@ bool App::init()
     ::mkdir((std::string(kRoot) + "/saves").c_str(), 0777);
     ::mkdir((std::string(kRoot) + "/debug").c_str(), 0777);
     logOpen(kRoot);
+    // core/play's lines (a death, a failed login) go to the same log.
+    diag::setLogSink([](const char* line) { logPrintf("%s", line); });
 
     // **The user, and with them the options.** A title launched from the home
     // menu is handed the user who launched it; one launched from the Homebrew
@@ -370,7 +373,7 @@ bool App::openWorld()
         return false;
     }
 
-    game_ = std::make_unique<Game>(*streamer_, *chunks_, nowMillis());
+    game_ = std::make_unique<play::Game>(*streamer_, *chunks_, nowMillis());
     game_->setMeshDistance(meshDistance());
     game_->setSound(sound_.get());
     game_->begin();
@@ -443,10 +446,10 @@ bool App::openServer()
                                 "The network thread could not be started.");
         return false;
     }
-    net_ = std::make_unique<NetPlay>(*session_);
+    net_ = std::make_unique<play::NetPlay>(*session_);
 
     chat_.clear();
-    game_ = std::make_unique<Game>(*streamer_, *chunks_, nowMillis());
+    game_ = std::make_unique<play::Game>(*streamer_, *chunks_, nowMillis());
     game_->setMeshDistance(meshDistance());
     game_->setNet(net_.get());
     game_->setSound(sound_.get());
@@ -541,7 +544,7 @@ bool App::openHostedWorld()
     // choke point every edit goes through -- the player's, the tick's, a
     // fluid's -- so a session never has to be told about a change twice and
     // never misses one.
-    streamer_->setBlockWatcher(&HostPlay::blockWatcher, host_.get());
+    streamer_->setBlockWatcher(&play::HostPlay::blockWatcher, host_.get());
 
     // **Before `open`**, which welcomes everybody already in the lobby and
     // reads this world's spawn point to place them. See `bindWorld`.
@@ -563,7 +566,7 @@ bool App::openHostedWorld()
     host_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
 
     chat_.clear();
-    game_ = std::make_unique<Game>(*streamer_, *chunks_, nowMillis());
+    game_ = std::make_unique<play::Game>(*streamer_, *chunks_, nowMillis());
     game_->setMeshDistance(meshDistance());
     game_->setSound(sound_.get());
     // **Before `begin`**, which binds the guests' bodies into the scene and
@@ -626,14 +629,14 @@ bool App::openGuestWorld()
         return false;
     }
 
-    net_ = std::make_unique<NetPlay>(guest_->channel());
+    net_ = std::make_unique<play::NetPlay>(guest_->channel());
     // **The other end is this port**, so it understands the packets protocol 2
     // does not have: `UseEntity`, and the stance.
     net_->allowExtensions(true);
     net_->setOwnSkin(ownSkinPage_.data(), ownSkinPage_.size());
 
     chat_.clear();
-    game_ = std::make_unique<Game>(*streamer_, *chunks_, nowMillis());
+    game_ = std::make_unique<play::Game>(*streamer_, *chunks_, nowMillis());
     game_->setMeshDistance(meshDistance());
     game_->setNet(net_.get());
     game_->setSound(sound_.get());
@@ -780,7 +783,7 @@ void App::closeWorld()
     // that had gone. An empty scene draws nothing, which is what a world being
     // taken down wants anyway.
     if (renderer_ != nullptr) {
-        renderer_->setScene(EntityScene{}, 0.0, 0.0, 0.0, 0.0f, 0.0f);
+        renderer_->setScene(play::EntityScene{}, 0.0, 0.0, 0.0, 0.0f, 0.0f);
     }
     // ...and the sign the keyboard was up for went with the world.
     signEdit_ = false;
@@ -1186,13 +1189,13 @@ MenuInput App::menuInput(const PadStatus& pad, float dt)
     return in;
 }
 
-GameInput App::gameInput(const PadStatus& pad) const
+play::GameInput App::gameInput(const PadStatus& pad) const
 {
     // **Not a press the menu already used.** The pause menu's A is Resume, and the
     // game frame that follows in the same pass sees the same A -- which is also
     // the throw. Whatever a menu took this frame is in `triggerTaken_`.
     const u32 trigger = pad.trigger & ~triggerTaken_;
-    GameInput input;
+    play::GameInput input;
     // The Controls row: which stick walks and which one turns.
     const PadVec2& move = settings_.swapSticks ? pad.rightStick : pad.leftStick;
     const PadVec2& look = settings_.swapSticks ? pad.leftStick : pad.rightStick;
@@ -1500,7 +1503,7 @@ void App::openBlockContainer()
     if (game_ == nullptr || container_ == nullptr) {
         return;
     }
-    const ContainerRequest request = game_->takeContainerRequest();
+    const play::ContainerRequest request = game_->takeContainerRequest();
     if (!request.open) {
         return;
     }
@@ -1533,7 +1536,7 @@ void App::pumpPendingTile()
         pendingTile_.waiting = false;
         return;
     }
-    const ContainerRequest& request = pendingTile_.request;
+    const play::ContainerRequest& request = pendingTile_.request;
     if (pendingTile_.cart ? net_->tileArrived(pendingTile_.cartEntity, net::kCartTileY, 0)
                           : net_->tileArrived(request.x, request.y, request.z)) {
         pendingTile_.waiting = false;
@@ -1553,7 +1556,7 @@ void App::pumpPendingTile()
     }
 }
 
-void App::openBlockScreen(const ContainerRequest& request)
+void App::openBlockScreen(const play::ContainerRequest& request)
 {
     tick::TickWorld* world = game_->screenWorld();
     if (world == nullptr) {
@@ -2131,7 +2134,7 @@ void App::frame(float dt)
                 openInventory();
                 containerSerial_ = container_->serial();
             }
-            GameInput frameInput = gameInput(pad);
+            play::GameInput frameInput = gameInput(pad);
             frameInput.hotbarSelect = hotbarTouch();
             game_->frame(frameInput, dt, tickCount_, partial_);
             // ...and the screen a block clicked inside it asked for. After the
@@ -2180,7 +2183,7 @@ void App::frame(float dt)
     // does the same: it pumps the session and the streamer and nothing else.
     const bool waitingForSpawn = net_ != nullptr && !net_->placed();
     if (mode_ != Mode::Paused && !waitingForSpawn) {
-        game_->tick(mode_ == Mode::Playing ? gameInput(pad) : GameInput{}, ticks);
+        game_->tick(mode_ == Mode::Playing ? gameInput(pad) : play::GameInput{}, ticks);
         tickCount_ += ticks;
         renderer_->advanceCloudTicks(ticks);
         // a1.1.2's music counter runs on world ticks, not on frames.
@@ -2332,7 +2335,7 @@ void App::frame(float dt)
     const tick::TickWorld* tick = streamer_->worldTick();
     renderer_->setWorldTime(tick != nullptr ? tick->time() : streamer_->level().time, partial_,
                             game_->fogMedium(), game_->fogBrightness(partial_));
-    const Camera camera = game_->viewCamera(partial_);
+    const play::Camera camera = game_->viewCamera(partial_);
     // Where the ears are: a1.1.2 sets this from the render view entity every
     // frame, and `playSoundAt` is attenuated against it.
     sound_->setListener(camera.x, camera.y, camera.z);
@@ -2572,12 +2575,12 @@ void App::buildDebugRows(GuiDraw::List* list, int top)
     };
 
     if (debugOptions_.coordinates) {
-        const Camera c = game_->camera(partial_);
+        const play::Camera c = game_->camera(partial_);
         std::snprintf(line, sizeof(line), "XYZ: %.2f / %.2f / %.2f", c.x, c.y, c.z);
         row();
     }
     if (debugOptions_.entities) {
-        const EntityStats live = game_->entityStats();
+        const play::EntityStats live = game_->entityStats();
         std::snprintf(line, sizeof(line),
                       "Entities: %d (%d animals, %d monsters, %d drops, %d vehicles) +%d particles",
                       live.animals + live.monsters + live.drops + live.vehicles, live.animals,
@@ -2858,7 +2861,7 @@ int App::run()
             diag::resetPeriod();
             const Renderer::FrameStats& stats = renderer_->frameStats();
             if (game_ != nullptr) {
-                const Camera c = game_->camera(partial_);
+                const play::Camera c = game_->camera(partial_);
                 logPrintf("frame %u: mode %d, world %dx%d, %d sections in %d draws, "
                           "%u quads, %d columns, eye %.2f %.2f %.2f, health %d",
                           unsigned(frame_), int(mode_), stats.worldWidth, stats.worldHeight,
@@ -2870,7 +2873,7 @@ int App::run()
                 // can be told apart by: a spawn count climbing with no vertices
                 // is a sheet that did not load, and no spawn count at all is the
                 // spawner. See `EntityStats`, which exists for that reason.
-                const EntityStats live = game_->entityStats();
+                const play::EntityStats live = game_->entityStats();
                 logPrintf("  entities: %d animals, %d monsters (%d spawned in %d chunks), "
                           "%d drops, %d vehicles, %d cages (%d fired), %d particles",
                           live.animals, live.monsters, int(live.spawned), int(live.chunksTried),

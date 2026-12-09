@@ -351,6 +351,16 @@ std::string whenLabel(i64 millis)
 
 }  // namespace
 
+void drawMenuButton(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
+                    std::string_view label, bool selected)
+{
+    gui.fill(list, x - 2, y - 2, w + 4, h + 4, kOutline);
+    gui.fill(list, x, y, w, h, selected ? kFillSelected : kFill);
+    gui.fill(list, x, y, w, 2, kBevelLight);
+    gui.fill(list, x, y + h - 2, w, 2, kBevelDark);
+    gui.centredText(list, x + w / 2, y + (h - 8) / 2, label, kInk);
+}
+
 void Menu::init(io::FileSystem& fs, const std::string& savesDir, settings::GameSettings* settings,
                 const std::string& settingsPath)
 {

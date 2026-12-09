@@ -31,6 +31,7 @@
 // container window exactly as the GamePad's did.
 
 #include "core/gui/chat_log.hpp"
+#include "core/gui/sign_editor.hpp"
 #include "core/util/memory_plan.hpp"
 #include "core/world/chunk_cache.hpp"
 #include "core/io/posix_file_system.hpp"
@@ -158,14 +159,21 @@ private:
     // it. See `pendingTile_`.
     void pumpPendingTile();
     // The two screens an *entity* asks for: a chest minecart's window, which has
-    // no cell to be opened on, and the keyboard a freshly placed sign wants.
+    // no cell to be opened on, and the editor a freshly placed sign wants.
     // Both are parked by `Game` and acted on here, for the reason
     // `openBlockContainer` gives.
     void openMinecartChest();
     // The window itself, once the cart's slots are here (a guest) or at once.
     void openCartScreen(u32 cart);
     void editPlacedSign();
-    void applySignText(const std::string& text);
+    // **The sign editor is core's** (core/gui/sign_editor.hpp): this is its
+    // pad, its keyboard and its quads. `updateSignEditor` reads the pad into it
+    // and opens swkbd for the line it picks; `finishSignLine` hands swkbd's
+    // answer back (null: cancelled); `drawSignEditor` draws its picture.
+    void updateSignEditor(const PadStatus& pad, float dt);
+    void finishSignLine(const std::string* typed);
+    void closeSignEditor();
+    void drawSignEditor(GuiDraw::List* list);
     // **Whether the pad's buttons are a screen's rather than the game's**: an
     // open container window or the Creative palette, which is where this rule
     // started.
@@ -206,17 +214,10 @@ private:
     std::unique_ptr<CreativeScreen> creative_;
     std::unique_ptr<Menu> menu_;
     std::unique_ptr<Keyboard> keyboard_;
-    // **The sign the keyboard is up for**, as a block rather than an index into
-    // the store, and `signEdit_` is what says there is one. A store index is not
-    // safe to hold across a keyboard session: the world keeps ticking behind
-    // swkbd, and a column evicted while it is up frees that slot for the next
-    // sign placed anywhere. The block is looked up again when the line comes
-    // back. It is also what decides who owns the typed line -- a sign when this
-    // is set, the menu's own rows otherwise. See `editPlacedSign`.
-    bool signEdit_ = false;
-    i32 signEditX_ = 0;
-    int signEditY_ = 0;
-    i32 signEditZ_ = 0;
+    // **The sign editor**, open on the sign a placement just made. While it is
+    // waiting for a line (`awaitingLine`) the keyboard's answer is the sign's,
+    // and the menu's rows' otherwise.
+    gui::SignEditor signEditor_;
     GlVboAllocator allocator_{0};
     FrameProfiler perf_;
     // The debug overlay (- + Y): which rows are on, and the performance sampler

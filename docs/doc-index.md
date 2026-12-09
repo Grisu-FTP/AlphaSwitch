@@ -94,11 +94,14 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-51 lines, ~756 tokens.
+88 lines, ~1,444 tokens.
 
 - **6-15** State
-- **16-37** Not checked on hardware: console-to-console play
-- **38-51** Not done
+- **16-24** AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
+- **25-43** Uncommitted in `AlphaCore/` (2026-12-09), host tests and both NROs build, not on hardware
+- **44-52** Sign editor (2026-12-09), both NROs build, not on hardware
+- **53-74** Not checked on hardware: console-to-console play
+- **75-88** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -316,7 +319,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/task-map.md`
 
-85 lines, ~8,236 tokens.
+85 lines, ~8,253 tokens.
 
 - **71-85** Bounded discovery
 

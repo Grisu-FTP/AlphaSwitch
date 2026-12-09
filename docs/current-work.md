@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-07. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-09. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -12,6 +12,46 @@ Last verified: 2026-12-07. A compact handoff, not a substitute for inspecting th
   reload, remote walkers overshooting their stops), which no port's pointer includes yet.
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
+
+Seven fixes checked against the jar: a rider sits `getYOffset()` = `yOffset - 0.5` into the seat
+(and 0.4 along a boat's heading); `canHarvestBlock` is asked before the tool wears; every entity
+that runs `moveEntity` arms plates and wooden plates see all entities; a torch toggle notifies its
+own neighbours; shift-click treats a chest cart as a chest; the block is asked before a held cart;
+a blast reaches boats, carts, paintings, TNT, sand, arrows and snowballs. 3DAlpha's
+`ctr::anyEntityIn` and the AlphaU/3DAlpha `task-map.md` harvest note still say the old thing.
+
+## Uncommitted in `AlphaCore/` (2026-12-09), host tests and both NROs build, not on hardware
+
+* Flowing water drops what it displaces (`dropBlockAsItem`), lava fizzes instead (`fluid.cpp`).
+* Stew leaves a bowl (`item::foodLeaves`); milk aimed at nothing stays milk.
+* `tick::EntityFilter::Solid` (`preventEntitySpawning`: living, boats, carts, sand, lit TNT) refuses
+  a placement; `Game::anyEntityIn` adds the session's remote players for it. 3DAlpha's
+  `ctr::anyEntityIn` and the host harness answer `Solid` as mobs only.
+* Mobs and the player shove boats; mobs shove carts, and a plain empty cart faster than 0.1/tick
+  boards a mob (`Minecart::mobRider`, seated by `Entities::seatCartRiders`, not saved -- the jar
+  saves no riding). A player mounting evicts it, as the jar's `mountEntity` does. A vehicle another
+  console steers still pushes the host's mobs. Over a link only positions travel.
+* A painting refuses, and drops at its 100-tick check, when a block or vehicle is in its box.
+  Its 1/32 gap off the wall is the jar's (0.5625 standoff, 1/16 canvas) and was left alone.
+* A creeper blast passes the creeper as attacker: shears, knocks back, retargets monsters.
+* A cart on rails is not `onGround`, so it no longer halves its speed the tick it leaves the track.
+* A hit on an entity latches the attack until release: no dig behind it, no re-swing
+  (`Game::attackLatched_`; ours -- a1.1.2 re-fires the click while held). No host test (no `Game`
+  harness).
+
+## Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+
+Placing a sign opens Legacy Console Edition's line picker: "Edit sign message:", the board cut from
+the pack's `item/sign.png` page (wood fills without one), `>` `<` on the picked line, Done at the
+foot. **All of it but the keyboard is core** -- `AlphaCore/src/core/gui/sign_editor.{hpp,cpp}`
+(uncommitted in `AlphaCore/`, `tests/sign_editor_test.cpp`): layout, touch rows, cursor (d-pad or
+stick, repeating; a stick held on open is ignored until centred), the per-line keyboard request, the
+15-byte UTF-8-safe write, and a draw list of text / board / fill / button items. The Switch side
+(`App::updateSignEditor`, `finishSignLine`, `drawSignEditor`) reads the pad, opens swkbd, and draws
+the items; Done uses `drawMenuButton`. The editor takes both sticks. 3DAlpha and AlphaU still put
+up one keyboard for the whole sign and can adopt it. Sign text is still not sent over a link.
 
 ## Not checked on hardware: console-to-console play
 

@@ -61,6 +61,12 @@
 
 namespace mc::nx {
 
+// **The menus' button** -- 3DAlpha's outline, fill and two bevels -- for a
+// screen outside the menus that wants one that looks the same (the sign
+// editor's Done).
+void drawMenuButton(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
+                    std::string_view label, bool selected);
+
 // One frame of menu input, already reduced to presses (a held direction
 // repeats in the caller).
 struct MenuInput {

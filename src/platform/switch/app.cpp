@@ -785,8 +785,8 @@ void App::closeWorld()
     if (renderer_ != nullptr) {
         renderer_->setScene(play::EntityScene{}, 0.0, 0.0, 0.0, 0.0f, 0.0f);
     }
-    // ...and the sign the keyboard was up for went with the world.
-    signEdit_ = false;
+    // ...and the sign the editor was up for went with the world.
+    closeSignEditor();
     pendingTile_ = PendingTile{};
     toldWriteFailures_ = 0;
     // **The generation thread is told to stop first of all**, so it is already
@@ -1206,8 +1206,10 @@ play::GameInput App::gameInput(const PadStatus& pad) const
     // **A container window takes both sticks**: the left is its pointer (see
     // `containerInput`) and the right would turn the player behind a screen
     // that is not looking at the world.
+    // **So does the sign editor**: the left stick picks its line, and the
+    // world behind it is the board's backdrop, not somewhere to walk or look.
     if ((container_ != nullptr && container_->isOpen())
-        || (creative_ != nullptr && creative_->isOpen())) {
+        || (creative_ != nullptr && creative_->isOpen()) || signEditor_.isOpen()) {
         input.moveX = input.moveY = 0.0f;
         input.lookX = input.lookY = 0.0f;
     }
@@ -1435,12 +1437,12 @@ void App::creativeOrigin(int* x, int* y) const
     creative_->centredOrigin(list_.width, list_.height, x, y);
 }
 
-// **Whether the pad's buttons are a screen's**: an open container window or the
-// Creative palette.
+// **Whether the pad's buttons are a screen's**: an open container window, the
+// Creative palette or the sign editor.
 bool App::uiTakesButtons() const
 {
     return (container_ != nullptr && container_->isOpen())
-           || (creative_ != nullptr && creative_->isOpen());
+           || (creative_ != nullptr && creative_->isOpen()) || signEditor_.isOpen();
 }
 
 void App::openInventory()
@@ -1628,16 +1630,10 @@ void App::openCartScreen(u32 cart)
 }
 
 // **A sign was just placed and wants to be written on.** `ItemSign.onItemUse`
-// ends with `displayGUIEditSign`, so a placement and a keyboard are one action
-// in the original; a sign with no way to type into it can never say anything,
-// which is what "signs don't work" was. The store hands the index back once and
-// clears it, so this fires on the placement and not on every click afterwards.
-//
-// **One keyboard for the whole sign, not one per line**, and that is a
-// deviation: `nv` is a caret walking four lines with a keyboard already on the
-// desk, and swkbd is a modal panel the player has to dismiss. Four of them in a
-// row to write two words would be worse than the wrap below, which lays the
-// typed text into the four lines and breaks at a space where there is one.
+// ends with `displayGUIEditSign`, so a placement and the editor are one action
+// in the original; a sign with no way to type into it can never say anything.
+// The store hands the index back once and clears it, so this fires on the
+// placement and not on every click afterwards.
 void App::editPlacedSign()
 {
     if (game_ == nullptr || keyboard_ == nullptr || keyboard_->visible()) {
@@ -1648,59 +1644,119 @@ void App::editPlacedSign()
         return;
     }
     const world::SignText& placed = game_->signs()[sign];
-    if (!keyboard_->open(std::string(), world::kSignLines * world::kSignLineLength)) {
-        // **A sign with no keyboard is still a sign**, so the placement stands
-        // and the board stays blank -- and the player is told why, because a
-        // button that silently does nothing is the worst kind of failure.
-        chat_.post(gui_->fontWidths(),
-                   "\xC2\xA7\x37" "The system keyboard would not open.");
-        return;
-    }
-    signEdit_ = true;
-    signEditX_ = placed.x;
-    signEditY_ = placed.y;
-    signEditZ_ = placed.z;
+    // One screen at a time, as every other opener here does.
+    closeInventory();
+    closeCreative();
+    // The stick as it is now, so one still held from walking up is not a pick.
+    signEditor_.open(placed.x, placed.y, placed.z, pad_.leftStick.x, pad_.leftStick.y);
 }
 
-// The typed line laid into the sign's four rows. Breaks at the last space that
-// fits so a word is not cut in half, and falls back to a hard break for a run
-// with no spaces in it -- which is what `nv`'s own per-character cap does.
-void App::applySignText(const std::string& text)
+// The editor's frame. B and A are its while it is up -- see `uiTakesButtons` --
+// and so are both sticks (`gameInput`): the left one picks the line, as the
+// d-pad does. A touch is taken on the frame it lands, as the other screens take
+// it.
+void App::updateSignEditor(const PadStatus& pad, float dt)
 {
-    const bool editing = signEdit_;
-    signEdit_ = false;
-    if (game_ == nullptr || !editing) {
+    if (game_ == nullptr || !signEditor_.isOpen()) {
         return;
     }
-    world::SignStore& signs = game_->signs();
-    const int at = signs.find(signEditX_, signEditY_, signEditZ_);
+    const u32 trigger = pad.trigger & ~triggerTaken_;
+    gui::SignEditorInput in;
+    in.back = (trigger & PAD_BUTTON_B) != 0;
+    in.accept = (trigger & PAD_BUTTON_A) != 0;
+    in.padY = (pad.hold & PAD_BUTTON_UP) != 0 ? 1 : ((pad.hold & PAD_BUTTON_DOWN) != 0 ? -1 : 0);
+    in.stickX = pad.leftStick.x;
+    in.stickY = pad.leftStick.y;
+    in.dt = dt;
+    if (touchNew_ && !touchTaken_) {
+        touchTaken_ = true;
+        in.touched = true;
+        in.touchX = (touchX_ - list_.originX) / list_.scale;
+        in.touchY = (touchY_ - list_.originY) / list_.scale;
+    }
+    const gui::SignEditorLayout layout = gui::signEditorLayout(list_.width, list_.height);
+    switch (signEditor_.update(in, game_->signs(), layout)) {
+    case gui::SignEditor::Action::EditLine: {
+        const int at = signEditor_.find(game_->signs());
+        const std::string current =
+            at >= 0 ? game_->signs()[at].lines[signEditor_.cursor()] : "";
+        // **Over what the line already says**, so a line is rewritten rather
+        // than retyped, and capped at the editor's fifteen.
+        if (keyboard_ == nullptr || !keyboard_->open(current, world::kSignLineLength)) {
+            // A button that silently does nothing is the worst kind of
+            // failure, so the player is told why.
+            finishSignLine(nullptr);
+            chat_.post(gui_->fontWidths(),
+                       "\xC2\xA7\x37" "The system keyboard would not open.");
+        }
+        break;
+    }
+    case gui::SignEditor::Action::Closed:
+        if ((pad.hold & PAD_BUTTON_B) != 0) {
+            // ...and B is the jump, still held. See `jumpLocked_`.
+            jumpLocked_ = true;
+        }
+        break;
+    case gui::SignEditor::Action::None:
+        break;
+    }
+}
+
+void App::finishSignLine(const std::string* typed)
+{
+    if (game_ == nullptr) {
+        return;
+    }
+    const std::string_view view = typed != nullptr ? std::string_view(*typed) : std::string_view();
+    if (signEditor_.finishLine(game_->signs(), typed != nullptr ? &view : nullptr)) {
+        // `nv` closing calls setChunkModified. Text is not a block, so nothing
+        // else marks the column, and without this a line typed onto a sign
+        // would never reach the card.
+        streamer_->markColumnModified(signEditor_.x(), signEditor_.z());
+    }
+}
+
+void App::closeSignEditor()
+{
+    // A keyboard asked for and not yet shown is the sign's; withdrawn, so its
+    // answer cannot land on the menu's rows instead.
+    if (signEditor_.awaitingLine() && keyboard_ != nullptr) {
+        keyboard_->close();
+    }
+    signEditor_.close();
+}
+
+// The editor's picture, in this port's GUI calls: the text in the pack's font,
+// the board off the entity sheet, Done as the menus' button.
+void App::drawSignEditor(GuiDraw::List* list)
+{
+    const int at = signEditor_.find(game_->signs());
     if (at < 0) {
-        return;  // broken, or streamed out, while the keyboard was up
+        return;
     }
-    usize pos = 0;
-    for (int line = 0; line < world::kSignLines; ++line) {
-        if (pos >= text.size()) {
-            signs.setLine(at, line, std::string_view());
-            continue;
-        }
-        usize take = text.size() - pos;
-        if (take > usize(world::kSignLineLength)) {
-            take = usize(world::kSignLineLength);
-            const usize space = text.rfind(' ', pos + take);
-            if (space != std::string::npos && space > pos) {
-                take = space - pos;
-            }
-        }
-        signs.setLine(at, line, std::string_view(text.data() + pos, take));
-        pos += take;
-        while (pos < text.size() && text[pos] == ' ') {
-            ++pos;
+    const bool sheet = renderer_ != nullptr && renderer_->hasEntitySheet();
+    gui::SignEditorPicture picture;
+    gui::buildSignEditor(gui::signEditorLayout(list_.width, list_.height), game_->signs()[at],
+                         signEditor_.cursor(), sheet, gui_->fontWidths(), &picture);
+    for (int i = 0; i < picture.count; ++i) {
+        const gui::SignEditorItem& item = picture.items[i];
+        switch (item.kind) {
+        case gui::SignEditorItem::Kind::Text:
+            gui_->text(list, item.x, item.y, item.text, item.argb, item.shadow, item.scale);
+            break;
+        case gui::SignEditorItem::Kind::Board:
+            gui_->quad(list, &renderer_->entityTexture(), GuiDraw::Blend::Alpha, item.x, item.y,
+                       item.w, item.h, item.u, item.v, item.uw, item.vh,
+                       texture::kEntitySheetWidth, texture::kEntitySheetHeight);
+            break;
+        case gui::SignEditorItem::Kind::Fill:
+            gui_->fill(list, item.x, item.y, item.w, item.h, item.argb);
+            break;
+        case gui::SignEditorItem::Kind::Button:
+            drawMenuButton(*gui_, list, item.x, item.y, item.w, item.h, item.text, item.selected);
+            break;
         }
     }
-    // `nv` closing calls a method of another original class, which is a method of another original class -- setChunkModified. Text
-    // is not a block, so nothing else marks the column, and without this the
-    // first line typed onto a sign would never reach the card.
-    streamer_->markColumnModified(signEditX_, signEditZ_);
 }
 
 void App::closeInventory()
@@ -1753,15 +1809,15 @@ void App::frame(float dt)
     if (keyboard_ != nullptr && keyboard_->visible()) {
         std::string typed;
         const Keyboard::Result result = keyboard_->update(&pad_, &typed);
-        // **A sign owns the keyboard when it opened it**, and the menu's rows
-        // own it otherwise. The two cannot both be up: `editPlacedSign` refuses
-        // while one is visible, and the menus are not reachable from a world
-        // without leaving it.
-        if (signEdit_) {
+        // **A sign owns the keyboard when its editor opened it**, and the
+        // menu's rows own it otherwise. The two cannot both be up: the editor
+        // takes the buttons the pause menu would be opened with. Either way the
+        // editor stays up for the next line.
+        if (signEditor_.awaitingLine()) {
             if (result == Keyboard::Result::Ok) {
-                applySignText(typed);
+                finishSignLine(&typed);
             } else if (result == Keyboard::Result::Cancel) {
-                signEdit_ = false;
+                finishSignLine(nullptr);
             }
             return;
         }
@@ -2049,12 +2105,14 @@ void App::frame(float dt)
             && (pad.trigger & ~triggerTaken_ & kDebugCombo) != 0) {
             closeInventory();
             closeCreative();
+            closeSignEditor();
             triggerTaken_ |= kDebugCombo;
             mode_ = Mode::Paused;
             menu_->open(Menu::Screen::Debug);
         } else if ((pad.trigger & PAD_BUTTON_PLUS) != 0) {
             closeInventory();
             closeCreative();
+            closeSignEditor();
             mode_ = Mode::Paused;
             menu_->open(Menu::Screen::Pause);
         } else {
@@ -2080,7 +2138,11 @@ void App::frame(float dt)
                 }
                 creativeSerial_ = creative_->serial();
             }
-            if (creative_->isOpen()) {
+            if (signEditor_.isOpen()) {
+                // **The sign editor first**: it is opened by a placement rather
+                // than a button, and every other screen is shut when it opens.
+                updateSignEditor(pad, dt);
+            } else if (creative_->isOpen()) {
                 // **The palette is checked before the container window**, and
                 // the two cannot both be open -- every opener here shuts the
                 // other first. The order is only so that one `else if` chain
@@ -2324,6 +2386,7 @@ void App::frame(float dt)
         // feeding it input.
         closeInventory();
         closeCreative();
+        closeSignEditor();
     }
     if (mode_ == Mode::Playing && game_->dead()
         && game_->vitals().deathTime >= entity::kPlayerDeathTicks) {
@@ -2662,15 +2725,18 @@ void App::draw()
     // opener shuts the other.
     const bool screenShown = worldShown && container_ != nullptr && container_->isOpen();
     const bool paletteShown = worldShown && creative_ != nullptr && creative_->isOpen();
+    // The sign editor: over the world, undarkened, as the console editions
+    // draw it.
+    const bool signShown = worldShown && signEditor_.isOpen();
     // **The window replaces the overlay rather than sitting over it**: its last
     // nine slots are the hand, so drawing both would be two views of one
     // hotbar, one of them stale as soon as a stack moved.
-    const bool hudShown = worldShown && !screenShown && !paletteShown
+    const bool hudShown = worldShown && !screenShown && !paletteShown && !signShown
                           && worldSettings_.gamemode != settings::Gamemode::Spectator;
 
     // **The debug rows and the version line are not the overlay's**: a spectator has no
     // hotbar or hearts, and still wants them.
-    const bool debugShown = worldShown && !screenShown && !paletteShown;
+    const bool debugShown = worldShown && !screenShown && !paletteShown && !signShown;
 
     // The sampler lives exactly as long as its row is on screen: off in the
     // menus and with no world, so nothing of it runs for anyone not debugging.
@@ -2749,6 +2815,9 @@ void App::draw()
         creativeOrigin(&originX, &originY);
         creative_->build(*gui_, list, *sheets_, game_->inventory(), game_->inventorySerial(),
                          true, originX, originY);
+    }
+    if (signShown) {
+        drawSignEditor(list);
     }
     if (mode_ != Mode::Playing) {
         // The rows alone: the explanation panel and the preview picture were the

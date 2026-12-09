@@ -1,7 +1,7 @@
 #pragma once
 
 // The Switch's own on-screen keyboard (libnx's swkbd applet), for the text rows
-// -- Create World's name and seed, the server address, the chat line, a sign.
+// -- Create World's name and seed, the server address, the chat line, a sign line.
 //
 // The 3DS and Wii U builds reach for the same thing -- the system software's
 // keyboard -- rather than drawing letters themselves, and this is that on this

@@ -43,9 +43,6 @@ example for Alpha 1.1.2 `SD:/Alpha/Resources/P1.6Re/`
 
 ## Building
 
-The shared core is the [AlphaCore](https://github.com/Grisu-FTP/AlphaCore) submodule, so clone
-with `--recursive`, or run `git submodule update --init` in an existing clone.
-
 **SWITCH 1**
 
 ```sh

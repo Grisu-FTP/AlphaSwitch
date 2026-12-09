@@ -36,8 +36,8 @@ Keyboard::Result Keyboard::update(PadStatus*, std::string* text)
     swkbdConfigSetStringLenMax(&keyboard, u32(maxLength_));
     swkbdConfigSetBlurBackground(&keyboard, true);
 
-    // The applet writes UTF-8 and a NUL; five hundred bytes is what a sign (four
-    // lines of fifteen) or a chat line (a1.1.2's hundred) ever needs.
+    // The applet writes UTF-8 and a NUL; five hundred bytes is far more than a
+    // sign line (fifteen) or a chat line (a1.1.2's hundred) ever needs.
     char out[2048] = {};
     const Result rc = R_SUCCEEDED(swkbdShow(&keyboard, out, sizeof(out) - 1)) ? Result::Ok
                                                                                 : Result::Cancel;

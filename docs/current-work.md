@@ -71,6 +71,24 @@ stick, repeating; a stick held on open is ignored until centred), the per-line k
 the items; Done uses `drawMenuButton`. The editor takes both sticks. 3DAlpha and AlphaU still put
 up one keyboard for the whole sign and can adopt it. Sign text is still not sent over a link.
 
+## Controls screen and Mouse Mode (2026-12-10), uncommitted here and in `AlphaCore/`, not on hardware
+
+Options' Controls row opens a Controls screen: Stick Sensitivity (moved from Options), Swap sticks,
+and on the Switch 2 only Mouse Mode (`mouse_mode` 0/1/2 = Off/Left/Right) and Mouse Sensitivity
+(`mouse_sensitivity`, the same jar curve, its own gain: `Game::setMouseLook`). On, `input.cpp`
+brings up libounce's Nmouse with the merged pointer fed by the chosen Joy-Con alone plus a USB
+mouse (1920x1080 area); `App::readMouse` reads it once a frame. No Nmouse button config is set and
+no Joy-Con Nmouse buttons are read: the chosen hand's pad buttons are used. In the world the
+movement turns the view (`GameInput::mouseTurnX/Y`, the jar's 0.15 deg a count times the gain); a
+USB mouse's buttons dig/place and its wheel steps the hotbar; ZR still digs. In a screen R (L)
+puts the pointer in the middle, and once the cursor is up (the mouse moved since the pad last
+pointed) ZR (ZL) is the left click; both are struck off the pad there, so the palette loses R's
+hand step and ZR's page in mouse mode. Menus and the sign editor take the click as a touch under a
+pixel-art arrow (`mouse_cursor.cpp`); the container and the palette move their own pointer (left =
+A, a USB mouse's right = Y / X). Unverified on hardware: whether `delta_x/y` stop at the area's edge
+(the world re-centres the pointer near it), how a count compares to a PC mouse's, and whether
+`hidSetMergedNmouseSourceTypes` keeps the other Joy-Con out.
+
 ## Not checked on hardware: console-to-console play
 
 Dropped items on guests are confirmed. Everything else between consoles has only host tests:
@@ -103,6 +121,6 @@ port) was not deployed on ac.grisu-ftp.de.
   and both ends must ship the same constant.
 * `3DAlphaCreatedIn`/`SavedIn` and a pack's game version are recorded but not shown or acted on
   beyond the red/green version dots.
-* Switch 2: Nmouse is not started (see `libounce/include/switch2/services/`); there is no Switch 2 NSP.
+* Switch 2: there is no Switch 2 NSP.
 * The diorama, skins and pack preview screens (`menu_preview.*`) are switched off, kept for a
   planned Wii U GamePad-style second-screen mode.

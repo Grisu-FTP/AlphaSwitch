@@ -327,6 +327,11 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
     } else if (input.stepX != 0 || input.stepY != 0) {
         pointerShown_ = false;
         stickActive_ = false;
+    } else if (input.mouseMoved) {
+        pointerShown_ = true;
+        stickActive_ = false;
+        pointerX_ = float(input.mouseX);
+        pointerY_ = float(input.mouseY);
     } else {
         driveStick(input);
     }

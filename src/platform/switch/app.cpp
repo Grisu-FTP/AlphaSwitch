@@ -36,6 +36,7 @@
 #include "platform/switch/clock.hpp"
 #include "platform/switch/log.hpp"
 #include "platform/switch/memory.hpp"
+#include "platform/switch/mouse_cursor.hpp"
 #include "platform/switch/user.hpp"
 
 #include <switch.h>
@@ -1114,6 +1115,9 @@ void App::applyLook()
     const int percent = settings_.lookSensitivity < 0 ? settings::kDefaultSensitivity
                                                       : settings_.lookSensitivity;
     game_->setLook(settings::sensitivityGain(percent), settings_.invertLook);
+    const int mousePercent = settings_.mouseSensitivity < 0 ? settings::kDefaultSensitivity
+                                                            : settings_.mouseSensitivity;
+    game_->setMouseLook(settings::sensitivityGain(mousePercent));
     game_->setViewBobbing(settings_.viewBobbing);
     if (renderer_ != nullptr) {
         renderer_->setEffects(settings_.entityShadows, settings_.clouds);
@@ -1122,18 +1126,136 @@ void App::applyLook()
 
 void App::readTouch(const PadStatus& pad)
 {
-    touchNew_ = pad.touched && !touchedBefore_;
+    // **The mouse's left button is a finger** on the menus and the sign
+    // editor, at the pointer: a row is entered on the release over it, as it
+    // is on a lift. A real finger comes first, and puts the pointer away.
+    const bool mouseBefore = mouseTouchBefore_;
+    bool touching = pad.touched;
+    if (touching) {
+        mouseCursor_ = false;
+    } else if (mouseTouchBefore_) {
+        touching = (mouseHeld_ & MOUSE_BUTTON_LEFT) != 0;
+    } else if (mouseClicksAsTouch()) {
+        // Only from the press: a button already held when the menu came up
+        // (digging, when + paused) is not a click on whatever row is under it.
+        touching = (mousePressed_ & MOUSE_BUTTON_LEFT) != 0;
+    }
+    const bool fromMouse = touching && !pad.touched;
+    mouseTouchBefore_ = fromMouse;
+    touchNew_ = touching && !touchedBefore_;
     touchTaken_ = false;
-    touchHeld_ = pad.touched;
-    touchUp_ = !pad.touched && touchedBefore_;
+    touchHeld_ = touching;
+    touchUp_ = !touching && touchedBefore_;
     if (pad.touched) {
         // The touch screen is 1280 x 720 whatever the window is: docked there is
         // no touch to read, but a window that is 1920 wide in the hand never
         // happens, so this is a straight scale and not a calibration.
         touchX_ = pad.touchX * tvWidth_ / kTouchWidth;
         touchY_ = pad.touchY * tvHeight_ / kTouchHeight;
+    } else if (fromMouse || (touchUp_ && mouseBefore)) {
+        // Where the button is, or where it came up: the release is the click.
+        touchX_ = mouseX_;
+        touchY_ = mouseY_;
     }
-    touchedBefore_ = pad.touched;
+    touchedBefore_ = touching;
+}
+
+void App::readMouse(PadStatus* pad)
+{
+    mouseEnable(settings_.mouseMode);
+    mouseRead(&mouse_);
+    mouseMoved_ = false;
+    if (!mouse_.present) {
+        mouseHeld_ = mousePressed_ = 0;
+        mouseStdBefore_ = mouseStdPressed_ = 0;
+        mouseCursor_ = false;
+        mouseZ_ = false;
+        return;
+    }
+    if (mouseSkipDelta_) {
+        mouse_.dx = 0.0f;
+        mouse_.dy = 0.0f;
+        mouseSkipDelta_ = false;
+    }
+    mouseStdPressed_ = mouse_.mouseButtons & ~mouseStdBefore_;
+    mouseStdBefore_ = mouse_.mouseButtons;
+    mouseX_ = std::min(tvWidth_ - 1, std::max(0, int(mouse_.x * float(tvWidth_))));
+    mouseY_ = std::min(tvHeight_ - 1, std::max(0, int(mouse_.y * float(tvHeight_))));
+    // **Moved by the hand**, not by `mouseCentre`: the sensor's own movement.
+    mouseMoved_ = mouse_.dx != 0.0f || mouse_.dy != 0.0f;
+    if (mouseMoved_) {
+        mouseCursor_ = true;
+    }
+    const bool screen = pointerScreenUp();
+    if (!screen && (mouse_.x < 0.15f || mouse_.x > 0.85f || mouse_.y < 0.15f || mouse_.y > 0.85f)) {
+        // **In the world the pointer is only a turn**, and a pointer pressed
+        // against the edge of its area may stop reporting the movement that
+        // would take it further. So it is put back in the middle well before
+        // it gets there, and the frame after is not read as a turn.
+        mouseCentre();
+        mouseSkipDelta_ = true;
+    }
+
+    // **The pointing hand's two shoulder buttons**: ZR is the left click and R
+    // brings the pointer back to the middle (ZL and L on the left Joy-Con).
+    const bool leftHand = settings_.mouseMode == settings::MouseMode::Left;
+    const u32 clickButton = leftHand ? PAD_BUTTON_ZL : PAD_BUTTON_ZR;
+    const u32 centreButton = leftHand ? PAD_BUTTON_L : PAD_BUTTON_R;
+    const auto strike = [pad](u32 bits) {
+        pad->hold &= ~bits;
+        pad->trigger &= ~bits;
+        pad->release &= ~bits;
+    };
+    if (screen) {
+        // **In every screen, cursor or not**: a pointer that has wandered off
+        // or been put away by the d-pad is brought back where it can be seen.
+        if ((pad->trigger & centreButton) != 0) {
+            mouseCentre();
+            mouseSkipDelta_ = true;
+            mouseX_ = tvWidth_ / 2;
+            mouseY_ = tvHeight_ / 2;
+            mouseMoved_ = true;
+            mouseCursor_ = true;
+        }
+        strike(centreButton);
+    }
+    // **ZR clicks only once the cursor is up** -- the mouse has moved since the
+    // pad last pointed -- and only from a press made then: a ZR still held from
+    // digging when the inventory opened is not a click in it. Until then it is
+    // the screen's own ZR (quick-move, the palette's page).
+    if ((pad->hold & clickButton) == 0) {
+        mouseZ_ = false;
+    }
+    if (mouseOwnsScreen()) {
+        if ((pad->trigger & clickButton) != 0) {
+            mouseZ_ = true;
+        }
+        strike(clickButton);
+    }
+    // The left click is that ZR or a standard mouse's left button; the right
+    // click is a standard mouse's alone.
+    const u32 held = (mouse_.mouseButtons & (MOUSE_BUTTON_LEFT | MOUSE_BUTTON_RIGHT))
+                     | (mouseZ_ ? MOUSE_BUTTON_LEFT : 0u);
+    mousePressed_ = held & ~mouseHeld_;
+    mouseHeld_ = held;
+}
+
+bool App::pointerScreenUp() const
+{
+    // Not the loading screen: it has nothing to point at.
+    return mode_ == Mode::Menu || mode_ == Mode::Paused || mode_ == Mode::Dead
+           || (mode_ == Mode::Playing && uiTakesButtons());
+}
+
+bool App::mouseOwnsScreen() const
+{
+    return settings_.mouseMode != settings::MouseMode::Off && mouse_.present && mouseCursor_
+           && pointerScreenUp();
+}
+
+bool App::mouseClicksAsTouch() const
+{
+    return mouseOwnsScreen() && (mode_ != Mode::Playing || signEditor_.isOpen());
 }
 
 MenuInput App::menuInput(const PadStatus& pad, float dt)
@@ -1173,6 +1295,19 @@ MenuInput App::menuInput(const PadStatus& pad, float dt)
         in.down = dir == 2;
         in.left = dir == 3;
         in.right = dir == 4;
+        // The pad is pointing now, so the mouse's arrow goes until it moves.
+        mouseCursor_ = false;
+    }
+    if (mouseOwnsScreen()) {
+        in.pointerMoved = mouseMoved_;
+        in.pointerX = mouseX_;
+        in.pointerY = mouseY_;
+        // The right button backs out, and a mouse's wheel walks the rows.
+        in.back = in.back || (mousePressed_ & MOUSE_BUTTON_RIGHT) != 0;
+        if (mouse_.wheel != 0) {
+            in.up = mouse_.wheel > 0;
+            in.down = mouse_.wheel < 0;
+        }
     }
 
     // A new touch, in window pixels; the menu divides by the GUI scale itself.
@@ -1203,6 +1338,12 @@ play::GameInput App::gameInput(const PadStatus& pad) const
     input.moveY = stickDeadzone(move.y);
     input.lookX = stickDeadzone(look.x);
     input.lookY = stickDeadzone(look.y);
+    // **The mouse mode turns by the pointer's movement**, in its counts, +Y
+    // up as the stick's is (the service's +Y is down the screen).
+    if (settings_.mouseMode != settings::MouseMode::Off && mouse_.present) {
+        input.mouseTurnX = mouse_.dx;
+        input.mouseTurnY = -mouse_.dy;
+    }
     // **A container window takes both sticks**: the left is its pointer (see
     // `containerInput`) and the right would turn the player behind a screen
     // that is not looking at the world.
@@ -1212,6 +1353,7 @@ play::GameInput App::gameInput(const PadStatus& pad) const
         || (creative_ != nullptr && creative_->isOpen()) || signEditor_.isOpen()) {
         input.moveX = input.moveY = 0.0f;
         input.lookX = input.lookY = 0.0f;
+        input.mouseTurnX = input.mouseTurnY = 0.0f;
     }
     // **B jumps and A throws**, which is Minecraft: Wii U Edition's own
     // arrangement and the one asked for here. A was jump through step 3
@@ -1251,6 +1393,20 @@ play::GameInput App::gameInput(const PadStatus& pad) const
     input.usePressed = (trigger & PAD_BUTTON_ZL) != 0;
     input.hotbarStep = ((trigger & PAD_BUTTON_R) != 0 ? 1 : 0)
                        - ((trigger & PAD_BUTTON_L) != 0 ? 1 : 0);
+    // **A standard mouse's own buttons dig and place, and its wheel walks the
+    // hotbar** -- up to the slot before, as a1.1.2's `changeCurrentItem` does.
+    // A Joy-Con's are not read here: its shoulders are still the pad's, so ZR
+    // digs whether or not the Joy-Con is on a table.
+    if (settings_.mouseMode != settings::MouseMode::Off && mouse_.present) {
+        input.attackHeld = input.attackHeld || (mouse_.mouseButtons & MOUSE_BUTTON_LEFT) != 0;
+        input.attackPressed =
+            input.attackPressed || (mouseStdPressed_ & MOUSE_BUTTON_LEFT) != 0;
+        input.useHeld = input.useHeld || (mouse_.mouseButtons & MOUSE_BUTTON_RIGHT) != 0;
+        input.usePressed = input.usePressed || (mouseStdPressed_ & MOUSE_BUTTON_RIGHT) != 0;
+        if (input.hotbarStep == 0 && mouse_.wheel != 0) {
+            input.hotbarStep = mouse_.wheel > 0 ? -1 : 1;
+        }
+    }
     // **A screen with the buttons takes the hands, not the legs.** a1.1.2 keeps
     // its world running behind a container screen and so does this; what the
     // screen takes is the buttons that would otherwise dig, place, throw or
@@ -1347,6 +1503,23 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
     in.pointerX = stickDeadzone(pad.leftStick.x);
     in.pointerY = -stickDeadzone(pad.leftStick.y);
     in.scrollY = -stickDeadzone(pad.rightStick.y);
+    if (in.pointerX != 0.0f || in.pointerY != 0.0f || in.stepX != 0 || in.stepY != 0) {
+        mouseCursor_ = false;
+    }
+    // **The mouse is the pointer, and its buttons the clicks**: left is A,
+    // right is Y, held as well as pressed, so a drag with a stack spreads it
+    // as a1.1.2's does.
+    if (buttons && mouseOwnsScreen()) {
+        int originX = 0, originY = 0;
+        containerOrigin(&originX, &originY);
+        in.mouseMoved = mouseMoved_;
+        in.mouseX = (mouseX_ - list_.originX) / list_.scale - originX;
+        in.mouseY = (mouseY_ - list_.originY) / list_.scale - originY;
+        in.click = in.click || (mousePressed_ & MOUSE_BUTTON_LEFT) != 0;
+        in.rightClick = in.rightClick || (mousePressed_ & MOUSE_BUTTON_RIGHT) != 0;
+        in.clickHeld = in.clickHeld || (mouseHeld_ & MOUSE_BUTTON_LEFT) != 0;
+        in.rightHeld = in.rightHeld || (mouseHeld_ & MOUSE_BUTTON_RIGHT) != 0;
+    }
     if (touchHeld_) {
         int originX = 0, originY = 0;
         containerOrigin(&originX, &originY);
@@ -1396,6 +1569,19 @@ CreativeInput App::creativeInput(const PadStatus& pad, float dt)
                - ((trigger & PAD_BUTTON_LEFT) != 0 ? 1 : 0);
     in.stepY = ((trigger & PAD_BUTTON_DOWN) != 0 ? 1 : 0)
                - ((trigger & PAD_BUTTON_UP) != 0 ? 1 : 0);
+    if (in.pointerX != 0.0f || in.pointerY != 0.0f || in.stepX != 0 || in.stepY != 0) {
+        mouseCursor_ = false;
+    }
+    // The mouse points, left takes (A) and right gives the stack (X).
+    if (buttons && mouseOwnsScreen()) {
+        int originX = 0, originY = 0;
+        creativeOrigin(&originX, &originY);
+        in.mouseMoved = mouseMoved_;
+        in.mouseX = (mouseX_ - list_.originX) / list_.scale - originX;
+        in.mouseY = (mouseY_ - list_.originY) / list_.scale - originY;
+        in.take = in.take || (mousePressed_ & MOUSE_BUTTON_LEFT) != 0;
+        in.give = in.give || (mousePressed_ & MOUSE_BUTTON_RIGHT) != 0;
+    }
     if (touchNew_ && !touchTaken_) {
         touchTaken_ = true;
         int originX = 0, originY = 0;
@@ -1668,6 +1854,13 @@ void App::updateSignEditor(const PadStatus& pad, float dt)
     in.stickX = pad.leftStick.x;
     in.stickY = pad.leftStick.y;
     in.dt = dt;
+    if (in.padY != 0 || stickDeadzone(in.stickX) != 0.0f || stickDeadzone(in.stickY) != 0.0f) {
+        mouseCursor_ = false;
+    }
+    // The mouse's left button is a touch (see `readTouch`); its right backs out.
+    if (mouseOwnsScreen() && (mousePressed_ & MOUSE_BUTTON_RIGHT) != 0) {
+        in.back = true;
+    }
     if (touchNew_ && !touchTaken_) {
         touchTaken_ = true;
         in.touched = true;
@@ -1793,6 +1986,7 @@ void App::frame(float dt)
     }
     PadStatus pad;
     inputRead(&pad);
+    readMouse(&pad);
     pad_ = pad;
     triggerTaken_ = 0;
     refreshDisplay();
@@ -2862,6 +3056,12 @@ void App::draw()
         // Wii U's second screen, and there is no second screen.
         menu_->build(*gui_, list, *sheets_, worldShown, false);
     }
+    // **The mouse's arrow, over everything**, where its click lands. The
+    // windows draw their own pointer, which the mouse moves.
+    if (mouseClicksAsTouch()) {
+        drawMouseCursor(*gui_, list, (mouseX_ - list_.originX) / list_.scale,
+                        (mouseY_ - list_.originY) / list_.scale);
+    }
     gui_->end();
 
     renderer_->resetFrameStats();
@@ -2909,6 +3109,8 @@ void App::shutdown()
     sheets_.reset();
     gui_.reset();
     renderer_.reset();
+    // The Nmouse service holds memory it writes into; given back before exit.
+    mouseEnable(settings::MouseMode::Off);
     logPrintf("exit: graphics");
     gfx::shutdown();
     // Last: the user's options are in their save, and whatever the menus wrote

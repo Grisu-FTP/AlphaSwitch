@@ -126,6 +126,21 @@ private:
     // instead, in the window's own pixels, and the readers scale it to
     // whatever space they measure in.
     void readTouch(const PadStatus& pad);
+    // **The mouse mode, read once a frame** before the touch: turns the
+    // service on or off with the setting and takes the clicks. In a screen the
+    // pointing hand's R (L) puts the pointer in the middle, and once the cursor
+    // is up its ZR (ZL) is the left click; both are struck off `*pad` then, so
+    // they do not also page the palette or quick-move. See `MouseStatus`.
+    void readMouse(PadStatus* pad);
+    // A menu, the pause screens or a window (container, palette, sign) is up:
+    // somewhere the pointer points rather than turns.
+    bool pointerScreenUp() const;
+    // ...and the mouse is the one pointing there: it has moved since the pad
+    // or a finger last did.
+    bool mouseOwnsScreen() const;
+    // ...on a screen that takes its click as a touch (the menus and the sign
+    // editor), and draws `drawMouseCursor` for it.
+    bool mouseClicksAsTouch() const;
 
     MenuInput menuInput(const PadStatus& pad, float dt);
     play::GameInput gameInput(const PadStatus& pad) const;
@@ -311,6 +326,22 @@ private:
     bool touchHeld_ = false;     // a finger is down this frame
     bool touchUp_ = false;       // ...or just lifted; touchX_/Y_ is where it was
     int touchX_ = 0, touchY_ = 0;  // where, in window pixels
+    // The mouse mode. See `readMouse`.
+    MouseStatus mouse_;
+    // **The pointer's clicks**, MOUSE_BUTTON_* bits: the pointing hand's ZR
+    // (ZL) or a standard mouse's left, and that mouse's right.
+    u32 mouseHeld_ = 0;
+    u32 mousePressed_ = 0;        // ...went down this frame
+    bool mouseZ_ = false;         // that ZR, pressed while the cursor was up
+    u32 mouseStdBefore_ = 0;      // a standard mouse's, last frame
+    u32 mouseStdPressed_ = 0;     // ...went down this frame
+    int mouseX_ = 0, mouseY_ = 0; // the pointer, in window pixels
+    bool mouseMoved_ = false;     // it moved this frame
+    bool mouseCursor_ = false;    // it has moved since the pad last pointed
+    // The pointer was just put back in the middle, so the next frame's
+    // movement may be the jump rather than the hand.
+    bool mouseSkipDelta_ = false;
+    bool mouseTouchBefore_ = false;  // the left button, as a touch, last frame
     u32 containerSerial_ = 0;
     // **A guest's chest or furnace that has been asked for and not yet sent.**
     // The window opens when the host's contents arrive, never before: a window

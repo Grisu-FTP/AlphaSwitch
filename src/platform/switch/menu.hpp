@@ -79,6 +79,10 @@ struct MenuInput {
     bool touchHeld = false; // a finger is down: the highlight follows it
     bool touchUp = false;   // the finger lifted this frame, at touchX/touchY
     int touchX = 0, touchY = 0;  // the finger now, or where it lifted
+    // **The mouse mode's pointer moved**, to here in window pixels: the
+    // highlight goes to the row under it. A click arrives as a touch.
+    bool pointerMoved = false;
+    int pointerX = 0, pointerY = 0;
 };
 
 enum class MenuResult {
@@ -142,6 +146,8 @@ public:
         Options,
         // Settings that fit nowhere else. See `kMiscVersion`.
         MiscSettings,
+        // Swap sticks, and the Switch 2's Mouse Mode.
+        Controls,
         // Render distance, resolution, frame rate, GUI scale, border and the
         // view bobbing / entity shadow / cloud toggles.
         Graphics,

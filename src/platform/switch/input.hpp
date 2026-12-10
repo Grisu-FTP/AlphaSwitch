@@ -10,6 +10,7 @@
 // layout -- and the layout is Nintendo's own on every one, which is why the Wii
 // U's A/B/X/Y and ZL/ZR carry over without a table.
 
+#include "core/settings/settings_file.hpp"
 #include "core/util/types.hpp"
 
 #include <switch.h>
@@ -60,5 +61,42 @@ inline constexpr int kTouchHeight = 720;
 void inputInit();
 // Samples both into `*out`.
 void inputRead(PadStatus* out);
+
+// **The Switch 2's mouse mode**: a Joy-Con 2 slid along a surface, or a USB
+// mouse, through the console's Nmouse service (libounce `hidInitializeNmouse`).
+// One frame of it. On a Switch 1 build nothing is ever `present`.
+//
+// The pointer is the service's **merged** one, fed by the **one Joy-Con the
+// setting names** and by a standard mouse. A Joy-Con's buttons are not read
+// here at all: they are the pad's, and the app gives the chosen side's ZR / ZL
+// and R / L their pointer meanings itself. `mouseButtons` and `wheel` are a
+// standard mouse's.
+struct MouseStatus {
+    // A pointer to read. A Joy-Con held in the air is one, and reports no
+    // movement: the sensor only tracks against a surface.
+    bool present = false;
+    // Where the pointer is, 0..1 across and down the screen.
+    float x = 0.5f, y = 0.5f;
+    // How far it moved since the last read, in the service's counts: +X right,
+    // +Y **down** (the screen's axes).
+    float dx = 0.0f, dy = 0.0f;
+    u32 mouseButtons = 0;   // a standard mouse's, HidMouseButton bits held
+    int wheel = 0;          // a standard mouse's wheel this frame, + is up
+};
+
+// The bits of `MouseStatus::mouseButtons`.
+inline constexpr u32 MOUSE_BUTTON_LEFT = HidMouseButton_Left;
+inline constexpr u32 MOUSE_BUTTON_RIGHT = HidMouseButton_Right;
+
+// Turns the service on, with the named hand's Joy-Con (and a standard mouse) as
+// the pointer's source, or off. Cheap when nothing changed; a failure is
+// logged and leaves it off. Not available on a Switch 1.
+void mouseEnable(settings::MouseMode mode);
+bool mouseEnabled();
+// One frame of it, or a `MouseStatus` with nothing present when it is off.
+void mouseRead(MouseStatus* out);
+// Puts the pointer in the middle of the screen, for a window that has just
+// opened. Nothing when it is off.
+void mouseCentre();
 
 }  // namespace mc::nx

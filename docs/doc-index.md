@@ -94,15 +94,17 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-98 lines, ~1,646 tokens.
+127 lines, ~2,222 tokens.
 
 - **6-15** State
 - **16-24** AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
 - **25-43** Uncommitted in `AlphaCore/` (2026-12-09), host tests and both NROs build, not on hardware
-- **44-50** Creative reach and tower (2026-12-10), uncommitted in `AlphaCore/`, not on hardware
-- **51-62** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **63-84** Not checked on hardware: console-to-console play
-- **85-98** Not done
+- **44-54** Debug Menu commands (2026-12-10), uncommitted in `AlphaCore/` and here, not on hardware
+- **55-61** Creative reach and tower (2026-12-10), uncommitted in `AlphaCore/`, not on hardware
+- **62-73** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **74-91** Controls screen and Mouse Mode (2026-12-10), uncommitted here and in `AlphaCore/`, not on hardware
+- **92-113** Not checked on hardware: console-to-console play
+- **114-127** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 

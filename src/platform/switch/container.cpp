@@ -464,6 +464,14 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         pointerShown_ = false;
         stickActive_ = false;
         touchLook_ = false;
+    } else if (input.mouseMoved) {
+        // Anywhere on the screen, not only the window's margin: a click off
+        // the window throws what the cursor holds, as a1.1.2's does.
+        pointerShown_ = true;
+        stickActive_ = false;
+        touchLook_ = false;
+        pointerX_ = float(input.mouseX);
+        pointerY_ = float(input.mouseY);
     } else {
         driveStick(input);
     }

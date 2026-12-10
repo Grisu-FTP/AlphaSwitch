@@ -125,6 +125,12 @@ enum : int {
     kMiscVersion = 1700,
     kMiscBack,
 
+    // The Controls screen: Options' old one-row "Controls" lives here now.
+    kCtlSwap = 1780,
+    kCtlMouse,
+    kCtlMouseSensitivity,
+    kCtlBack,
+
     // The Graphics screen reuses kOptDistance .. kOptTvBorder for the rows that
     // moved there, so their handlers and help text are shared.
     kGfxBobbing = 1750,
@@ -257,6 +263,25 @@ std::string percentLabel(int value, int fallback)
 std::string onOff(bool on)
 {
     return on ? "ON" : "OFF";
+}
+
+// A sensitivity row's percent: "not chosen yet" (-1) is the default.
+int sensitivityPercent(int setting)
+{
+    return setting < 0 ? settings::kDefaultSensitivity : setting;
+}
+
+[[maybe_unused]] const char* mouseModeLabel(settings::MouseMode mode)
+{
+    switch (mode) {
+    case settings::MouseMode::Left:
+        return "Left";
+    case settings::MouseMode::Right:
+        return "Right";
+    case settings::MouseMode::Off:
+        break;
+    }
+    return "OFF";
 }
 
 // Only what a FAT name may hold, so the folder can be made -- shared by
@@ -704,14 +729,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         button(kOptGraphics, "Graphics...", true, 0);
         value(kOptPack, "Texture pack", packLabel(), true, 1);
         value(kOptSkin, "Skin", skinLabel(), true, 1);
-        {
-            char label[24] = {};
-            const int percent = settings_->lookSensitivity < 0 ? settings::kDefaultSensitivity
-                                                              : settings_->lookSensitivity;
-            settings::sensitivityLabel(percent, label, sizeof(label));
-            value(kOptSensitivity, "Sensitivity", label, true, 2);
-        }
-        value(kOptControls, "Controls", settings_->swapSticks ? "Swapped" : "Default", true, 2);
+        button(kOptControls, "Controls...", true, 2);
         value(kOptAudio, "Audio", settings_->audio == 0 ? "OFF" : "ON", true, 3);
         value(kOptMusic, "Music", percentLabel(settings_->musicVolume, 100),
               settings_->audio != 0, 3);
@@ -753,6 +771,25 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kMiscVersion, "Version String", settings_->showVersion ? "ON" : "OFF");
         button(kMiscBack, "Back", true, 1);
         break;
+
+    case Screen::Controls: {
+        char label[24] = {};
+        settings::sensitivityLabel(sensitivityPercent(settings_->lookSensitivity), label,
+                                   sizeof(label));
+        value(kOptSensitivity, "Stick Sensitivity", label);
+        value(kCtlSwap, "Swap sticks", settings_->swapSticks ? "ON" : "OFF");
+#ifdef __SWITCH2__
+        // **Only where there is an Nmouse to read.** A Switch 1 keeps the keys
+        // and shows no rows, as it does the FPS limits.
+        value(kCtlMouse, "Mouse Mode", mouseModeLabel(settings_->mouseMode), true, 1);
+        settings::sensitivityLabel(sensitivityPercent(settings_->mouseSensitivity), label,
+                                   sizeof(label));
+        value(kCtlMouseSensitivity, "Mouse Sensitivity", label,
+              settings_->mouseMode != settings::MouseMode::Off, 1);
+#endif
+        button(kCtlBack, "Back", true, 2);
+        break;
+    }
 
     case Screen::TexturePacks: {
         // Dev Art first, because it is what a card with nothing on it has.
@@ -1026,21 +1063,35 @@ std::string Menu::explainRow(int id) const
     case kOptDistance:
         return "How far you can see, in chunks.\n\xC2\xA7\x37"
                "2 to 32. Higher values can lower the frame rate.";
-    case kOptSensitivity: {
-        char text[96];
-        const int percent = settings_->lookSensitivity < 0 ? settings::kDefaultSensitivity
-                                                           : settings_->lookSensitivity;
+    case kOptSensitivity:
+    case kCtlMouseSensitivity: {
+        char text[112];
+        const bool mouse = id == kCtlMouseSensitivity;
+        const int percent = sensitivityPercent(mouse ? settings_->mouseSensitivity
+                                                     : settings_->lookSensitivity);
         std::snprintf(text, sizeof(text),
-                      "How fast the right stick turns the view.\n\xC2\xA7\x37"
+                      "How fast the %s turns the view.\n\xC2\xA7\x37"
                       "100%% is a1.1.2's own default.\n\xC2\xA7\x37"
                       "Turning at \xC2\xA7\x66%d%%\xC2\xA7\x37 of that speed.",
+                      mouse ? "mouse" : "look stick",
                       int(settings::sensitivityGain(percent) * 100.0f + 0.5f));
         return text;
     }
     case kOptControls:
+#ifdef __SWITCH2__
+        return "Sensitivity, Swap sticks and Mouse Mode.";
+#else
+        return "Sensitivity and Swap sticks.";
+#endif
+    case kCtlSwap:
         return "Which stick walks and which one turns.\n\xC2\xA7\x37"
-               "Default: left walks, right looks.\n\xC2\xA7\x37"
-               "ZR digs, ZL places, A jumps, L/R change slot.";
+               "OFF: left walks, right looks.\n\xC2\xA7\x37"
+               "ZR digs, ZL places, B jumps, L/R change slot.";
+    case kCtlMouse:
+        return "Turns and points with one Joy-Con 2 on a surface,\n\xC2\xA7\x37"
+               "the Left or the Right (a USB mouse works with either).\n\xC2\xA7\x37"
+               "In menus ZR clicks and R centres the pointer\n\xC2\xA7\x37"
+               "(ZL and L for the Left).";
     case kOptGuiScale:
         return "How big the menus, hotbar and text are.\n\xC2\xA7\x37"
                "100% is the original's own size for this screen.";
@@ -2142,18 +2193,32 @@ MenuResult Menu::activate(int id, int step)
             (settings_->soundVolume < 0 ? 100 : settings_->soundVolume) + forward * 10);
         saveSettings();
         return MenuResult::SettingsChanged;
-    case kOptSensitivity: {
-        const int percent = settings_->lookSensitivity < 0 ? settings::kDefaultSensitivity
-                                                           : settings_->lookSensitivity;
-        settings_->lookSensitivity =
-            settings::clampSensitivity(percent + forward * settings::kSensitivityStep);
+    case kOptSensitivity:
+    case kCtlMouseSensitivity: {
+        int& setting = id == kCtlMouseSensitivity ? settings_->mouseSensitivity
+                                                  : settings_->lookSensitivity;
+        setting = settings::clampSensitivity(sensitivityPercent(setting)
+                                             + forward * settings::kSensitivityStep);
         saveSettings();
         return MenuResult::SettingsChanged;
     }
     case kOptControls:
+        open(Screen::Controls);
+        return MenuResult::None;
+    case kCtlSwap:
         settings_->swapSticks = !settings_->swapSticks;
         saveSettings();
         return MenuResult::SettingsChanged;
+    case kCtlMouse: {
+        // Off, Left, Right, round; left steps back.
+        const int next = (int(settings_->mouseMode) + (step < 0 ? 2 : 1)) % 3;
+        settings_->mouseMode = settings::MouseMode(next);
+        saveSettings();
+        return MenuResult::SettingsChanged;
+    }
+    case kCtlBack:
+        open(Screen::Options);
+        return MenuResult::None;
     case kOptGuiScale: {
         int percent = settings_->guiScale + forward * settings::kGuiScaleStep;
         percent = percent < settings::kMinGuiScale
@@ -2762,6 +2827,20 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         }
     }
 
+    // **The mouse's pointer highlights the row it is over**, only when it moves,
+    // so a pointer left resting on a row does not take the highlight back from
+    // the d-pad. Off every row it leaves the highlight where it was.
+    if (input.pointerMoved && !input.touchHeld) {
+        const int id = rowAt((input.pointerX - originX) / scale,
+                             (input.pointerY - originY) / scale, list, w, h);
+        for (const Row& row : list) {
+            if (row.id == id && row.enabled) {
+                cursor_ = id;
+                break;
+            }
+        }
+    }
+
     // **A row is entered when the finger lifts on it**, not when it lands: the
     // highlight follows the finger, and sliding off a row before the lift
     // enters nothing.
@@ -2852,6 +2931,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         case Screen::TexturePacks:
         case Screen::Skins:
         case Screen::MiscSettings:
+        case Screen::Controls:
         case Screen::Graphics:
             open(Screen::Options);
             break;
@@ -3015,6 +3095,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         break;
     case Screen::MiscSettings:
         gui.centredText(list, w / 2, 16, "Misc. Settings", kInk);
+        break;
+    case Screen::Controls:
+        gui.centredText(list, w / 2, 16, "Controls", kInk);
         break;
     case Screen::TexturePacks:
         gui.centredText(list, w / 2, 16, "Texture Packs", kInk);

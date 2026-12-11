@@ -3,7 +3,7 @@
 Two 3DS consoles in one room find each other with a beacon on the local radio
 (`platform/ctr/local_link.hpp`). Two consoles in different countries cannot, and
 asking a player to forward a port is the thing this feature exists to avoid. So
-there is a small server — [AlphaComputer](../../AlphaComputer), a sibling
+there is a small server — AlphaComputer, a separate
 repository — whose entire job is to introduce them.
 
 **It never holds a world.** No chunk, block or entity is parsed there; the
@@ -33,7 +33,7 @@ has — no login from a console, no punch between two of them, no session.
 The question is whether a friend code can be verified on a modded 3DS so that
 nobody can pretend to be somebody else. It cannot — not cryptographically, and
 not by any route the console exposes. Three things were checked against the
-headers on this machine rather than assumed:
+installed libctru headers rather than assumed:
 
 | Fact | Where | Consequence |
 |---|---|---|
@@ -422,10 +422,10 @@ saying what it is doing.
 ./build-host/3dalpha_tests nat_that_only     # a punch through a modelled NAT
 ./build-host/3dalpha_tests falls_back_to_the_relay
 
-# Regenerate the vectors when AlphaComputer's wire::PROTOCOL moves.
-cd ../AlphaComputer && cargo run --example wire_vectors > ../3DAlpha/tests/ac_wire_vectors.hpp
+# Regenerate the vectors when AlphaComputer's wire::PROTOCOL moves (needs a checkout of it).
+(cd /path/to/AlphaComputer && cargo run --example wire_vectors) > AlphaCore/tests/ac_wire_vectors.hpp
 
-# Against a real server. Two terminals.
+# Against a real server. Two terminals; the first line runs in the AlphaComputer checkout.
 ./target/release/alphacomputer alphacomputer.toml
 ./build-host/3dalpha --online 127.0.0.1:7717 host          # prints JOINCODE
 ./build-host/3dalpha --online 127.0.0.1:7717 join <code>

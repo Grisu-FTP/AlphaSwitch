@@ -46,7 +46,7 @@ in this tree or in a binary built from it — see [assets.md](assets.md#licensin
 
 Used for the gzip and zlib streams in Alpha chunk files and Map Chunk packets. Source:
 `$DEVKITPRO/portlibs/3ds/licenses/3ds-zlib/LICENSE`, with the copyright line from
-`zlib.h` (1.3.1). The host build links the system zlib — zlib-ng on this machine — under
+`zlib.h` (1.3.1). The host build links the system zlib (zlib-ng on some distributions) under
 the same terms.
 
 **Corrected 2026-09-18:** the first restriction carries a sentence about acknowledgment

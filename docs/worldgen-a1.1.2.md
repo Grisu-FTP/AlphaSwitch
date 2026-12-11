@@ -656,7 +656,7 @@ multiplications. The three `sqrt` calls are IEEE-exact by specification.
 **The real transcendental is the one `sin`/`cos` pair** that places a cluster around the trunk, and
 the situation is worse than the `pow` scare it replaces: `Math.sin` and `StrictMath.sin` disagree
 with *each other* on **3.4%** of the arguments this class generates, so the original is not
-self-consistent across JVMs. glibc differs from this machine's `Math.sin` on 0.3%, by at most 1 ulp.
+self-consistent across JVMs. glibc differs from the test JVM's `Math.sin` on 0.3%, by at most 1 ulp.
 
 That is tolerable, and the margin is measured rather than asserted. The result is multiplied by a
 branch length under ~30 and floored to a block, so 1 ulp moves a coordinate by about 1e-15 blocks;

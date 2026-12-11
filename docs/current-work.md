@@ -8,12 +8,13 @@ Last verified: 2026-12-09. A compact handoff, not a substitute for inspecting th
 * Everything except console-to-console play is confirmed working on Switch and Switch 2 hardware
   (2026-12-07).
 * The core is the `AlphaCore/` submodule (`Grisu-FTP/AlphaCore`, public), shared with 3DAlpha and
-  AlphaU; all three point at `f675350`. AlphaCore's `main` has `3950380` (furnace flame after a
-  reload, remote walkers overshooting their stops), which no port's pointer includes yet.
+  AlphaU. This repository points at `ec7dc14`; 3DAlpha and AlphaU are still on `f675350`, so they
+  have none of the core changes below, nor `3950380` (furnace flame after a reload, remote walkers
+  overshooting their stops).
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
-## AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
+## AlphaCore `8d1862f`, not run on hardware
 
 Seven fixes checked against the jar: a rider sits `getYOffset()` = `yOffset - 0.5` into the seat
 (and 0.4 along a boat's heading); `canHarvestBlock` is asked before the tool wears; every entity
@@ -22,7 +23,7 @@ own neighbours; shift-click treats a chest cart as a chest; the block is asked b
 a blast reaches boats, carts, paintings, TNT, sand, arrows and snowballs. 3DAlpha's
 `ctr::anyEntityIn` and the AlphaU/3DAlpha `task-map.md` harvest note still say the old thing.
 
-## Uncommitted in `AlphaCore/` (2026-12-09), host tests and both NROs build, not on hardware
+## Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
 
 * Flowing water drops what it displaces (`dropBlockAsItem`), lava fizzes instead (`fluid.cpp`).
 * Stew leaves a bowl (`item::foodLeaves`); milk aimed at nothing stays milk.
@@ -41,7 +42,7 @@ a blast reaches boats, carts, paintings, TNT, sand, arrows and snowballs. 3DAlph
   (`Game::attackLatched_`; ours -- a1.1.2 re-fires the click while held). No host test (no `Game`
   harness).
 
-## Debug Menu commands (2026-12-10), uncommitted in `AlphaCore/` and here, not on hardware
+## Debug Menu commands (2026-12-10), not on hardware
 
 Under the three overlay toggles: Spawn Mob (a submenu, one row per `entity::MobType`, spawned at the
 feet facing the player's way), Teleport (keyboard, "10 50 1000"; whole x/z land mid-block, y is the
@@ -52,7 +53,7 @@ until the column is resident (`teleportPending_`) and then only lifts them out o
 time math in `core/play/debug_commands` with host tests. Menu: `Screen::DebugSpawn`,
 `MenuResult::DebugCommand`, `App::runDebugCommand`. Both NROs build.
 
-## Creative reach and tower (2026-12-10), uncommitted in `AlphaCore/`, not on hardware
+## Creative reach and tower (2026-12-10), not on hardware
 
 Creative's crosshair reaches `entity::kCreativeBlockReach` (6, Survival 4); the entity pick keeps
 3. Holding place while looking down at the top of a block in the player's own column, wholly below
@@ -64,14 +65,14 @@ the feet (`entity::isTowerPlacement`), repeats every tick instead of every 5, so
 Placing a sign opens Legacy Console Edition's line picker: "Edit sign message:", the board cut from
 the pack's `item/sign.png` page (wood fills without one), `>` `<` on the picked line, Done at the
 foot. **All of it but the keyboard is core** -- `AlphaCore/src/core/gui/sign_editor.{hpp,cpp}`
-(uncommitted in `AlphaCore/`, `tests/sign_editor_test.cpp`): layout, touch rows, cursor (d-pad or
+(tests in `tests/sign_editor_test.cpp`): layout, touch rows, cursor (d-pad or
 stick, repeating; a stick held on open is ignored until centred), the per-line keyboard request, the
 15-byte UTF-8-safe write, and a draw list of text / board / fill / button items. The Switch side
 (`App::updateSignEditor`, `finishSignLine`, `drawSignEditor`) reads the pad, opens swkbd, and draws
 the items; Done uses `drawMenuButton`. The editor takes both sticks. 3DAlpha and AlphaU still put
 up one keyboard for the whole sign and can adopt it. Sign text is still not sent over a link.
 
-## Controls screen and the mouse (2026-12-11), uncommitted here
+## Controls screen and the mouse (2026-12-11)
 
 A USB mouse works on the Switch 2 (hardware, 2026-12-11, with the Joy-Con setting on). **Everything
 marked (+) is newer than that run and not on hardware.** Options' Controls row opens Stick
@@ -97,7 +98,7 @@ Off/Left/Right).
   Nmouse's `delta_x/y` stop at the area's edge (the world re-centres near it); whether
   `hidSetMergedNmouseSourceTypes` keeps the other Joy-Con, (+) and with Off both, out.
 
-## Local multiplayer over LDN (2026-12-11), uncommitted here and in `AlphaCore/`
+## Local multiplayer over LDN (2026-12-11)
 
 Host Game / Join -> Local or Internet (`Screen::NetMode`) -> a world and the lobby, or the sessions
 in the room (`Screen::LocalJoin`). How it works: `switch-port.md`, "Local wireless". Core gained
@@ -115,7 +116,7 @@ the disconnect screen with the reason; both apply online too. **To check, with t
 
 Not done: Import / Export of a world over local wireless, which 3DAlpha has.
 
-## Title override and the per-user files (2026-12-11), uncommitted here, not on hardware
+## Title override and the per-user files (2026-12-11), not on hardware
 
 An NRO started by title override used to mount the host game's save as `save:/`, so each host game
 had its own `settings.ini` and `identity.key`. Now only an installed title mounts a save; every NRO
@@ -130,8 +131,8 @@ Dropped items on guests are confirmed. Everything else between consoles has only
 * **Joining and the lobby**: login over AlphaComputer protocol 6 (`Hello`'s port tag, `alphaswitch`
   / `alphaswitch2`), the clock fix in `ac::Client::advanceClock`, not sinking a block on join
   (`Teleport::feetY`), guest fog easing to the rings that have arrived (`completeRadius`).
-* **Remote movement**: mob smoothing on guests (`PlayerBody::moveFeet`), and once the pointer
-  includes `3950380`, the `ServerTrack::kOnFoot` stop prediction.
+* **Remote movement**: mob smoothing on guests (`PlayerBody::moveFeet`), and the
+  `ServerTrack::kOnFoot` stop prediction.
 * **Guests as players in the host's world**: plates, cacti, footsteps, mobs hunting and striking
   guests, spawners, shoving in both directions, held items, jukeboxes.
 * **Vehicles and objects**: boats, carts (chest and furnace carts too), falling blocks and lit TNT

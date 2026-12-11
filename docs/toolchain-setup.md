@@ -46,12 +46,13 @@ sudo dkp-pacman -S --needed switch-libvorbisidec switch-libogg
 - `switch-mesa` — EGL and OpenGL ES 3 on the Switch's GPU (nouveau). The game renders through it.
 - `switch-zlib` — required; chunk files and Map Chunk payloads.
 
-The Makefile defaults `DEVKITPRO=/opt/devkitpro` and `DEVKITA64=$DEVKITPRO/devkitA64`, so nothing
-has to be sourced first. For an interactive fish shell:
+The Makefile defaults `DEVKITPRO=/opt/devkitpro` (devkitPro's standard location) and
+`DEVKITA64=$DEVKITPRO/devkitA64`, so nothing has to be sourced first. If devkitPro is installed
+somewhere else, or to use the tools outside `make`, set them yourself:
 
 ```sh
-set -gx DEVKITPRO /opt/devkitpro
-set -gx DEVKITA64 /opt/devkitpro/devkitA64
+export DEVKITPRO=/path/to/devkitpro        # fish: set -gx DEVKITPRO /path/to/devkitpro
+export DEVKITA64="$DEVKITPRO/devkitA64"    # fish: set -gx DEVKITA64 $DEVKITPRO/devkitA64
 ```
 
 ## Shaders
@@ -80,8 +81,9 @@ to `main` also publishes a release tagged `R<n>` — see [build-versions.md](bui
 
 An NSP needs console keys, so CI reads them from a repository secret named `SWITCH_PROD_KEYS_B64`.
 It holds only the two lines of `prod.keys` that packing uses, in base64, because the rest of that file
-includes entries specific to one console. It is set already; to replace it, print the value in your
-own terminal and paste it into the repository's *Settings -> Secrets and variables -> Actions*:
+includes entries specific to one console. A fork does not inherit it. To set or replace it, print the
+value in your own terminal and paste it into the repository's
+*Settings -> Secrets and variables -> Actions*:
 
 ```sh
 grep -E '^(header_key|key_area_key_application_00)[[:space:]]*=' .switch/prod.keys | base64 -w0

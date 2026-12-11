@@ -49,7 +49,7 @@ The Wii U build has three ways to use the GamePad: as a bottom screen with a map
 mirror of the TV ("swapped"), and as the menu's second screen. The Switch has one display, and this
 build is the **mirror** arrangement: the game is always drawn, the menus are their rows, the
 inventory and the Creative palette are a1.1.2's centred windows (`containerOrigin`/`creativeOrigin`),
-and `-` is no longer a swap or a focus. `Todo.txt` items about the bottom screen do not apply.
+and `-` is no longer a swap or a focus. AlphaU's `Todo.txt` items about the bottom screen do not apply.
 
 ## Switch 2 display (found on hardware, 2026-11-21)
 

@@ -94,19 +94,19 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-161 lines, ~2,763 tokens.
+162 lines, ~2,713 tokens.
 
-- **6-15** State
-- **16-24** AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
-- **25-43** Uncommitted in `AlphaCore/` (2026-12-09), host tests and both NROs build, not on hardware
-- **44-54** Debug Menu commands (2026-12-10), uncommitted in `AlphaCore/` and here, not on hardware
-- **55-61** Creative reach and tower (2026-12-10), uncommitted in `AlphaCore/`, not on hardware
-- **62-73** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **74-99** Controls screen and the mouse (2026-12-11), uncommitted here
-- **100-117** Local multiplayer over LDN (2026-12-11), uncommitted here and in `AlphaCore/`
-- **118-125** Title override and the per-user files (2026-12-11), uncommitted here, not on hardware
-- **126-147** Not checked on hardware: console-to-console play
-- **148-161** Not done
+- **6-16** State
+- **17-25** AlphaCore `8d1862f`, not run on hardware
+- **26-44** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **45-55** Debug Menu commands (2026-12-10), not on hardware
+- **56-62** Creative reach and tower (2026-12-10), not on hardware
+- **63-74** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **75-100** Controls screen and the mouse (2026-12-11)
+- **101-118** Local multiplayer over LDN (2026-12-11)
+- **119-126** Title override and the per-user files (2026-12-11), not on hardware
+- **127-148** Not checked on hardware: console-to-console play
+- **149-162** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -165,7 +165,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/online-play.md`
 
-506 lines, ~7,107 tokens.
+506 lines, ~7,122 tokens.
 
 - **16-30** Provenance
 - **31-59** Why the console has a key
@@ -313,7 +313,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-103 lines, ~1,784 tokens.
+103 lines, ~1,787 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-45** Module map: `platform/cafe` → `platform/switch`
@@ -325,7 +325,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/task-map.md`
 
-86 lines, ~8,370 tokens.
+86 lines, ~8,375 tokens.
 
 - **72-86** Bounded discovery
 
@@ -355,15 +355,15 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/toolchain-setup.md`
 
-103 lines, ~1,284 tokens.
+105 lines, ~1,338 tokens.
 
 - **13-35** The Switch 2 devkit (libounce)
-- **36-56** devkitPro for the Switch
-- **57-61** Shaders
-- **62-67** The NRO
-- **68-75** The NSP
-- **76-98** GitHub builds
-- **99-103** Seeing the log
+- **36-57** devkitPro for the Switch
+- **58-62** Shaders
+- **63-68** The NRO
+- **69-76** The NSP
+- **77-100** GitHub builds
+- **101-105** Seeing the log
 
 ## `docs/world-format.md`
 

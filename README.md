@@ -71,6 +71,19 @@ make TARGET=switch2 nsp    # build/switch2-a1.1.2/nsp-out/<title id>.nsp (has it
 make VERSION=a1.2.6        # another game version; can be combined with TARGET=switch2 
 ```
 
+## Local Multiplayer
+
+Multiple Switches can Play Locally without an Internet Connection\
+The Switch OS has some Restrictions with that so only games compatible with eachother work
+
+What i mean by that is, that if you use Title Override to start Homebrew Launcher, then the game will inherit that Titles TitleID\
+On the Switch games have to declare what TitleIDs local multiplayer can be played with, that also carries over
+
+So you have to make sure to play either the same game or 2 games that can play locally together anyway, for example "Minecraft for Nintendo Switch" and "Minecraft" (The Switch 1 and 2 Version of the current bedrock edition) can play together, thus 2 Switches playing through them also can
+
+If you install the NSP then that install will have its own TID and thus can only play with other NSP installs
+
+
 ## Acknowledgements
 
 Everything AlphaU and 3DAlpha acknowledge (see [docs/licences.md](docs/licences.md)), plus the

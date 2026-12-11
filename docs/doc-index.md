@@ -94,7 +94,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-127 lines, ~2,222 tokens.
+145 lines, ~2,525 tokens.
 
 - **6-15** State
 - **16-24** AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
@@ -103,8 +103,9 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **55-61** Creative reach and tower (2026-12-10), uncommitted in `AlphaCore/`, not on hardware
 - **62-73** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
 - **74-91** Controls screen and Mouse Mode (2026-12-10), uncommitted here and in `AlphaCore/`, not on hardware
-- **92-113** Not checked on hardware: console-to-console play
-- **114-127** Not done
+- **92-109** Local multiplayer over LDN (2026-12-11), uncommitted here and in `AlphaCore/`
+- **110-131** Not checked on hardware: console-to-console play
+- **132-145** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -311,20 +312,21 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-81 lines, ~1,347 tokens.
+102 lines, ~1,739 tokens.
 
 - **10-22** Hardware, against the Wii U
-- **23-44** Module map: `platform/cafe` → `platform/switch`
-- **45-52** The one-display arrangement
-- **53-62** Switch 2 display (found on hardware, 2026-11-21)
-- **63-71** Per-player options
-- **72-81** Not done / not verified
+- **23-45** Module map: `platform/cafe` → `platform/switch`
+- **46-53** The one-display arrangement
+- **54-63** Switch 2 display (found on hardware, 2026-11-21)
+- **64-72** Per-player options
+- **73-93** Local wireless
+- **94-102** Not done / not verified
 
 ## `docs/task-map.md`
 
-85 lines, ~8,253 tokens.
+86 lines, ~8,370 tokens.
 
-- **71-85** Bounded discovery
+- **72-86** Bounded discovery
 
 ## `docs/tick-a1.1.2.md`
 

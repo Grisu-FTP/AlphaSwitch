@@ -35,6 +35,7 @@ submodule at `AlphaCore/`.
 | `capture.*` | — | Cemu scripting tool; dropped |
 | `audio.*` | `audio.*` | AX voices → mixer thread + `audout` |
 | `keyboard.*` | `keyboard.*` | `nn::swkbd` → libnx's modal swkbd applet |
+| — | `local_link.*` | local wireless (LDN); see below |
 | `network.*`, `online.*` | same | `bsd`/`nifm`; account from `user.*` |
 | `atomic64.cpp` | — | AArch64 has 64-bit atomics |
 | `perf.*` | `perf.*` | CPU-side stage timing; no GX2 timestamps |
@@ -69,12 +70,32 @@ Homebrew Menu there is none to mount and the same files go under
 `sdmc:/alpha/users/<id>/`. `settings.ini` and `identity.key` use these paths, and the
 app commits the save (`fsdevCommitDevice`) when options change, every half minute, and at exit.
 
+## Local wireless
+
+Multiplayer's Host Game and Join ask **Local or Internet**, in 3DAlpha's words. Local is LDN, the
+Switch's own ad-hoc mode, in `local_link.*`: the counterpart of 3DAlpha's UDS `local_link.*` and
+another `play::SessionLink`, so the lobby, `HostPlay` and `GuestPlay` are the internet's own. It
+cannot reach a 3DS.
+
+* The host makes a network of four (`1 + kMaxGuests`) with a beacon in its advertise data
+  (`core/net/local_beacon`, 3DAlpha's layout). Frames are UDP on port 49740 to the addresses LDN
+  hands out. `refresh` turns LDN's node list into session node numbers, a fresh one per arrival.
+* **LDN only lets titles meet that share a LocalCommunicationId**, and it must be in the running
+  title's NACP. The Switch and Switch 2 builds are two titles, so `tools/patch_nacp.py` gives both
+  the Switch 1 title ID there (`mcver::kLocalCommunicationId`). An NRO runs under its host title's
+  NACP: where LDN refuses our ID, the host falls back to that title's, and only a console whose own
+  title lists the same ID can join; any other gets 2203-0097 (seen on hardware, both ways between a
+  Switch and a Switch 2). The ID is in the authentication frame and the announcement's key, so the
+  joiner cannot substitute its own. Scans filter by scene ID, so such a session is still listed.
+* Both consoles use LDN's `NX` protocol (libnx and libounce set it), the one a Switch 1 has.
+* While the radio is up the console is off its access point. The menu stops the AlphaComputer login
+  before making a `LocalLink` and destroys it on the way out.
+
 ## Not done / not verified
 
 * The port runs on Switch and Switch 2 hardware; what is still unchecked there is listed in
   [current-work.md](current-work.md) (mostly console-to-console play).
 * Audio decoding needs `switch-libvorbisidec` and `switch-libogg`; without them the build is silent.
 * The wide-line selection box depends on the driver honouring `glLineWidth`; otherwise it is 1 px.
-* Console-to-console play (`host_play`/`guest_play`) is carried over from AlphaU, over
-  AlphaComputer's relay; there is no Switch local-wireless transport.
+* Local wireless (above) is confirmed between a Switch and a Switch 2, as NROs over Minecraft only.
 * `make nsp` needs hacBrewPack and your own keys.

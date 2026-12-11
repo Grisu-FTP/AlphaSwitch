@@ -78,6 +78,10 @@ def load_manifest(version_id: str, target: str = "switch") -> dict:
         sys.exit(f"configure: {path.name} needs a \"resources\" folder name (e.g. \"p1.6Re\")")
 
     check_title_id(manifest, path.name)
+    # The Switch 1 title ID on both consoles: local wireless only lets two
+    # titles meet that carry the same LocalCommunicationId in their NACPs, and
+    # the Switch 2 build's own title ID is a different one.
+    manifest["localCommunicationId"] = manifest["packaging"]["titleId"].upper()
     if target == "switch2":
         # The Switch 2 build is its own title with its own name, so both
         # consoles' builds can be installed together. Anything the manifest's
@@ -103,6 +107,8 @@ def write_version_config(out: Path, m: dict) -> None:
         # Subfolder of sdmc:/alpha/resources/ holding this version's sounds, named
         # exactly like the AlphaExtractor output folder (pre-1.6 versions share one).
         f'inline constexpr char kResources[] = "{m["resources"]}";\n',
+        # What local wireless knows this version by, on both consoles.
+        f'inline constexpr unsigned long long kLocalCommunicationId = 0x{m["localCommunicationId"]}ull;\n',
         "\n",
     ]
 
@@ -153,6 +159,7 @@ def write_cmake(out: Path, m: dict) -> None:
         f'set(MCVER_AUTHOR "{pkg["author"]}")\n',
         f'set(MCVER_ICON_BADGE "{pkg["iconBadge"]}")\n',
         f'set(MCVER_TITLE_ID "{pkg["titleId"].upper()}")\n',
+        f'set(MCVER_LOCAL_COMMUNICATION_ID "{m["localCommunicationId"]}")\n',
         f'set(MCVER_DATA_DIR "{m["data"]}")\n',
         "set(MCVER_SLOT_DIRS\n",
     ]

@@ -825,6 +825,11 @@ void App::closeWorld()
         closeCreative();
         game_->end();
         mode_ = Mode::Loading;
+        // Why, when it was not the player who left: a host that closed the
+        // world, or one that walked out of range.
+        const bool ended = net_ != nullptr && net_->closed();
+        const std::string title = ended ? net_->closeTitle() : std::string();
+        const std::string detail = ended ? net_->closeDetail() : std::string();
         guest_->leave("left the world");
         guest_.reset();
         net_.reset();
@@ -837,7 +842,11 @@ void App::closeWorld()
         chunks_.reset();
         menu_->setWorld(nullptr, std::string(), std::string());
         chat_.clear();
-        menu_->showMultiplayer();
+        if (ended) {
+            menu_->showDisconnected(title, detail);
+        } else {
+            menu_->showMultiplayer();
+        }
         return;
     }
     if (net_ != nullptr) {
@@ -2001,6 +2010,15 @@ void App::frame(float dt)
     // The system keyboard takes everything while it is up -- it is modal, so
     // `update` shows it and returns its answer.
     if (keyboard_ != nullptr && keyboard_->visible()) {
+        // **The other consoles are told first**, because `update` does not come
+        // back until the player has finished typing: nothing is sent for all of
+        // that, and ten seconds of it reads as a console that has gone.
+        if (host_ != nullptr) {
+            host_->announceAway(net::link::kAppletAwayMs);
+        }
+        if (guest_ != nullptr) {
+            guest_->announceAway(net::link::kAppletAwayMs);
+        }
         std::string typed;
         const Keyboard::Result result = keyboard_->update(&pad_, &typed);
         // **A sign owns the keyboard when its editor opened it**, and the
@@ -3090,6 +3108,10 @@ void App::shutdown()
     // which one it was.
     logPrintf("exit: world and network");
     closeWorld();
+    if (menu_ != nullptr) {
+        // A lobby that never became a world: its goodbye needs the sockets.
+        menu_->endSession();
+    }
     stopNetwork();
     logPrintf("exit: audio");
     if (game_ != nullptr) {

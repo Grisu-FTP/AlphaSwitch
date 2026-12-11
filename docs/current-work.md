@@ -89,6 +89,24 @@ A, a USB mouse's right = Y / X). Unverified on hardware: whether `delta_x/y` sto
 (the world re-centres the pointer near it), how a count compares to a PC mouse's, and whether
 `hidSetMergedNmouseSourceTypes` keeps the other Joy-Con out.
 
+## Local multiplayer over LDN (2026-12-11), uncommitted here and in `AlphaCore/`
+
+Host Game / Join -> Local or Internet (`Screen::NetMode`) -> a world and the lobby, or the sessions
+in the room (`Screen::LocalJoin`). How it works: `switch-port.md`, "Local wireless". Core gained
+`net/local_beacon` with host tests; 3DAlpha still has its own copy of that codec. An open keyboard
+now tells the other consoles first (`announceAway`), and a guest whose session ends in a world gets
+the disconnect screen with the reason; both apply online too. **To check, with two consoles:**
+
+* **Works on hardware (2026-12-11): Switch 1 with Switch 2**, both NROs started over Minecraft, whose
+  Switch 1 and Switch 2 titles accept each other. Over titles that do not, joining fails with
+  2203-0097 (`switch-port.md`, "Local wireless").
+* Not tried: Switch 1 to 1, 2 to 2, NSPs, and an Album-launched (applet mode) joiner.
+* The error texts with airplane mode on, and that the console rejoins its access point afterwards.
+* Leaving, the host closing the world, walking out of range, sleep.
+* `local:` lines in the log carry every LDN result code.
+
+Not done: Import / Export of a world over local wireless, which 3DAlpha has.
+
 ## Not checked on hardware: console-to-console play
 
 Dropped items on guests are confirmed. Everything else between consoles has only host tests:

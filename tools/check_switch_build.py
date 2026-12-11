@@ -7,7 +7,8 @@ An NRO that lost its icon or an NSP with another version's title ID both build
 without a word and only show up on a console, so CI reads them back here:
 
     NRO   has its asset section, this repository's icon, and a NACP with this
-          version's name, its title ID and the per-user save the title needs
+          version's name, its title ID, the per-user save the title needs and
+          the local-wireless ID the Switch and Switch 2 builds share
     NPDM  names this version's title ID in both of the places a title checks
     NSP   is a well-formed PFS0 holding program, control and meta NCAs
 
@@ -29,6 +30,7 @@ NACP_NAME = (0x0, 0x200)
 NACP_AUTHOR = (0x200, 0x300)
 NACP_SAVE_OWNER = 0x3078
 NACP_USER_SAVE_SIZE = 0x3080
+NACP_LOCAL_COMMUNICATION_ID = 0x30B0
 
 
 def fail(message: str) -> None:
@@ -57,6 +59,11 @@ def check_nacp(nacp: bytes, manifest: dict, title_id: int) -> None:
         fail(f"the NACP's save owner is {owner:016X}, not {title_id:016X}")
     if u64(nacp, NACP_USER_SAVE_SIZE) == 0:
         fail("the NACP has no per-user save size (tools/patch_nacp.py did not run)")
+    # The Switch 1 title ID on either console, so that the two can meet.
+    shared = int(manifest["packaging"]["titleId"], 16)
+    local = u64(nacp, NACP_LOCAL_COMMUNICATION_ID)
+    if local != shared:
+        fail(f"the NACP's local communication ID is {local:016X}, not {shared:016X}")
 
 
 def check_nro(path: pathlib.Path, manifest: dict, title_id: int) -> None:

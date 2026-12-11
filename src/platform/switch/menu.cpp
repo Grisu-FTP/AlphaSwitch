@@ -56,6 +56,9 @@ constexpr int kGroupGap = 8;
 constexpr int kSettingsWidth = 260;
 constexpr int kSettingsValueX = 130;
 constexpr int kRowsTop = 36;
+// Between two buttons of the Local-or-Internet question, for the line that says
+// what the one above it reaches.
+constexpr int kNetCaptionRoom = 24;
 
 // Row ids. Each screen numbers from its own base so a touch or a cursor can
 // carry one id without knowing which screen it came from.
@@ -180,7 +183,7 @@ enum : int {
 
     kMpName = 1300,
     kMpHost,
-    kMpJoinCode,
+    kMpJoin,
     kMpFriends,
     kMpAdd,
     kMpBack,
@@ -218,6 +221,14 @@ enum : int {
     kImpGo,           // "Import"
     kImpBack,
 
+    kNetLocal = 1400,
+    kNetInternet,
+    kNetBack,
+
+    kLocSearch = 1410,
+    kLocBack,
+    kLocFirst = 1430,  // ..., one per session in the room, up to kMaxLocalRows
+
     kXferStatus = 1420,
     kXferWorld,
     kXferCode,     // export only, once the server has issued one
@@ -227,6 +238,9 @@ enum : int {
     // Last, because the list grows downward from here and nothing may follow.
     kMpFirst = 1450,
 };
+
+// More sessions than one room has, and as many ids as there are before kMpFirst.
+constexpr int kMaxLocalRows = kMpFirst - kLocFirst;
 
 // **Chunks, not a1.1.2's four names.** The original offers FAR down to TINY
 // (16, 8, 4, 2); this console can go further in both directions, so the row is
@@ -554,14 +568,23 @@ void Menu::open(Screen screen)
     // behind a single-player game sends a keep-alive every ten seconds for
     // nobody. See `feedback-singleplayer-never-waits` -- opening this menu is
     // the player choosing an online feature, which is what that rule asks for.
-    if (screen == Screen::Profile || screen == Screen::Multiplayer || screen == Screen::Session
-        || screen == Screen::Transfer) {
+    //
+    // A local session is the other way round: the radio has the wireless, so
+    // the login goes first. The question in front of it keeps the login, which
+    // is then already there for the player who answers Internet.
+    if (screen == Screen::Profile || screen == Screen::Multiplayer || screen == Screen::NetMode
+        || (screen == Screen::Session && !sessionLocal_) || screen == Screen::Transfer) {
         startOnline(screen == Screen::Session && hostWanted_);
     } else {
         stopOnline();
     }
     if (screen != Screen::Session) {
         sessionAsked_ = false;
+    }
+    if (screen == Screen::LocalJoin) {
+        searchLocal();
+    } else if (screen != Screen::Session && !sessionLive_) {
+        local_.reset();
     }
     std::vector<Row> list;
     rows(427, 240, &list);
@@ -837,13 +860,12 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         // **Above the rule: the two ways to meet another console, side by
         // side**, which is 3DAlpha's own arrangement -- they are one choice
         // with two answers, and stacking them would read as the top of a list
-        // instead. Both go through AlphaComputer, which is what lets a Wii U
-        // and a 3DS play together at all; see `Screen::Profile`.
+        // instead. Which way they meet is `Screen::NetMode`'s question.
         //
         // **There is no name row.** The name is not the player's to choose --
         // see `username()` -- so there is nothing here to show them about it.
         out->push_back(Row{kMpHost, "Host Game", std::string(), true, 0, false, true});
-        button(kMpJoinCode, "Join with Code", true, 0);
+        button(kMpJoin, "Join", true, 0);
         button(kMpFriends, "Friends  (incomplete)", false, 0);
         // Below it: the Java servers on the card, which have nothing to do
         // with any of the above.
@@ -876,9 +898,36 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         button(kDiscBack, "Back to server list");
         break;
 
+    case Screen::NetMode:
+        button(kNetLocal, "Local");
+        button(kNetInternet, "Internet");
+        button(kNetBack, "Back");
+        break;
+
+    case Screen::LocalJoin: {
+        const bool busy = local_ != nullptr && local_->state() == LocalLink::State::Searching;
+        if (local_ != nullptr) {
+            // The world on the left, who is hosting it and how full it is on the
+            // right: 3DAlpha's row.
+            const std::vector<net::LocalBeacon>& found = local_->sessions();
+            for (usize i = 0; i < found.size() && i < usize(kMaxLocalRows); ++i) {
+                const net::LocalBeacon& session = found[i];
+                const std::string who =
+                    session.compatible
+                        ? session.hostName + "  " + std::to_string(unsigned(session.players)) + "/"
+                              + std::to_string(unsigned(session.maxPlayers))
+                        : std::string("another version");
+                out->push_back(Row{kLocFirst + int(i), session.worldName, who, true, 0, true});
+            }
+        }
+        button(kLocSearch, "Search Again", !busy, 1);
+        button(kLocBack, "Back", true, 1);
+        break;
+    }
+
     case Screen::Session: {
         value(kSessStatus, "Status", sessionStatusText(), false, 0);
-        if (hostWanted_) {
+        if (hostWanted_ && !sessionLocal_) {
             const std::string code = online_ != nullptr ? online_->client().joinCode()
                                                         : std::string();
             // **The code is the whole result of pressing Host.** Until the
@@ -895,7 +944,9 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
             // guest before opening the world is a host whose guest is waiting
             // for a world; the session stays open once it is up, and whoever
             // joins later is welcomed into the world that is already running.
-            button(kSessStart, "Start World", true, 1);
+            // A local one waits the second its network takes, because the world
+            // is served over a lobby and there is none before that.
+            button(kSessStart, "Start World", !sessionLocal_ || host_ != nullptr, 1);
         }
         button(kSessLeave, "Leave", true, 1);
         break;
@@ -1151,12 +1202,20 @@ std::string Menu::explainRow(int id) const
                "Your AlphaComputer name once linked, this\n\xC2\xA7\x37"
                "console's account name before that. Not typed.";
     case kMpHost:
-        return "Opens a game other consoles can join.\n\xC2\xA7\x37"
-               "You are given a code to pass on.\n\xC2\xA7\x37"
-               "Goes through AlphaComputer, so a 3DS can join.";
-    case kMpJoinCode:
-        return "Joins a game with the code its host gave you.\n\xC2\xA7\x37"
-               "Works across consoles: 3DAlpha hosts count.";
+        return "Opens one of your worlds to other consoles.\n\xC2\xA7\x37"
+               "In the same room, or over the internet with a code.";
+    case kMpJoin:
+        return "Joins a game another console is hosting.\n\xC2\xA7\x37"
+               "In the same room, or over the internet with a code.";
+    case kNetLocal:
+        return "The Switch's own wireless: the other console has to be\n\xC2\xA7\x37"
+               "in the same room. Neither needs the internet.";
+    case kNetInternet:
+        return "Goes through AlphaComputer, with a join code.\n\xC2\xA7\x37"
+               "Works across consoles: a 3DS or a Wii U counts.";
+    case kLocSearch:
+        return "Looks for sessions in the room again.\n\xC2\xA7\x37"
+               "The other console has to press Host Game, then Local.";
     case kMpFriends:
         return "Games your friends have open.\n\xC2\xA7\x37"
                "Not built yet; use a code in the meantime.";
@@ -1575,6 +1634,9 @@ std::string Menu::username() const
 // session to talk about until this console has one -- and then the session's.
 std::string Menu::sessionStatusText() const
 {
+    if (sessionLocal_) {
+        return localStatusText();
+    }
     if (online_ == nullptr) {
         return "Not connected";
     }
@@ -1592,6 +1654,9 @@ std::string Menu::sessionStatusText() const
 // counts the peers it got through to and whether any of them needed the relay.
 std::string Menu::sessionPeerText() const
 {
+    if (sessionLocal_) {
+        return "Local wireless";
+    }
     if (online_ == nullptr || !online_->ready()) {
         return "-";
     }
@@ -1754,6 +1819,10 @@ void Menu::leaveSession()
     hostWanted_ = false;
     guestJoined_ = false;
     joinCode_.clear();
+    // Last, because the two sessions above say goodbye over it.
+    local_.reset();
+    sessionLocal_ = false;
+    sessionLive_ = false;
 }
 
 void Menu::endSession()
@@ -1785,8 +1854,123 @@ void Menu::stopOnline()
     onlineMessage_.clear();
 }
 
+// ---------------------------------------------------------------------------
+// A session over local wireless. See local_link.hpp.
+
+void Menu::searchLocal()
+{
+    if (local_ == nullptr) {
+        local_ = std::make_unique<LocalLink>();
+    }
+    localAnswered_ = false;
+    local_->search();
+}
+
+void Menu::joinLocal(int index)
+{
+    const std::vector<net::LocalBeacon>& found = local_->sessions();
+    if (index < 0 || usize(index) >= found.size()) {
+        return;
+    }
+    const net::LocalBeacon& session = found[usize(index)];
+    if (!session.compatible) {
+        message_ = "That console is running a different version.";
+        return;
+    }
+    if (session.maxPlayers != 0 && session.players >= session.maxPlayers) {
+        message_ = "That session is full.";
+        return;
+    }
+    hostWanted_ = false;
+    sessionLocal_ = true;
+    local_->join(index, username());
+    open(Screen::Session);
+}
+
+std::string Menu::localStatusText() const
+{
+    if (local_ == nullptr || local_->state() == LocalLink::State::Failed) {
+        return "Not connected";
+    }
+    if (hostWanted_) {
+        if (host_ == nullptr) {
+            return "Opening the session...";
+        }
+        return host_->guests() == 0 ? "Waiting for a player" : "Ready to start";
+    }
+    if (guest_ == nullptr || guest_->state() != net::link::GuestSession::State::Playing) {
+        return "Joining...";
+    }
+    return "Waiting for the host to start";
+}
+
+void Menu::pumpLocal(u32 nowMs)
+{
+    if (local_ == nullptr) {
+        return;
+    }
+    local_->service(nowMs);
+
+    if (screen_ == Screen::LocalJoin) {
+        if (!localAnswered_ && local_->state() != LocalLink::State::Searching) {
+            localAnswered_ = true;
+            // 3DAlpha's: onto the first session, or back on the button that
+            // looks again.
+            cursor_ = local_->sessions().empty() ? int(kLocSearch) : int(kLocFirst);
+        }
+        return;
+    }
+    if (screen_ != Screen::Session || !sessionLocal_) {
+        return;
+    }
+
+    if (local_->state() == LocalLink::State::Failed) {
+        // Said where the next try is: the list for a joiner, and the
+        // question for a host, whose world is one more press away.
+        const std::string why = local_->message();
+        const Screen back = hostWanted_ ? Screen::NetMode : Screen::LocalJoin;
+        leaveSession();
+        open(back);
+        message_ = why;
+        return;
+    }
+    if (!local_->active()) {
+        return;
+    }
+
+    // The same two sessions the internet road opens, over this link instead.
+    // See `pumpOnline` for why a host's begins before its world does.
+    if (hostWanted_ && host_ == nullptr) {
+        net::link::GeneratorId world;
+        world.version = net::link::generatorVersion();
+        host_ = std::make_unique<play::HostPlay>();
+        host_->openLobby(*local_, hostWorldName_, username(), world);
+    }
+    if (!hostWanted_ && guest_ == nullptr) {
+        guest_ = std::make_unique<play::GuestPlay>();
+        guest_->joinOnline(*local_, username());
+        guestJoined_ = true;
+    }
+    if (host_ != nullptr) {
+        host_->pumpLobby();
+    }
+    if (guest_ != nullptr) {
+        guest_->pumpLobby();
+        for (const std::string& line : guest_->lines()) {
+            message_ = line;
+        }
+        guest_->clearLines();
+        if (guest_->finished()) {
+            const std::string why = guest_->reason();
+            leaveSession();
+            showDisconnected("Session ended", why);
+        }
+    }
+}
+
 void Menu::pumpOnline(u32 nowMs)
 {
+    pumpLocal(nowMs);
     if (online_ == nullptr) {
         return;
     }
@@ -1812,7 +1996,8 @@ void Menu::pumpOnline(u32 nowMs)
     // hello.** Neither a host's code nor a guest's introduction can be
     // requested before the login is `Ready`, so the press parks the intent and
     // this is where it is acted on.
-    if (screen_ == Screen::Session && online_->ready() && !sessionAsked_) {
+    const bool arranging = screen_ == Screen::Session && !sessionLocal_;
+    if (arranging && online_->ready() && !sessionAsked_) {
         if (hostWanted_) {
             online_->client().hostSession(hostWorldName_, u8(net::link::kMaxGuests + 1),
                                           false);
@@ -1828,7 +2013,7 @@ void Menu::pumpOnline(u32 nowMs)
     // who had to wait for a guest would be waiting on a guest who is waiting
     // for a world. Whoever punches through later is welcomed into whatever is
     // running by then.
-    if (screen_ == Screen::Session && hostWanted_ && online_->ready() && host_ == nullptr) {
+    if (arranging && hostWanted_ && online_->ready() && host_ == nullptr) {
         host_ = std::make_unique<play::HostPlay>();
         net::link::GeneratorId world;
         world.version = net::link::generatorVersion();
@@ -1843,16 +2028,15 @@ void Menu::pumpOnline(u32 nowMs)
     // and there is no peer until the two consoles have found each other.
     // Above that line sits the session every 3DAlpha console speaks, which is
     // what makes this crossplay rather than a second protocol.
-    if (screen_ == Screen::Session && !hostWanted_ && guest_ == nullptr
-        && online_->connection().connected()) {
+    if (arranging && !hostWanted_ && guest_ == nullptr && online_->connection().connected()) {
         guest_ = std::make_unique<play::GuestPlay>();
         guest_->joinOnline(online_->link(), username());
         guestJoined_ = true;
     }
-    if (host_ != nullptr) {
+    if (host_ != nullptr && !sessionLocal_) {
         host_->pumpLobby();
     }
-    if (guest_ != nullptr) {
+    if (guest_ != nullptr && !sessionLocal_) {
         guest_->pumpLobby();
         for (const std::string& line : guest_->lines()) {
             onlineMessage_ = line;
@@ -2389,17 +2573,43 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::None;
 
     case kMpHost:
-        // **A world before a session.** The code the lobby hands out names the
-        // world it is for, so the world has to be chosen first -- and it cannot
-        // be opened straight from the pick, because by then there is nowhere
-        // left to show the player that code. 3DAlpha's `pickingHost_`.
-        pickingHost_ = true;
-        open(Screen::Worlds);
+    case kMpJoin:
+        netHosting_ = id == kMpHost;
+        open(Screen::NetMode);
         return MenuResult::None;
-    case kMpJoinCode:
+    case kNetLocal:
+    case kNetInternet:
+        sessionLocal_ = id == kNetLocal;
+        if (netHosting_) {
+            // **A world before a session.** The code the lobby hands out names
+            // the world it is for, and so does a local session's beacon, so the
+            // world has to be chosen first -- and it cannot be opened straight
+            // from the pick, because by then there is nowhere left to show the
+            // player that code. 3DAlpha's `pickingHost_`.
+            pickingHost_ = true;
+            open(Screen::Worlds);
+            return MenuResult::None;
+        }
+        if (sessionLocal_) {
+            open(Screen::LocalJoin);
+            return MenuResult::None;
+        }
+        message_.clear();
         startOnline(false);
         edit_ = Edit::JoinCode;
         return MenuResult::EditText;
+    case kNetBack:
+        open(Screen::Multiplayer);
+        return MenuResult::None;
+
+    case kLocSearch:
+        message_.clear();
+        searchLocal();
+        cursor_ = kLocBack;  // the button is off until the answer is in
+        return MenuResult::None;
+    case kLocBack:
+        open(Screen::NetMode);
+        return MenuResult::None;
     case kMpAdd:
         editingServer_ = -1;
         editing_ = net::ServerEntry{};
@@ -2558,6 +2768,12 @@ MenuResult Menu::activate(int id, int step)
         debugCommand_.mob = entity::MobType(id - kDebugMobFirst);
         return MenuResult::DebugCommand;
     }
+    if (screen_ == Screen::LocalJoin) {
+        if (id >= kLocFirst && id < kLocFirst + kMaxLocalRows && local_ != nullptr) {
+            joinLocal(id - kLocFirst);
+        }
+        return MenuResult::None;
+    }
     if (id >= kMpFirst) {
         const usize index = usize(id - kMpFirst);
         if (index < servers_.size()) {
@@ -2621,6 +2837,10 @@ MenuResult Menu::activate(int id, int step)
                 hostWorldName_ = chosenName_;
                 hostWanted_ = true;
                 open(Screen::Session);
+                if (sessionLocal_) {
+                    local_ = std::make_unique<LocalLink>();
+                    local_->host(hostWorldName_, username());
+                }
                 return MenuResult::None;
             }
             return MenuResult::PlayWorld;
@@ -2635,8 +2855,10 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
     const bool buttons = screen_ == Screen::Title || screen_ == Screen::Pause
                          || screen_ == Screen::GameOver || screen_ == Screen::ConfirmDelete
                          || screen_ == Screen::ConfirmConvert || screen_ == Screen::Info
-                         || screen_ == Screen::Disconnected;
-    *pitch = buttons ? kMenuButtonHeight + 6 : kRowPitch;
+                         || screen_ == Screen::Disconnected || screen_ == Screen::NetMode;
+    *pitch = screen_ == Screen::NetMode ? kMenuButtonHeight + kNetCaptionRoom
+             : buttons                  ? kMenuButtonHeight + 6
+                                        : kRowPitch;
     *gap = buttons ? 0 : kGroupGap;
     // 3DAlpha's own tops: the title's buttons at 100 and the pause menu's at
     // 80, both absolute on its 240-high screen; the two small screens centre.
@@ -2645,6 +2867,7 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
     // long one would run under it.
     *top = screen_ == Screen::Title        ? 100
            : screen_ == Screen::Pause      ? 80
+           : screen_ == Screen::NetMode    ? 76
            : screen_ == Screen::Disconnected ? height - 56
            : buttons                       ? height / 2 - int(list.size()) * *pitch / 2
                                            : kRowsTop;
@@ -2910,7 +3133,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         case Screen::Worlds:
             if (pickingHost_) {
                 pickingHost_ = false;
-                open(Screen::Multiplayer);
+                open(Screen::NetMode);
                 break;
             }
             open(Screen::Title);
@@ -2956,6 +3179,12 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         case Screen::Profile:
             stopOnline();
             open(Screen::Options);
+            break;
+        case Screen::NetMode:
+            open(Screen::Multiplayer);
+            break;
+        case Screen::LocalJoin:
+            open(Screen::NetMode);
             break;
         case Screen::Session:
             leaveSession();
@@ -3128,6 +3357,17 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         }
         break;
     }
+    case Screen::NetMode:
+        // 3DAlpha's words, both of them.
+        gui.centredText(list, w / 2, 16, netHosting_ ? "Host a Session" : "Join a Session", kInk);
+        gui.centredText(list, w / 2, 44,
+                        netHosting_ ? "Who should be able to reach this world?"
+                                    : "Where should this console look?",
+                        kInkDim);
+        break;
+    case Screen::LocalJoin:
+        gui.centredText(list, w / 2, 16, "Join a Session", kInk);
+        break;
     case Screen::Session:
         gui.centredText(list, w / 2, 16, hostWanted_ ? "Hosting" : "Joining", kInk);
         break;
@@ -3238,8 +3478,19 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // this build's for a failure that never reached it -- where every other
     // screen's message goes.
     const bool onlineScreen = screen_ == Screen::Profile || screen_ == Screen::Multiplayer
-                              || screen_ == Screen::Session;
-    const std::string& note = onlineScreen && message_.empty() ? onlineMessage_ : message_;
+                              || screen_ == Screen::NetMode
+                              || (screen_ == Screen::Session && !sessionLocal_);
+    std::string note = onlineScreen && message_.empty() ? onlineMessage_ : message_;
+    if (screen_ == Screen::LocalJoin && note.empty() && local_ != nullptr) {
+        // What the scan is doing, or what it came back with.
+        if (local_->state() == LocalLink::State::Searching) {
+            note = "Searching for sessions nearby...";
+        } else if (local_->state() == LocalLink::State::Failed) {
+            note = local_->message();
+        } else if (local_->sessions().empty()) {
+            note = "No sessions nearby. Ask them to press Host.";
+        }
+    }
     if (!note.empty()) {
         // **A line under the heading, unless it will not fit on one.** Every
         // message this menu writes itself is short and belongs there, between
@@ -3278,7 +3529,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
 
     const bool buttons = screen_ == Screen::Title || screen_ == Screen::Pause
                          || screen_ == Screen::GameOver || screen_ == Screen::ConfirmDelete
-                         || screen_ == Screen::ConfirmConvert;
+                         || screen_ == Screen::ConfirmConvert || screen_ == Screen::NetMode;
     const int rowWidth = buttons ? kButtonWidth : kSettingsWidth;
     const int rowHeight = buttons ? kMenuButtonHeight : kRowHeight;
     const int x = (w - rowWidth) / 2;
@@ -3351,6 +3602,12 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             gui.clippedText(list, x + 10, textY, row.name, valueX - (x + 10) - 6, kInkDim);
             gui.clippedText(list, valueX, textY, row.value, valueWidth,
                             row.dimValue ? kInkDim : ink);
+        }
+        if (row.id == kNetLocal || row.id == kNetInternet) {
+            gui.centredText(list, w / 2, y + rowHeight + 7,
+                            row.id == kNetLocal ? "another Switch in the same room"
+                                                : "another console anywhere, through AlphaComputer",
+                            kInkDim);
         }
         if (row.versionMark != 0) {
             drawVersionDot(gui, list, x + rowWidth - 10 - kDotSize, y + (rowHeight - kDotSize) / 2,

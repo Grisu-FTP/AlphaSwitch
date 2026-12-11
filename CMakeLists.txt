@@ -326,6 +326,7 @@ if(NINTENDO_SWITCH)
 		COMMAND "${NX_NACPTOOL_EXE}" --create "${MCVER_APP_TITLE}" "${MCVER_AUTHOR}"
 			"${PROJECT_VERSION}" "${NACP_FILE}" --titleid=${MCVER_TITLE_ID}
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/patch_nacp.py" "${NACP_FILE}"
+			--local-communication-id 0x${MCVER_LOCAL_COMMUNICATION_ID}
 		DEPENDS "${CMAKE_SOURCE_DIR}/tools/patch_nacp.py"
 			"${CMAKE_SOURCE_DIR}/versions/${MCVER}.json"
 		VERBATIM)

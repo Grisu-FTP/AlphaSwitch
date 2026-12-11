@@ -22,12 +22,12 @@
 // so the shape of the menu is the finished one from the start.
 //
 // **Multiplayer keeps 3DAlpha's shape: two ways to meet another console above
-// the rule, and the saved Java servers below it.** What differs is the radio.
-// There, Host Game and Join Game are two 3DSs over local wireless; **the Wii U
-// has no UDS**, no local wireless mode a title can drive, so both go through
-// AlphaComputer instead -- which is also what makes a Wii U and a 3DS able to
-// play together at all. Below the rule, the saved server list is unchanged,
-// down to the port only being shown when it is not 25565.
+// the rule, and the saved Java servers below it.** Host Game and Join both ask
+// 3DAlpha's question next, Local or Internet: Local is another Switch in the
+// room over the console's own wireless (local_link.hpp), Internet goes through
+// AlphaComputer and reaches a 3DS or a Wii U as well. Below the rule, the saved
+// server list is unchanged, down to the port only being shown when it is not
+// 25565.
 //
 // **The name is never typed.** It is the AlphaComputer display name once this
 // console is logged in, and the Wii U account's own name before that -- see
@@ -54,6 +54,7 @@
 #include "platform/switch/debug_stats.hpp"
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
+#include "platform/switch/local_link.hpp"
 #include "platform/switch/menu_preview.hpp"
 
 #include <memory>
@@ -163,11 +164,19 @@ public:
         EditServer,
         Disconnected,
         Profile,
+        // **Local or Internet**, asked once for whichever of Host Game and Join
+        // was pressed -- 3DAlpha's screen of the same name. See `netHosting_`.
+        NetMode,
+        // Join -> Local: the sessions in the room, from a scan that starts with
+        // the screen. 3DAlpha lists them on Multiplayer itself; here that screen
+        // holds the AlphaComputer login, which the radio cannot run beside.
+        LocalJoin,
         // **Where a session is arranged**, from either end: the login, the
         // join code a host hands out, and the punch that follows. It is one
         // screen for both because from here the two look the same -- a state,
         // a code and a way out -- and they differ only in which of them typed
-        // the code. See platform/switch/online.hpp.
+        // the code. See platform/switch/online.hpp. A local session is the same
+        // screen without the login and the code (`sessionLocal_`).
         Session,
         // **Typing what an imported world will be called and the code that
         // names it.** Reached from the Worlds list's Import row; nothing is
@@ -294,6 +303,7 @@ public:
     // **Once a frame, and only while there is a login to carry.** `Online`
     // costs nothing while it does not exist, which is the whole of single
     // player -- see the note at the top of online.hpp -- so this is a null
+    // check, and so is the local radio's half (`pumpLocal`), which makes it two
     // check and a return until the player opens the Profile screen.
     void pumpOnline(u32 nowMs);
 
@@ -406,6 +416,13 @@ private:
     void startOnline(bool hosting);
     void stopOnline();
     void leaveSession();
+    // The local session's half of `pumpOnline`: the scan, the network and the
+    // lobby that runs over it.
+    void pumpLocal(u32 nowMs);
+    // Looks for sessions in the room, for `Screen::LocalJoin`.
+    void searchLocal();
+    void joinLocal(int index);
+    std::string localStatusText() const;
     // **The internet answer to Import and Export**: World Settings' Export row
     // and `ImportWorld`'s Go button both land here. Export logs in and uploads
     // the world under `selectedDir_`/`selectedName_`; import logs in and
@@ -511,6 +528,17 @@ private:
     // typed to get here, and whether the request has been made yet.
     bool hostWanted_ = false;
     std::string joinCode_;
+    // Which of Host Game and Join opened the Local-or-Internet question.
+    bool netHosting_ = false;
+    // **The session is over local wireless**: the answer was Local, so the
+    // Session screen has no login and no code and runs over `local_`.
+    bool sessionLocal_ = false;
+    // **Null until the player answers Local.** It takes the console off its
+    // access point while it exists, so it goes as soon as no screen and no
+    // world needs it. Declared before the two below, which borrow it.
+    std::unique_ptr<LocalLink> local_;
+    // The scan `LocalJoin` started has been answered and the cursor moved to it.
+    bool localAnswered_ = false;
     bool sessionAsked_ = false;
     // **The world list, opened to choose what to host.** A world hosted between
     // consoles cannot open straight from the pick: it has to be registered with

@@ -802,14 +802,14 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kOptSensitivity, "Stick Sensitivity", label);
         value(kCtlSwap, "Swap sticks", settings_->swapSticks ? "ON" : "OFF");
 #ifdef __SWITCH2__
-        // **Only where there is an Nmouse to read.** A Switch 1 keeps the keys
-        // and shows no rows, as it does the FPS limits.
-        value(kCtlMouse, "Mouse Mode", mouseModeLabel(settings_->mouseMode), true, 1);
+        // **Only where a Joy-Con has the sensor.** A Switch 1 keeps the key and
+        // shows no row, as it does the FPS limits.
+        value(kCtlMouse, "Joy-Con Mouse", mouseModeLabel(settings_->mouseMode), true, 1);
+#endif
+        // A USB mouse needs no row to turn it on, on either console.
         settings::sensitivityLabel(sensitivityPercent(settings_->mouseSensitivity), label,
                                    sizeof(label));
-        value(kCtlMouseSensitivity, "Mouse Sensitivity", label,
-              settings_->mouseMode != settings::MouseMode::Off, 1);
-#endif
+        value(kCtlMouseSensitivity, "Mouse Sensitivity", label, true, 1);
         button(kCtlBack, "Back", true, 2);
         break;
     }
@@ -1130,7 +1130,7 @@ std::string Menu::explainRow(int id) const
     }
     case kOptControls:
 #ifdef __SWITCH2__
-        return "Sensitivity, Swap sticks and Mouse Mode.";
+        return "Sensitivity, Swap sticks and Joy-Con Mouse.";
 #else
         return "Sensitivity and Swap sticks.";
 #endif
@@ -1140,7 +1140,7 @@ std::string Menu::explainRow(int id) const
                "ZR digs, ZL places, B jumps, L/R change slot.";
     case kCtlMouse:
         return "Turns and points with one Joy-Con 2 on a surface,\n\xC2\xA7\x37"
-               "the Left or the Right (a USB mouse works with either).\n\xC2\xA7\x37"
+               "the Left or the Right. A USB mouse always works.\n\xC2\xA7\x37"
                "In menus ZR clicks and R centres the pointer\n\xC2\xA7\x37"
                "(ZL and L for the Left).";
     case kOptGuiScale:

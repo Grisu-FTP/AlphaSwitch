@@ -62,22 +62,24 @@ void inputInit();
 // Samples both into `*out`.
 void inputRead(PadStatus* out);
 
-// **The Switch 2's mouse mode**: a Joy-Con 2 slid along a surface, or a USB
-// mouse, through the console's Nmouse service (libounce `hidInitializeNmouse`).
-// One frame of it. On a Switch 1 build nothing is ever `present`.
+// **The mouse**, one frame of it: a USB mouse on either console, whatever the
+// settings say, and on a Switch 2 also a Joy-Con 2 slid along a surface.
 //
-// The pointer is the service's **merged** one, fed by the **one Joy-Con the
-// setting names** and by a standard mouse. A Joy-Con's buttons are not read
-// here at all: they are the pad's, and the app gives the chosen side's ZR / ZL
-// and R / L their pointer meanings itself. `mouseButtons` and `wheel` are a
-// standard mouse's.
+// On a Switch 2 it is the console's Nmouse service (libounce
+// `hidInitializeNmouse`) and the pointer is the service's **merged** one, fed by
+// a standard mouse and by the **one Joy-Con the setting names**, if it names
+// one. A Joy-Con's buttons are not read here at all: they are the pad's, and
+// the app gives the chosen side's ZR / ZL and R / L their pointer meanings
+// itself. A Switch 1 has the older `hidGetMouseStates` and a USB mouse alone.
+// `mouseButtons` and `wheel` are a standard mouse's on both.
 struct MouseStatus {
     // A pointer to read. A Joy-Con held in the air is one, and reports no
     // movement: the sensor only tracks against a surface.
     bool present = false;
     // Where the pointer is, 0..1 across and down the screen.
     float x = 0.5f, y = 0.5f;
-    // How far it moved since the last read, in the service's counts: +X right,
+    // How far it moved since the last read, in the service's counts (which are
+    // not known to be the same size on the two consoles): +X right,
     // +Y **down** (the screen's axes).
     float dx = 0.0f, dy = 0.0f;
     u32 mouseButtons = 0;   // a standard mouse's, HidMouseButton bits held
@@ -88,15 +90,21 @@ struct MouseStatus {
 inline constexpr u32 MOUSE_BUTTON_LEFT = HidMouseButton_Left;
 inline constexpr u32 MOUSE_BUTTON_RIGHT = HidMouseButton_Right;
 
-// Turns the service on, with the named hand's Joy-Con (and a standard mouse) as
-// the pointer's source, or off. Cheap when nothing changed; a failure is
-// logged and leaves it off. Not available on a Switch 1.
-void mouseEnable(settings::MouseMode mode);
-bool mouseEnabled();
-// One frame of it, or a `MouseStatus` with nothing present when it is off.
+// Brings the mouse up, with a standard mouse and the named hand's Joy-Con (none
+// for Off) as the pointer's sources. Cheap when nothing changed, so it is called
+// every frame; a failure is logged once and leaves the mouse off for the run. A
+// Switch 1 has no Joy-Con mouse and ignores the hand.
+void mouseEnable(settings::MouseMode hand);
+// The Joy-Con that is pointing, which is the hand asked for only where there is
+// one: always Off on a Switch 1, whose settings file may still name a hand.
+settings::MouseMode mouseHand();
+// Gives the service back, before exit.
+void mouseShutdown();
+// One frame of it, or a `MouseStatus` with nothing present when there is no
+// mouse to read.
 void mouseRead(MouseStatus* out);
-// Puts the pointer in the middle of the screen, for a window that has just
-// opened. Nothing when it is off.
-void mouseCentre();
+// Puts the pointer in the middle of the screen. True when the next read's
+// movement may be that jump rather than the hand, and is not to be used.
+bool mouseCentre();
 
 }  // namespace mc::nx

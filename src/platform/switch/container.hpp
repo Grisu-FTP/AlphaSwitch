@@ -78,7 +78,7 @@ struct ContainerInput {
     // pixels. The inventory's player follows it; it clicks nothing.
     bool touchHeld = false;
     int heldX = 0, heldY = 0;
-    // **The mouse mode's pointer moved this frame**, to here in the same
+    // **The mouse's pointer moved this frame**, to here in the same
     // window pixels: the pointer jumps to it and is shown, as the stick's is.
     // Its buttons arrive as `click` / `rightClick` and their holds.
     bool mouseMoved = false;

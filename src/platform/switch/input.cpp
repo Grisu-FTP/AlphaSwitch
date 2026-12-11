@@ -54,7 +54,7 @@ void inputRead(PadStatus* out)
 }  // namespace mc::nx
 
 // ---------------------------------------------------------------------------
-// The Switch 2's Nmouse. See `MouseStatus`.
+// The mouse: the Switch 2's Nmouse, the Switch 1's hid mouse. See `MouseStatus`.
 
 namespace mc::nx {
 
@@ -80,6 +80,7 @@ struct Device {
 };
 
 bool gMouseOn = false;
+bool gMouseFailed = false;  // asked for once and refused; not asked again
 settings::MouseMode gMouseSide = settings::MouseMode::Off;
 Device gMerged;
 Device gStandard;
@@ -136,11 +137,13 @@ size_t readDevice(Device* device, size_t* fresh)
 
 // **One Joy-Con's sensor, never both**: the hand the setting names, so the
 // other Joy-Con resting on the table or moving with the other hand does not
-// drag the pointer too. A standard mouse is a source either way.
+// drag the pointer too -- and no hand at all for Off. A standard mouse is a
+// source whatever the setting is.
 void selectSource(settings::MouseMode mode)
 {
-    const u32 joy = mode == settings::MouseMode::Left ? u32(HidNmouseType_JoyLeft)
-                                                      : u32(HidNmouseType_JoyRight);
+    const u32 joy = mode == settings::MouseMode::Left    ? u32(HidNmouseType_JoyLeft)
+                    : mode == settings::MouseMode::Right ? u32(HidNmouseType_JoyRight)
+                                                         : 0u;
     const Result set = hidSetMergedNmouseSourceTypes(joy | HidNmouseType_StandardMouse);
     if (R_FAILED(set)) {
         logPrintf("mouse: merged source types failed 0x%x", unsigned(set));
@@ -151,45 +154,49 @@ void selectSource(settings::MouseMode mode)
 
 }  // namespace
 
-void mouseEnable(settings::MouseMode mode)
+void mouseEnable(settings::MouseMode hand)
 {
-    const bool on = mode != settings::MouseMode::Off;
-    if (on == gMouseOn && mode == gMouseSide) {
+    if (gMouseFailed || (gMouseOn && hand == gMouseSide)) {
         return;
     }
-    if (on && gMouseOn) {
+    if (gMouseOn) {
         // Only the hand changed.
-        gMouseSide = mode;
-        selectSource(mode);
-        return;
-    }
-    if (!on) {
-        const Result rc = hidFinalizeNmouse();
-        if (R_FAILED(rc)) {
-            logPrintf("mouse: hidFinalizeNmouse failed 0x%x", unsigned(rc));
-        }
-        gMouseOn = false;
-        gMouseSide = settings::MouseMode::Off;
-        gMerged = Device{};
-        gStandard = Device{};
+        gMouseSide = hand;
+        selectSource(hand);
         return;
     }
     const Result rc = hidInitializeNmouse(nullptr, 0, kAreaWidth, kAreaHeight,
                                           HidNmousePointerType_Default);
     if (R_FAILED(rc)) {
         logPrintf("mouse: hidInitializeNmouse failed 0x%x", unsigned(rc));
+        gMouseFailed = true;
         return;
     }
     gMouseOn = true;
-    gMouseSide = mode;
-    selectSource(mode);
+    gMouseSide = hand;
+    selectSource(hand);
     gRefresh = 0;
     logPrintf("mouse: on");
 }
 
-bool mouseEnabled()
+settings::MouseMode mouseHand()
 {
-    return gMouseOn;
+    return gMouseSide;
+}
+
+void mouseShutdown()
+{
+    if (!gMouseOn) {
+        return;
+    }
+    const Result rc = hidFinalizeNmouse();
+    if (R_FAILED(rc)) {
+        logPrintf("mouse: hidFinalizeNmouse failed 0x%x", unsigned(rc));
+    }
+    gMouseOn = false;
+    gMouseSide = settings::MouseMode::Off;
+    gMerged = Device{};
+    gStandard = Device{};
 }
 
 void mouseRead(MouseStatus* out)
@@ -211,7 +218,9 @@ void mouseRead(MouseStatus* out)
     size_t total = readDevice(&gMerged, &fresh);
     if (total > 0) {
         const HidNmouseStateWithDelta& now = gStates[0];
-        out->present = true;
+        // With no hand pointing, the merged pointer is only there for a
+        // standard mouse, and without one there is nothing to point.
+        out->present = gMouseSide != settings::MouseMode::Off || gStandard.valid;
         out->x = now.width > 1 ? float(now.x) / float(now.width - 1) : 0.5f;
         out->y = now.height > 1 ? float(now.y) / float(now.height - 1) : 0.5f;
         for (size_t i = 0; i < fresh; ++i) {
@@ -230,27 +239,102 @@ void mouseRead(MouseStatus* out)
     }
 }
 
-void mouseCentre()
+bool mouseCentre()
 {
     if (gMouseOn && gMerged.valid) {
         hidSetNmousePointerPosition(gMerged.handle, kAreaWidth / 2, kAreaHeight / 2);
     }
+    return true;
 }
 
 #else
 
-// **A Switch 1 has no Nmouse**: the Controls screen does not offer the row, and
-// a settings file that says otherwise turns on nothing.
-void mouseEnable(settings::MouseMode) {}
-bool mouseEnabled()
+namespace {
+
+// What the service's own pointer is clamped to, and so what a count of its
+// movement is a pixel of.
+constexpr float kAreaWidth = 1280.0f;
+constexpr float kAreaHeight = 720.0f;
+// The service keeps 16 samples, one every 8 ms or so.
+constexpr size_t kSamples = 16;
+
+bool gMouseOn = false;
+bool gPrimed = false;  // gLastSample means something
+u64 gLastSample = 0;   // the newest sampling number already counted
+// **The pointer is kept here and not read from the service**, which clamps its
+// own at the screen's edge and has no call to move it. The movement is not
+// clamped, so a turn never runs out of table and the centre is ours to set.
+float gPointerX = kAreaWidth * 0.5f;
+float gPointerY = kAreaHeight * 0.5f;
+HidMouseState gStates[kSamples];
+
+float clampTo(float v, float high)
 {
-    return false;
+    return v < 0.0f ? 0.0f : (v > high ? high : v);
 }
+
+}  // namespace
+
+void mouseEnable(settings::MouseMode)
+{
+    if (gMouseOn) {
+        return;
+    }
+    hidInitializeMouse();
+    gMouseOn = true;
+    logPrintf("mouse: on");
+}
+
+settings::MouseMode mouseHand()
+{
+    return settings::MouseMode::Off;
+}
+
+// Nothing is held: the samples are in hid's own shared memory.
+void mouseShutdown() {}
+
 void mouseRead(MouseStatus* out)
 {
     *out = MouseStatus{};
+    if (!gMouseOn) {
+        return;
+    }
+    const size_t total = hidGetMouseStates(gStates, kSamples);  // newest first
+    if (total == 0 || (gStates[0].attributes & HidMouseAttribute_IsConnected) == 0) {
+        gPrimed = false;
+        return;
+    }
+    // **The first read counts nothing**, as on the Switch 2: what the mouse did
+    // before it was looked at is not a turn. Nor does one whose numbering has
+    // started again.
+    if (!gPrimed || gStates[0].sampling_number < gLastSample) {
+        gPrimed = true;
+        gLastSample = gStates[0].sampling_number;
+    }
+    for (size_t i = 0; i < total && gStates[i].sampling_number > gLastSample; ++i) {
+        out->dx += float(gStates[i].delta_x);
+        out->dy += float(gStates[i].delta_y);
+        // **An ordinary wheel comes in on the X field** (moonlight-nx found the
+        // same), whatever libnx's names say. Y is taken too, should a mouse or
+        // a firmware use it; only the sign is used.
+        out->wheel += gStates[i].wheel_delta_x != 0 ? gStates[i].wheel_delta_x
+                                                    : gStates[i].wheel_delta_y;
+    }
+    gLastSample = gStates[0].sampling_number;
+    gPointerX = clampTo(gPointerX + out->dx, kAreaWidth);
+    gPointerY = clampTo(gPointerY + out->dy, kAreaHeight);
+    out->present = true;
+    out->x = gPointerX / kAreaWidth;
+    out->y = gPointerY / kAreaHeight;
+    out->mouseButtons = gStates[0].buttons;
 }
-void mouseCentre() {}
+
+bool mouseCentre()
+{
+    gPointerX = kAreaWidth * 0.5f;
+    gPointerY = kAreaHeight * 0.5f;
+    return false;
+}
 
 #endif
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// **The mouse mode's pointer over the menus and the sign editor**: a pixel-art
+// **The mouse's pointer over the menus and the sign editor**: a pixel-art
 // arrow in GUI pixels, so it grows with the GUI scale like every other thing on
 // the screen and is as blocky as they are. Black outline, white body, the
 // GUI's own #C6C6C6 on the shaded edges, and a half-black drop shadow one pixel

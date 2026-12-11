@@ -69,7 +69,7 @@ struct CreativeInput {
     // the only thing that knows where it drew the window, does the subtraction
     // and this does not have to learn about either screen's layout.
     int touchX = 0, touchY = 0;
-    // **The mouse mode's pointer moved this frame**, to here in window pixels;
+    // **The mouse's pointer moved this frame**, to here in window pixels;
     // ContainerInput's. Its buttons arrive as `take` and `give`.
     bool mouseMoved = false;
     int mouseX = 0, mouseY = 0;

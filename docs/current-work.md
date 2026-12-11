@@ -71,23 +71,31 @@ stick, repeating; a stick held on open is ignored until centred), the per-line k
 the items; Done uses `drawMenuButton`. The editor takes both sticks. 3DAlpha and AlphaU still put
 up one keyboard for the whole sign and can adopt it. Sign text is still not sent over a link.
 
-## Controls screen and Mouse Mode (2026-12-10), uncommitted here and in `AlphaCore/`, not on hardware
+## Controls screen and the mouse (2026-12-11), uncommitted here
 
-Options' Controls row opens a Controls screen: Stick Sensitivity (moved from Options), Swap sticks,
-and on the Switch 2 only Mouse Mode (`mouse_mode` 0/1/2 = Off/Left/Right) and Mouse Sensitivity
-(`mouse_sensitivity`, the same jar curve, its own gain: `Game::setMouseLook`). On, `input.cpp`
-brings up libounce's Nmouse with the merged pointer fed by the chosen Joy-Con alone plus a USB
-mouse (1920x1080 area); `App::readMouse` reads it once a frame. No Nmouse button config is set and
-no Joy-Con Nmouse buttons are read: the chosen hand's pad buttons are used. In the world the
-movement turns the view (`GameInput::mouseTurnX/Y`, the jar's 0.15 deg a count times the gain); a
-USB mouse's buttons dig/place and its wheel steps the hotbar; ZR still digs. In a screen R (L)
-puts the pointer in the middle, and once the cursor is up (the mouse moved since the pad last
-pointed) ZR (ZL) is the left click; both are struck off the pad there, so the palette loses R's
-hand step and ZR's page in mouse mode. Menus and the sign editor take the click as a touch under a
-pixel-art arrow (`mouse_cursor.cpp`); the container and the palette move their own pointer (left =
-A, a USB mouse's right = Y / X). Unverified on hardware: whether `delta_x/y` stop at the area's edge
-(the world re-centres the pointer near it), how a count compares to a PC mouse's, and whether
-`hidSetMergedNmouseSourceTypes` keeps the other Joy-Con out.
+A USB mouse works on the Switch 2 (hardware, 2026-12-11, with the Joy-Con setting on). **Everything
+marked (+) is newer than that run and not on hardware.** Options' Controls row opens Stick
+Sensitivity, Swap sticks, Mouse Sensitivity (`mouse_sensitivity`, (+) now on both consoles) and, on the
+Switch 2 only, Joy-Con Mouse ((+) renamed from Mouse Mode; key still `mouse_mode`, 0/1/2 =
+Off/Left/Right).
+
+* (+) **A USB mouse needs no setting.** The row only picks which Joy-Con's sensor points. Off leaves
+  Nmouse up with the standard mouse as the merged pointer's only source.
+* (+) **Switch 1**: `input.cpp` reads `hidGetMouseStates` and keeps its own pointer from the deltas,
+  because the service clamps its x/y to 1280x720 but not its deltas (SDL's Switch port relies on
+  that). The vertical wheel is expected in `wheel_delta_x`; either field is taken.
+* `App::readMouse` reads once a frame. In the world the movement turns the view
+  (`GameInput::mouseTurnX/Y`, the jar's 0.15 deg a count times the gain), the mouse's buttons
+  dig/place and its wheel steps the hotbar. In a screen the mouse moves the pointer; left = A,
+  right = Y / X, and backs out of menus. Menus and the sign editor take the click as a touch under
+  `mouse_cursor.cpp`'s arrow.
+* With a Joy-Con pointing (`mouseHand()`), in a screen R (L) centres the pointer and ZR (ZL) clicks
+  once the cursor is up; both are struck off the pad there. (+) With a USB mouse alone the pad keeps
+  all its buttons.
+* To check: (+) a USB mouse with the row Off, and plugged in mid-game; (+) a Switch 1 (turning without
+  end, wheel direction, speed against the Switch 2's -- the counts may differ in size); whether
+  Nmouse's `delta_x/y` stop at the area's edge (the world re-centres near it); whether
+  `hidSetMergedNmouseSourceTypes` keeps the other Joy-Con, (+) and with Off both, out.
 
 ## Local multiplayer over LDN (2026-12-11), uncommitted here and in `AlphaCore/`
 

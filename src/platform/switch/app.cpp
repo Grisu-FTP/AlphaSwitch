@@ -1200,16 +1200,20 @@ void App::readMouse(PadStatus* pad)
         // **In the world the pointer is only a turn**, and a pointer pressed
         // against the edge of its area may stop reporting the movement that
         // would take it further. So it is put back in the middle well before
-        // it gets there, and the frame after is not read as a turn.
-        mouseCentre();
-        mouseSkipDelta_ = true;
+        // it gets there, and the frame after is not read as a turn where that
+        // could be the jump.
+        mouseSkipDelta_ = mouseCentre();
     }
 
     // **The pointing hand's two shoulder buttons**: ZR is the left click and R
     // brings the pointer back to the middle (ZL and L on the left Joy-Con).
-    const bool leftHand = settings_.mouseMode == settings::MouseMode::Left;
-    const u32 clickButton = leftHand ? PAD_BUTTON_ZL : PAD_BUTTON_ZR;
-    const u32 centreButton = leftHand ? PAD_BUTTON_L : PAD_BUTTON_R;
+    // **With no Joy-Con pointing there are none**: a USB mouse has buttons of
+    // its own, and the pad beside it keeps all of its.
+    const settings::MouseMode hand = mouseHand();
+    const bool leftHand = hand == settings::MouseMode::Left;
+    const bool noHand = hand == settings::MouseMode::Off;
+    const u32 clickButton = noHand ? 0u : (leftHand ? PAD_BUTTON_ZL : PAD_BUTTON_ZR);
+    const u32 centreButton = noHand ? 0u : (leftHand ? PAD_BUTTON_L : PAD_BUTTON_R);
     const auto strike = [pad](u32 bits) {
         pad->hold &= ~bits;
         pad->trigger &= ~bits;
@@ -1219,8 +1223,7 @@ void App::readMouse(PadStatus* pad)
         // **In every screen, cursor or not**: a pointer that has wandered off
         // or been put away by the d-pad is brought back where it can be seen.
         if ((pad->trigger & centreButton) != 0) {
-            mouseCentre();
-            mouseSkipDelta_ = true;
+            mouseSkipDelta_ = mouseCentre();
             mouseX_ = tvWidth_ / 2;
             mouseY_ = tvHeight_ / 2;
             mouseMoved_ = true;
@@ -1258,8 +1261,7 @@ bool App::pointerScreenUp() const
 
 bool App::mouseOwnsScreen() const
 {
-    return settings_.mouseMode != settings::MouseMode::Off && mouse_.present && mouseCursor_
-           && pointerScreenUp();
+    return mouse_.present && mouseCursor_ && pointerScreenUp();
 }
 
 bool App::mouseClicksAsTouch() const
@@ -1347,9 +1349,9 @@ play::GameInput App::gameInput(const PadStatus& pad) const
     input.moveY = stickDeadzone(move.y);
     input.lookX = stickDeadzone(look.x);
     input.lookY = stickDeadzone(look.y);
-    // **The mouse mode turns by the pointer's movement**, in its counts, +Y
-    // up as the stick's is (the service's +Y is down the screen).
-    if (settings_.mouseMode != settings::MouseMode::Off && mouse_.present) {
+    // **A mouse turns by the pointer's movement**, in its counts, +Y up as the
+    // stick's is (the service's +Y is down the screen).
+    if (mouse_.present) {
         input.mouseTurnX = mouse_.dx;
         input.mouseTurnY = -mouse_.dy;
     }
@@ -1406,7 +1408,7 @@ play::GameInput App::gameInput(const PadStatus& pad) const
     // hotbar** -- up to the slot before, as a1.1.2's `changeCurrentItem` does.
     // A Joy-Con's are not read here: its shoulders are still the pad's, so ZR
     // digs whether or not the Joy-Con is on a table.
-    if (settings_.mouseMode != settings::MouseMode::Off && mouse_.present) {
+    if (mouse_.present) {
         input.attackHeld = input.attackHeld || (mouse_.mouseButtons & MOUSE_BUTTON_LEFT) != 0;
         input.attackPressed =
             input.attackPressed || (mouseStdPressed_ & MOUSE_BUTTON_LEFT) != 0;
@@ -3132,7 +3134,7 @@ void App::shutdown()
     gui_.reset();
     renderer_.reset();
     // The Nmouse service holds memory it writes into; given back before exit.
-    mouseEnable(settings::MouseMode::Off);
+    mouseShutdown();
     logPrintf("exit: graphics");
     gfx::shutdown();
     // Last: the user's options are in their save, and whatever the menus wrote

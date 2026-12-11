@@ -126,11 +126,12 @@ private:
     // instead, in the window's own pixels, and the readers scale it to
     // whatever space they measure in.
     void readTouch(const PadStatus& pad);
-    // **The mouse mode, read once a frame** before the touch: turns the
-    // service on or off with the setting and takes the clicks. In a screen the
-    // pointing hand's R (L) puts the pointer in the middle, and once the cursor
-    // is up its ZR (ZL) is the left click; both are struck off `*pad` then, so
-    // they do not also page the palette or quick-move. See `MouseStatus`.
+    // **The mouse, read once a frame** before the touch: hands the service the
+    // Joy-Con the setting names and takes the clicks. In a screen the pointing
+    // Joy-Con's R (L) puts the pointer in the middle, and once the cursor is up
+    // its ZR (ZL) is the left click; both are struck off `*pad` then, so they do
+    // not also page the palette or quick-move. A USB mouse alone takes nothing
+    // off the pad. See `MouseStatus`.
     void readMouse(PadStatus* pad);
     // A menu, the pause screens or a window (container, palette, sign) is up:
     // somewhere the pointer points rather than turns.
@@ -326,7 +327,7 @@ private:
     bool touchHeld_ = false;     // a finger is down this frame
     bool touchUp_ = false;       // ...or just lifted; touchX_/Y_ is where it was
     int touchX_ = 0, touchY_ = 0;  // where, in window pixels
-    // The mouse mode. See `readMouse`.
+    // The mouse. See `readMouse`.
     MouseStatus mouse_;
     // **The pointer's clicks**, MOUSE_BUTTON_* bits: the pointing hand's ZR
     // (ZL) or a standard mouse's left, and that mouse's right.

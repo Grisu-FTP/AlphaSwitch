@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 321 modules, 154,181 lines.**
+**26 directories, 321 modules, 154,251 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -457,7 +457,7 @@ weight is, not what is important.
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
 | `renderer.{hpp,cpp}` | 2812 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
-| `user.{hpp,cpp}` | 247 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
+| `user.{hpp,cpp}` | 317 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
 | `view.hpp` | 148 | Camera matrices for the Wii U renderer: row-major mc::Mat4 (clip = M * p), GL clip space (-w <= z <= w), which is GX2's default and what the frustum is built against (ClipRange::NegativeOneToOne). |
 | `worker.{hpp,cpp}` | 180 | Where each background thread runs on the Switch. |
 

@@ -14,10 +14,11 @@
 // per-user save its NACP asked for at `save:/`, and `settings.ini` and the
 // identity key go there -- so two people sharing a console have their own
 // render distance, controls and online identity, and neither can read the
-// other's. When it is run from the Homebrew Menu there is no save for a
-// homebrew process to mount, and the same files live under
-// `sdmc:/alpha/users/<id>/` instead. Worlds, texture packs and
-// skins are not per-user: they are shared, big, and the SD card's.
+// other's. An NRO has no save of its own -- under title override it runs as the
+// host game, and the save it could mount is that game's -- so the same files
+// live under `sdmc:/alpha/users/<id>/` instead, whatever it was started over.
+// Worlds, texture packs and skins are not per-user: they are shared, big, and
+// the SD card's.
 
 #include "core/util/types.hpp"
 

@@ -94,7 +94,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-153 lines, ~2,624 tokens.
+161 lines, ~2,763 tokens.
 
 - **6-15** State
 - **16-24** AlphaCore `8d1862f` (pointer moved here, not committed), not run on hardware
@@ -104,8 +104,9 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **62-73** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
 - **74-99** Controls screen and the mouse (2026-12-11), uncommitted here
 - **100-117** Local multiplayer over LDN (2026-12-11), uncommitted here and in `AlphaCore/`
-- **118-139** Not checked on hardware: console-to-console play
-- **140-153** Not done
+- **118-125** Title override and the per-user files (2026-12-11), uncommitted here, not on hardware
+- **126-147** Not checked on hardware: console-to-console play
+- **148-161** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -300,7 +301,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-identity.md`
 
-94 lines, ~1,235 tokens.
+94 lines, ~1,238 tokens.
 
 - **9-25** The string
 - **26-33** Why it isn't a friend code
@@ -312,15 +313,15 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-102 lines, ~1,739 tokens.
+103 lines, ~1,784 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-45** Module map: `platform/cafe` → `platform/switch`
 - **46-53** The one-display arrangement
 - **54-63** Switch 2 display (found on hardware, 2026-11-21)
-- **64-72** Per-player options
-- **73-93** Local wireless
-- **94-102** Not done / not verified
+- **64-73** Per-player options
+- **74-94** Local wireless
+- **95-103** Not done / not verified
 
 ## `docs/task-map.md`
 

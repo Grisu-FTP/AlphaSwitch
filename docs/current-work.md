@@ -115,6 +115,14 @@ the disconnect screen with the reason; both apply online too. **To check, with t
 
 Not done: Import / Export of a world over local wireless, which 3DAlpha has.
 
+## Title override and the per-user files (2026-12-11), uncommitted here, not on hardware
+
+An NRO started by title override used to mount the host game's save as `save:/`, so each host game
+had its own `settings.ini` and `identity.key`. Now only an installed title mounts a save; every NRO
+uses `sdmc:/alpha/users/<id>/` and, once, copies missing files out of the host's save (read-only;
+the old files stay there). To check: the `user:` log lines over two different games show the same
+folder, the options match, and AlphaComputer still accepts the login.
+
 ## Not checked on hardware: console-to-console play
 
 Dropped items on guests are confirmed. Everything else between consoles has only host tests:

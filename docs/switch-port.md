@@ -63,11 +63,12 @@ and `-` is no longer a swap or a focus. `Todo.txt` items about the bottom screen
 
 ## Per-player options
 
-`user.cpp` picks the user (`accountGetPreselectedUser`, else the system's user selector) and tries
-to mount their save data at `save:/` (`fsdevMountSaveData` with the process's own program id). The
-NACP sets `user_account_save_data_size`, so an installed title has one per user; run from the
-Homebrew Menu there is none to mount and the same files go under
-`sdmc:/alpha/users/<id>/`. `settings.ini` and `identity.key` use these paths, and the
+`user.cpp` picks the user (`accountGetPreselectedUser`, else the system's user selector). An
+installed title (`envIsNso()`) mounts their save data at `save:/` (`fsdevMountSaveData` with the
+process's own program id); the NACP sets `user_account_save_data_size`, so it has one per user. An
+NRO always uses `sdmc:/alpha/users/<id>/`: under title override its program id is the host game's,
+and mounting by it would open that game's save. Builds before 2026-12-11 did that, so an NRO that
+lacks either file on the card copies it from the host's save, mounted read-only. `settings.ini` and `identity.key` use these paths, and the
 app commits the save (`fsdevCommitDevice`) when options change, every half minute, and at exit.
 
 ## Local wireless

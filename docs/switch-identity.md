@@ -50,7 +50,7 @@ Created on first online use with the console's random-number service (`randomGet
 **32 raw bytes, no header**, as for the other consoles. It is stored *per user*:
 
 * installed title: `save:/identity.key` in that user's own save data;
-* Homebrew Menu: `sdmc:/alpha/users/<32 hex>/identity.key`.
+* NRO, title override or not: `sdmc:/alpha/users/<32 hex>/identity.key`.
 
 So two people sharing a console each have their own identity and key and cannot read each other's.
 

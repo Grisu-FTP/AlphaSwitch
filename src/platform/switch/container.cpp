@@ -56,17 +56,10 @@ constexpr int kChestColumns = 9;
 // what goes in it, items.png tiles 15, 31, 47 and 63 -- helmet first.
 constexpr int kEmptyArmourTile = 15;
 
-// The pointer's speed in window pixels a second: `kPointerBase` at a touch of
-// the stick, `kPointerBase + kPointerRamp` at full tilt, so a small push is
-// precise and a full one crosses the window in about a second.
-constexpr float kPointerBase = 50.0f;
-constexpr float kPointerRamp = 130.0f;
-// **The snap**: a tilt under `kSnapTilt` steps slot to slot instead of moving
-// the pointer. A flick that is let go within `kSnapHold` seconds steps once; a
-// light tilt held longer repeats every `kSnapRepeat`.
-constexpr float kSnapTilt = 0.3f;
-constexpr float kSnapHold = 0.30f;
-constexpr float kSnapRepeat = 0.16f;
+// The pointer's speed in window pixels a second, at a touch of the stick and
+// what a full tilt adds, so a small push is precise and a full one crosses the
+// window in about a second. No deadzone: the caller's stick has had its own.
+constexpr gui::PointerFeel kPointerFeel{50.0f, 130.0f, 0.0f};
 // How far past the window's edge the pointer may roam, in window pixels.
 constexpr float kPointerMargin = 24.0f;
 
@@ -124,7 +117,8 @@ void ContainerScreen::openInventory()
 {
     session_.openInventory();
     chestScroll_ = 0;
-    chestScrollFrac_ = 0.0f;
+    scroll_.reset();
+    drag_.reset();
     rebuildArt();
     // The first slot of the hand: where the player was already looking, and
     // the only part of this screen that was on the last one.
@@ -132,7 +126,7 @@ void ContainerScreen::openInventory()
     snapPointer();
     pointerShown_ = false;
     touchLook_ = false;
-    stickActive_ = false;
+    stick_.reset();
     ++serial_;
     drawnSerial_ = 0;
 }
@@ -162,7 +156,8 @@ bool ContainerScreen::openBlock(tick::TickWorld& world, tick::TickWorld::Contain
     // the caller is not told to redraw for it.
     session_.takeChanged();
     chestScroll_ = 0;
-    chestScrollFrac_ = 0.0f;
+    scroll_.reset();
+    drag_.reset();
     rebuildArt();
     // **The first slot that takes a stack.** On a workbench that is the grid's
     // first cell and not slot 0, which is the take-only result; on a furnace and
@@ -170,7 +165,7 @@ bool ContainerScreen::openBlock(tick::TickWorld& world, tick::TickWorld::Contain
     cursor_ = kind == tick::TickWorld::ContainerKind::Workbench ? 1 : 0;
     snapPointer();
     pointerShown_ = false;
-    stickActive_ = false;
+    stick_.reset();
     ++serial_;
     drawnSerial_ = 0;
     return true;
@@ -188,12 +183,13 @@ bool ContainerScreen::openMinecartChest(entity::MinecartSystem& carts, u32 cartI
     }
     session_.takeChanged();
     chestScroll_ = 0;
-    chestScrollFrac_ = 0.0f;
+    scroll_.reset();
+    drag_.reset();
     rebuildArt();
     cursor_ = 0;
     snapPointer();
     pointerShown_ = false;
-    stickActive_ = false;
+    stick_.reset();
     ++serial_;
     drawnSerial_ = 0;
     return true;
@@ -284,57 +280,21 @@ void ContainerScreen::stepCursor(int dx, int dy)
 
 void ContainerScreen::driveStick(const ContainerInput& input)
 {
-    const float length = std::sqrt(input.pointerX * input.pointerX
-                                   + input.pointerY * input.pointerY);
-    if (length <= 0.0f) {
-        // Let go. A flick that never got firm and was quick is one step.
-        if (stickActive_ && stickPeak_ < kSnapTilt && stickHeld_ < kSnapHold) {
-            const bool horizontal = std::fabs(stickPeakX_) > std::fabs(stickPeakY_);
-            pointerShown_ = true;
-            stepCursor(horizontal ? (stickPeakX_ > 0.0f ? 1 : -1) : 0,
-                       horizontal ? 0 : (stickPeakY_ > 0.0f ? 1 : -1));
-        }
-        stickActive_ = false;
-        return;
+    // The rule is core/gui/stick_pointer.hpp's; the cursor and the pointer are
+    // this screen's, so it starts from where the pointer is each frame.
+    stick_.placeAt(pointerX_, pointerY_);
+    const gui::StickPointer::Result moved = stick_.tick(
+        input.pointerX, input.pointerY, input.dt, -kPointerMargin, -kPointerMargin,
+        float(art_.width) + 2.0f * kPointerMargin, float(art_.height) + 2.0f * kPointerMargin,
+        kPointerFeel);
+    if (moved.stepX != 0 || moved.stepY != 0) {
+        pointerShown_ = true;
+        stepCursor(moved.stepX, moved.stepY);
+    } else if (moved.moved) {
+        pointerShown_ = true;
+        pointerX_ = stick_.x();
+        pointerY_ = stick_.y();
     }
-    if (!stickActive_) {
-        stickActive_ = true;
-        stickPeak_ = 0.0f;
-        stickHeld_ = 0.0f;
-        stickRepeat_ = 0.0f;
-    }
-    stickHeld_ += input.dt;
-    if (length > stickPeak_) {
-        stickPeak_ = length;
-        stickPeakX_ = input.pointerX;
-        stickPeakY_ = input.pointerY;
-    }
-    if (length < kSnapTilt) {
-        // A light tilt held on: steps repeat, and the pointer stays where the
-        // last step put it.
-        if (stickPeak_ < kSnapTilt && stickHeld_ >= kSnapHold) {
-            stickRepeat_ -= input.dt;
-            if (stickRepeat_ <= 0.0f) {
-                stickRepeat_ = kSnapRepeat;
-                const bool horizontal = std::fabs(input.pointerX) > std::fabs(input.pointerY);
-                pointerShown_ = true;
-                stepCursor(horizontal ? (input.pointerX > 0.0f ? 1 : -1) : 0,
-                           horizontal ? 0 : (input.pointerY > 0.0f ? 1 : -1));
-            }
-        }
-        return;
-    }
-    // Firm: the pointer moves freely, from wherever it is.
-    pointerShown_ = true;
-    const float mag = length < 1.0f ? length : 1.0f;
-    const float step = (kPointerBase + kPointerRamp * mag) * input.dt / length;
-    pointerX_ += input.pointerX * step;
-    pointerY_ += input.pointerY * step;
-    const float lo = -kPointerMargin;
-    const float hiX = float(art_.width) + kPointerMargin;
-    const float hiY = float(art_.height) + kPointerMargin;
-    pointerX_ = pointerX_ < lo ? lo : (pointerX_ > hiX ? hiX : pointerX_);
-    pointerY_ = pointerY_ < lo ? lo : (pointerY_ > hiY ? hiY : pointerY_);
 }
 
 void ContainerScreen::updateHover()
@@ -399,10 +359,7 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
                              item::Inventory& inventory)
 {
     if (!session_.isOpen()) {
-        dragA_ = false;
-        dragTouch_ = false;
-        touchRight_ = false;
-        dragLast_ = -1;
+        drag_.reset();
         return false;
     }
     // A screen whose block has gone closes, which is the only answer that
@@ -421,54 +378,35 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     // The furnace's flame and arrow move without anything being clicked.
     rebuildArt();
 
+    // **The right stick scrolls a tall chest smoothly**, before the pointer is
+    // placed, so what it is over is what the player sees.
+    const bool tall = art_.chestWindowRows > 0 && art_.chestWindowRows < art_.chestRows;
+    const int rows = scroll_.step(input.scrollY, input.dt, chestScroll_,
+                                  tall ? art_.chestRows - art_.chestWindowRows : 0);
+    if (rows != 0) {
+        scrollChest(rows);
+    }
+
     // **The pointer follows the stick, or the finger.** A touch or the d-pad
     // puts it away and works on the slot they name; the stick brings it back.
     // Whatever it is over is the cursor.
-    // **The right stick scrolls a tall chest smoothly**: rows per second follow
-    // the tilt, the remainder is kept between frames, and the thumb shows it.
-    if (input.scrollY != 0.0f && art_.chestWindowRows > 0
-        && art_.chestWindowRows < art_.chestRows) {
-        constexpr float kRowsPerSecond = 12.0f;
-        chestScrollFrac_ += input.scrollY * kRowsPerSecond * input.dt;
-        while (chestScrollFrac_ >= 1.0f) {
-            chestScrollFrac_ -= 1.0f;
-            if (!scrollChest(1)) {
-                chestScrollFrac_ = 0.0f;
-                break;
-            }
-        }
-        while (chestScrollFrac_ <= -1.0f) {
-            chestScrollFrac_ += 1.0f;
-            if (!scrollChest(-1)) {
-                chestScrollFrac_ = 0.0f;
-                break;
-            }
-        }
-        if ((chestScroll_ == 0 && chestScrollFrac_ < 0.0f)
-            || (chestScroll_ == art_.chestRows - art_.chestWindowRows
-                && chestScrollFrac_ > 0.0f)) {
-            chestScrollFrac_ = 0.0f;
-        }
-    } else {
-        chestScrollFrac_ = 0.0f;
-    }
     int stepDx = input.stepX, stepDy = input.stepY;
     if (input.touched) {
         pointerShown_ = false;
-        stickActive_ = false;
+        stick_.reset();
         touchLook_ = true;
         pointerX_ = float(input.touchX);
         pointerY_ = float(input.touchY);
         updateHover();
     } else if (stepDx != 0 || stepDy != 0) {
         pointerShown_ = false;
-        stickActive_ = false;
+        stick_.reset();
         touchLook_ = false;
     } else if (input.mouseMoved) {
         // Anywhere on the screen, not only the window's margin: a click off
         // the window throws what the cursor holds, as a1.1.2's does.
         pointerShown_ = true;
-        stickActive_ = false;
+        stick_.reset();
         touchLook_ = false;
         pointerX_ = float(input.mouseX);
         pointerY_ = float(input.mouseY);
@@ -530,84 +468,31 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         }
     }
 
-    // **Drag-placing**, by pad or finger. Y held (or a right-click touch) drops
-    // one item in each slot entered, and entering a slot again drops another.
-    // A held (or a plain touch) selects slots and, on release, splits the stack
-    // on the cursor evenly between them. A lone slot is the ordinary click.
-    {
-        const int here = (aimed && cursor_ >= 0 && cursor_ < art_.slots) ? cursor_ : -1;
-        if (session_.cursor().empty() && !dragA_) {
-            dragLast_ = -1;
-            touchRight_ = false;
-        }
-        if (input.touched && input.rightHeld && clicked >= 0 && button == 1 && !quick
-            && !session_.cursor().empty()) {
-            touchRight_ = true;  // the press itself already dropped the first one
-            dragLast_ = clicked;
-        } else if (touchRight_) {
-            if (!input.touchHeld) {
-                touchRight_ = false;
-                dragLast_ = -1;
-            } else if (here >= 0 && here != dragLast_ && !session_.cursor().empty()) {
-                if (session_.takesOne(inventory, here)
-                    && session_.click(world, inventory, here, 1).changed) {
-                    ++serial_;
-                    drawnSerial_ = 0;
-                }
-                dragLast_ = here;
-            } else if (here < 0) {
-                dragLast_ = -1;
-            }
-        }
-        if (!input.touched && !touchRight_ && !dragTouch_) {
-            if (input.rightHeld && !input.rightClick && here >= 0 && here != dragLast_
-                && stepDx == 0 && stepDy == 0 && !session_.cursor().empty()) {
-                if (session_.takesOne(inventory, here)
-                    && session_.click(world, inventory, here, 1).changed) {
-                    ++serial_;
-                    drawnSerial_ = 0;
-                }
-            }
-            if (input.rightHeld) {
-                dragLast_ = here;
-            } else if (!dragA_) {
-                dragLast_ = -1;
-            }
-        }
-        if ((input.click || (input.touched && !input.rightHeld)) && !quick && clicked >= 0
-            && button == 0 && !session_.cursor().empty()
-            && session_.takesOne(inventory, clicked)) {
-            dragA_ = true;
-            dragTouch_ = input.touched;
-            dragCount_ = 1;
-            dragSlots_[0] = clicked;
-            dragPlaced_[0] = 0;
-            dragProto_ = session_.cursor();
-            dragTotal_ = session_.cursor().count;
-            clicked = -1;  // placed live below
-            rebalanceDrag(world, inventory);
-        } else if (dragA_) {
-            const bool held = dragTouch_ ? input.touchHeld : input.clickHeld;
-            if (!held) {
-                dragA_ = false;
-                dragTouch_ = false;
-            } else if (here >= 0 && dragCount_ < kMaxDragSlots) {
-                bool seen = false;
-                for (int i = 0; i < dragCount_; ++i) {
-                    seen = seen || dragSlots_[i] == here;
-                }
-                if (!seen && session_.accepts(inventory, here, dragProto_)) {
-                    dragPlaced_[dragCount_] = 0;
-                    dragSlots_[dragCount_++] = here;
-                    rebalanceDrag(world, inventory);
-                }
-            }
-        }
+    // **Dragging a stack over the slots**, by pad or finger. The rule is core's
+    // (core/gui/stack_drag.hpp); a press it takes is not also a click.
+    gui::StackDrag::Frame drag;
+    drag.here = aimed && cursor_ >= 0 && cursor_ < art_.slots ? cursor_ : -1;
+    drag.clicked = clicked;
+    drag.one = button == 1;
+    drag.quick = quick;
+    drag.touched = input.touched;
+    drag.touchHeld = input.touchHeld;
+    drag.placePressed = input.click;
+    drag.placeHeld = input.clickHeld;
+    drag.onePressed = input.rightClick;
+    drag.oneHeld = input.rightHeld;
+    const gui::StackDrag::Result dragged = drag_.update(drag, session_, world, inventory);
+    if (dragged.tookClick) {
+        clicked = -1;
+    }
+    if (dragged.changed) {
+        ++serial_;
+        drawnSerial_ = 0;
     }
 
     // **A press on free space throws the stack on the cursor** -- A the whole
     // of it, Y one -- `clickOutside`'s two buttons. The caller spills it.
-    if (!aimed && !(stepDx != 0 || stepDy != 0) && thrown_.empty() && !dragA_) {
+    if (!aimed && !(stepDx != 0 || stepDy != 0) && thrown_.empty() && !drag_.splitting()) {
         int throwButton = -1;
         if (input.touched) {
             throwButton = input.rightHeld ? 1 : 0;
@@ -636,35 +521,6 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         drawnSerial_ = 0;
     }
     return false;
-}
-
-// **The live split**: every selected slot should hold `dragTotal_ / n` of what
-// the drag carries, the remainder staying on the cursor. Slots give back first
-// so the cursor has the items to hand out.
-void ContainerScreen::rebalanceDrag(tick::TickWorld* world, item::Inventory& inventory)
-{
-    const int n = dragCount_;
-    if (n <= 0) {
-        return;
-    }
-    const int each = dragTotal_ / n;
-    bool any = false;
-    for (int pass = 0; pass < 2; ++pass) {
-        for (int i = 0; i < n; ++i) {
-            const int delta = each - dragPlaced_[i];
-            if ((pass == 0) != (delta < 0) || delta == 0) {
-                continue;
-            }
-            const int moved =
-                session_.adjustDrag(world, inventory, dragSlots_[i], dragProto_, delta);
-            dragPlaced_[i] += moved;
-            any = any || moved != 0;
-        }
-    }
-    if (any) {
-        ++serial_;
-        drawnSerial_ = 0;
-    }
 }
 
 void ContainerScreen::redrawIcons(const item::Inventory& inventory)
@@ -801,7 +657,7 @@ void ContainerScreen::drawChestScrollBar(GuiDraw& gui, GuiDraw::List* list, int 
     const int span = rows - window;
     const int offset = span <= 0
         ? 0
-        : int((height - thumb) * (float(art_.chestFirstRow) + chestScrollFrac_)
+        : int((height - thumb) * (float(art_.chestFirstRow) + scroll_.fraction())
               / float(span));
     gui.fill(list, x, top + offset, kWidth, thumb, kPanel);
     gui.fill(list, x, top + offset, kWidth, 1, kPanelLight);
@@ -896,13 +752,11 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
         const gui::SlotRect& r = art_.rect[cursor_];
         gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
     }
-    if (dragA_) {
-        for (int i = 0; i < dragCount_; ++i) {
-            const int s = dragSlots_[i];
-            if (s >= 0 && s < art_.slots && art_.rect[s].w > 0) {
-                const gui::SlotRect& r = art_.rect[s];
-                gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
-            }
+    for (int i = 0; i < drag_.count(); ++i) {
+        const int s = drag_.slot(i);
+        if (s >= 0 && s < art_.slots && art_.rect[s].w > 0) {
+            const gui::SlotRect& r = art_.rect[s];
+            gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
         }
     }
 }

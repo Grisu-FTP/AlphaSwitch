@@ -1,6 +1,7 @@
 #include <cmath>
 #include "platform/switch/gui_draw.hpp"
 
+#include "core/gui/gui_scale.hpp"
 #include "core/render/hud_mesh.hpp"
 #include "core/settings/settings_file.hpp"
 
@@ -27,18 +28,6 @@ void setColour(mesh::DetailVertex* v, u32 argb)
 }
 
 }  // namespace
-
-void GuiDraw::scaledResolution(int width, int height, int* scale, int* scaledWidth,
-                               int* scaledHeight)
-{
-    int s = 1;
-    while (width / (s + 1) >= 320 && height / (s + 1) >= 240) {
-        ++s;
-    }
-    *scale = s;
-    *scaledWidth = width / s;
-    *scaledHeight = height / s;
-}
 
 bool GuiDraw::init()
 {
@@ -99,18 +88,6 @@ void GuiDraw::end()
     }
 }
 
-int GuiDraw::scaleFor(int width, int height, int scalePercent)
-{
-    int base = 1, w = 0, h = 0;
-    scaledResolution(width, height, &base, &w, &h);
-    const int percent = scalePercent < settings::kMinGuiScale
-                            ? settings::kMinGuiScale
-                            : (scalePercent > settings::kMaxGuiScale ? settings::kMaxGuiScale
-                                                                     : scalePercent);
-    int scale = (base * percent + 50) / 100;
-    return scale < 1 ? 1 : scale;
-}
-
 void GuiDraw::open(List* list, int screenWidth, int screenHeight, int borderPercent,
                    int scalePercent)
 {
@@ -120,7 +97,7 @@ void GuiDraw::open(List* list, int screenWidth, int screenHeight, int borderPerc
     // **a1.1.2's ScaledResolution over the whole panel**, border or not: the
     // scale is what decides how big a heart is, and a player asking for a
     // border is asking for the overlay to move, not to shrink.
-    list->scale = scaleFor(screenWidth, screenHeight, scalePercent);
+    list->scale = gui::guiScaleFor(screenWidth, screenHeight, scalePercent);
     list->width = screenWidth / list->scale;
     list->height = screenHeight / list->scale;
     const int border = borderPercent < 0

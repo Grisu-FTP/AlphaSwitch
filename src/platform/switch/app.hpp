@@ -56,9 +56,12 @@
 #include "platform/switch/input.hpp"
 #include "platform/switch/keyboard.hpp"
 #include "platform/switch/menu.hpp"
+#include "core/gui/overlay_effects.hpp"
+#include "core/play/debug_overlay.hpp"
 #include "core/play/guest_play.hpp"
 #include "core/play/host_play.hpp"
 #include "core/play/net_play.hpp"
+#include "core/render/guest_fog.hpp"
 #include "platform/switch/network.hpp"
 #include "platform/switch/perf.hpp"
 #include "platform/switch/renderer.hpp"
@@ -243,7 +246,7 @@ private:
     FrameProfiler perf_;
     // The debug overlay (- + Y): which rows are on, and the performance sampler
     // that exists only while its row is. Never saved.
-    DebugOptions debugOptions_;
+    play::debug::Options debugOptions_;
     DebugStats debugStats_;
     // The budgets of the last `memoryPlan`, so the debug rows can show each pool
     // against its cap.
@@ -310,11 +313,10 @@ private:
     u32 frame_ = 0;
     i64 tickCount_ = 0;
     double tickDebt_ = 0.0;
-    // The fog end a guest is easing towards, in chunks; 0 outside a remote
-    // world. See `App::frame`'s use of `WorldStreamer::completeRadius`.
-    float fogChunks_ = 0.0f;
+    // The fog a guest's world is seen through, reset outside one.
+    render::GuestFog guestFog_;
     float partial_ = 0.0f;
-    float vignetteLevel_ = 0.0f;  // `GuiIngame.c`, eased 0.01 of the way per frame
+    gui::VignetteLevel vignette_;
     int loadingFrames_ = 0;
     // Frames since the server placed the player, for the ground grace on the
     // Downloading Terrain screen.

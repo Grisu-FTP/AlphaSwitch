@@ -1270,7 +1270,12 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
 
     render::ModelPart parts[render::kBipedParts];
     render::bipedModel(parts);
-    render::posePlayer(parts, 0.0f, 0.0f, pose.ageTicks, pose.headYaw, pose.headPitch);
+    // The model's head turns the other way round from the doll's, and the view
+    // tips the other way: `setView` pitches the camera, `tilt` the figure.
+    constexpr float kToRadians = 3.14159265f / 180.0f;
+    const float yaw = pose.bodyYaw * kToRadians;
+    const float pitch = -pose.tilt * kToRadians;
+    render::posePlayer(parts, 0.0f, 0.0f, pose.ageTicks, -pose.headYaw, pose.headPitch);
     const int count = render::buildPlayerPreview(parts, place, pageX, pageY, out, perParity);
     if (count == 0) {
         return;
@@ -1282,7 +1287,7 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
         armourCount = render::buildPlayerArmour(parts, pose.armour, place, out + count,
                                                 perParity - count);
     }
-    shadeModelFaces(out, count + armourCount, pose.bodyYaw, pose.tilt);
+    shadeModelFaces(out, count + armourCount, yaw, pitch);
     flushPooled(playerVertices_,
                 usize(playerParity_ * perParity) * sizeof(mesh::DetailVertex),
                 usize(count + armourCount) * sizeof(mesh::DetailVertex));
@@ -1297,7 +1302,7 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
         return;
     }
     gfx::scissor(sx, sy, ex - sx, ey - sy, view.deviceHeight);
-    setView(view, pose.bodyYaw, pose.tilt, pixelsPerBlock, footX, footY, 0.0f, 0.0f, 0.0f, 2.0f,
+    setView(view, yaw, pitch, pixelsPerBlock, footX, footY, 0.0f, 0.0f, 0.0f, 2.0f,
             float(mesh::kDetailUnitsPerBlock));
     drawVertices(playerVertices_, u32(playerParity_ * perParity), u32(count), sheet);
     if (armourCount > 0) {

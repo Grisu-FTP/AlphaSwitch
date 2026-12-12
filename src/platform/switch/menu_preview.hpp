@@ -155,7 +155,7 @@ public:
     // `pageX, pageY` page of `sheet` (the entity sheet, so its Player page),
     // `footX, footY` is where the feet land in the list's GUI pixels, and
     // nothing is drawn outside `clip` (x, y, w, h, the same pixels). The body
-    // turns by `bodyYaw` radians and the head follows `headYaw` and `headPitch`.
+    // turns by `bodyYaw` and the head follows `headYaw` and `headPitch`.
     // `ageTicks` runs the arms' idle sway.
     //
     // **Not the menu's picture** and independent of which screen the menu has
@@ -163,10 +163,12 @@ public:
     // after that screen's GUI and before nothing that needs depth. Inert when
     // the preview would not initialise.
     struct PlayerPose {
+        // Degrees, and all four as `gui::DollPose` has them: see
+        // `gui::poseTowards`.
         float bodyYaw = 0.0f;
         float headYaw = 0.0f;
         float headPitch = 0.0f;
-        // The whole figure tipped about the feet's X axis, in radians (`lo`'s `glRotatef(.., 1, 0, 0)`).
+        // The whole figure tipped about the feet's X axis (`lo`'s `glRotatef(.., 1, 0, 0)`).
         float tilt = 0.0f;
         float ageTicks = 0.0f;
         // `ItemArmor.renderIndex` per worn slot, helmet first; -1 for none.

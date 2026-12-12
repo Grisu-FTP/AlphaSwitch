@@ -1,9 +1,10 @@
 #pragma once
 
-// The debug overlay's switches and the one thing behind them that needs a
-// machine to ask: the performance readout.
+// The one thing behind the debug overlay's switches that needs a machine to
+// ask: the performance readout. The switches and the rows' text are core's
+// (core/play/debug_overlay.hpp).
 //
-// **Nothing here runs unless its row is on.** `DebugOptions` is three bools,
+// **Nothing here runs unless its row is on.** `debug::Options` is three bools,
 // all off at boot and never saved; `DebugStats` owns no thread, no service
 // session and no timer until `setPerformance(true)`, and gives every one of
 // them back on `setPerformance(false)`. The coordinates and the entity count
@@ -25,17 +26,10 @@
 //                   Switch 2 row reads "n/a". The nvgpu PMU's load counter, per mille, through
 //                   `/dev/nvhost-ctrl-gpu`; "n/a" if the node will not open.
 
+#include "core/play/debug_overlay.hpp"
 #include "core/util/types.hpp"
 
 namespace mc::nx {
-
-struct DebugOptions {
-    bool coordinates = false;
-    bool entities = false;
-    bool performance = false;
-
-    bool any() const { return coordinates || entities || performance; }
-};
 
 class DebugStats {
 public:
@@ -56,10 +50,6 @@ public:
                 c = -1;
             }
         }
-        // Frames per second over the last sample window, or -1 before the
-        // first window has closed. Counted from `update`'s own calls, so it is
-        // the rate the overlay is drawn at -- which is the rate frames are.
-        float fps = -1.0f;
     };
 
     ~DebugStats() { setPerformance(false); }
@@ -73,15 +63,18 @@ public:
     void update(i64 nowNanos);
 
     const Snapshot& snapshot() const { return snapshot_; }
+    // Frames a second, or -1 before the first second has closed. Counted from
+    // `update`'s own calls, so it is the rate the overlay is drawn at -- which
+    // is the rate frames are.
+    float fps() const { return rate_.fps(); }
 
     struct Impl;  // the threads and the nvgpu node; public for the sampler's entry point
 
 private:
     Impl* impl_ = nullptr;
     bool running_ = false;
-    i64 nextSample_ = 0;
-    i64 windowStart_ = 0;  // when the current fps window opened; 0 until one has
-    int windowFrames_ = 0;
+    bool sampled_ = false;  // the first sample is taken at once, the rest with the rate's second
+    play::debug::FrameRate rate_;
     Snapshot snapshot_;
 };
 

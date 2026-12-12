@@ -55,6 +55,8 @@
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
 #include "platform/switch/local_link.hpp"
+#include "core/play/debug_commands.hpp"
+#include "core/play/debug_overlay.hpp"
 #include "platform/switch/menu_preview.hpp"
 
 #include <memory>
@@ -107,17 +109,6 @@ enum class MenuResult {
     ConvertWorld,
     // A Debug Menu row asked the world for something: `takeDebugCommand`.
     DebugCommand,
-};
-
-// **What a Debug Menu row wants done to the world**, which the menu cannot do
-// itself: it has no `Game`. The App carries it out and either resumes or says
-// why it could not (`Menu::setMessage`).
-struct DebugCommand {
-    enum class Kind { None, SpawnMob, Teleport, SetTime };
-    Kind kind = Kind::None;
-    entity::MobType mob = entity::MobType::Pig;  // SpawnMob
-    double x = 0.0, y = 0.0, z = 0.0;            // Teleport: the feet
-    i64 timeOfDay = 0;                           // SetTime
 };
 
 // What Create World asks for, handed to the caller to make.
@@ -229,13 +220,13 @@ public:
                || screen_ == Screen::DebugSpawn || screen_ == Screen::GameOver;
     }
     // The three debug switches the Debug screen edits; owned by the caller.
-    void setDebugOptions(DebugOptions* options) { debug_ = options; }
+    void setDebugOptions(play::debug::Options* options) { debug_ = options; }
     // What `MenuResult::DebugCommand` -- or a Teleport line typed into the
     // keyboard -- asked for, cleared by the read. Kind::None when nothing did.
-    DebugCommand takeDebugCommand()
+    play::debug::Command takeDebugCommand()
     {
-        const DebugCommand out = debugCommand_;
-        debugCommand_ = DebugCommand{};
+        const play::debug::Command out = debugCommand_;
+        debugCommand_ = play::debug::Command{};
         return out;
     }
 
@@ -380,6 +371,7 @@ public:
 
 private:
     void pickSplash();
+    void renameSelected(const std::string& name);
     struct Row {
         int id = 0;
         std::string name;
@@ -474,8 +466,8 @@ private:
     void layoutRows(const std::vector<Row>& list, int width, int height, int* top, int* pitch,
                     int* gap, int* first, int* visible) const;
 
-    DebugOptions* debug_ = nullptr;
-    DebugCommand debugCommand_;
+    play::debug::Options* debug_ = nullptr;
+    play::debug::Command debugCommand_;
     // The last line the Teleport row was given, offered again when it reopens
     // so a mistyped coordinate is one correction away.
     std::string teleportText_;

@@ -31,11 +31,7 @@ constexpr u32 kSocketDark = 0xFF373737u;
 constexpr u32 kHighlight = gui::kArtHighlight;
 // The pointer's feel, the same numbers as container.cpp's so the two windows
 // move alike. See `ContainerScreen::driveStick`.
-constexpr float kPointerBase = 50.0f;
-constexpr float kPointerRamp = 130.0f;
-constexpr float kSnapTilt = 0.3f;
-constexpr float kSnapHold = 0.30f;
-constexpr float kSnapRepeat = 0.16f;
+constexpr gui::PointerFeel kPointerFeel{50.0f, 130.0f, 0.0f};
 constexpr float kPointerMargin = 24.0f;
 // a1.1.2's `drawGradientRect(0, 0, width, height, -1072689136, -804253680)`,
 // the darkening every container screen puts over the world behind it.
@@ -192,7 +188,7 @@ void CreativeScreen::open()
     cursor_ = gui::creativeStep(cursor_, 0, 0);
     drawn_ = false;
     pointerShown_ = false;
-    stickActive_ = false;
+    stick_.reset();
 }
 
 bool CreativeScreen::goToPage(int page)
@@ -229,61 +225,24 @@ void CreativeScreen::updateHover()
 
 void CreativeScreen::driveStick(const CreativeInput& input)
 {
-    const auto step = [this](int dx, int dy) {
-        pointerShown_ = true;
-        cursor_ = gui::creativeStep(cursor_, dx, dy);
-        snapPointer();
-    };
-    const float length = std::sqrt(input.pointerX * input.pointerX
-                                   + input.pointerY * input.pointerY);
-    if (length <= 0.0f) {
-        // Let go. A flick that never got firm and was quick is one step.
-        if (stickActive_ && stickPeak_ < kSnapTilt && stickHeld_ < kSnapHold) {
-            const bool horizontal = std::fabs(stickPeakX_) > std::fabs(stickPeakY_);
-            step(horizontal ? (stickPeakX_ > 0.0f ? 1 : -1) : 0,
-                 horizontal ? 0 : (stickPeakY_ > 0.0f ? 1 : -1));
-        }
-        stickActive_ = false;
-        return;
-    }
-    if (!stickActive_) {
-        stickActive_ = true;
-        stickPeak_ = 0.0f;
-        stickHeld_ = 0.0f;
-        stickRepeat_ = 0.0f;
-    }
-    stickHeld_ += input.dt;
-    if (length > stickPeak_) {
-        stickPeak_ = length;
-        stickPeakX_ = input.pointerX;
-        stickPeakY_ = input.pointerY;
-    }
-    if (length < kSnapTilt) {
-        if (stickPeak_ < kSnapTilt && stickHeld_ >= kSnapHold) {
-            stickRepeat_ -= input.dt;
-            if (stickRepeat_ <= 0.0f) {
-                stickRepeat_ = kSnapRepeat;
-                const bool horizontal = std::fabs(input.pointerX) > std::fabs(input.pointerY);
-                step(horizontal ? (input.pointerX > 0.0f ? 1 : -1) : 0,
-                     horizontal ? 0 : (input.pointerY > 0.0f ? 1 : -1));
-            }
-        }
-        return;
-    }
-    // Firm: the pointer moves freely, from wherever it is.
+    // As `ContainerScreen::driveStick`, from core/gui/stick_pointer.hpp.
     if (!pointerShown_) {
         snapPointer();
     }
-    pointerShown_ = true;
-    const float mag = length < 1.0f ? length : 1.0f;
-    const float speed = (kPointerBase + kPointerRamp * mag) * input.dt / length;
-    pointerX_ += input.pointerX * speed;
-    pointerY_ += input.pointerY * speed;
-    const float lo = -kPointerMargin;
-    const float hiX = float(gui::kCreativeWidth) + kPointerMargin;
-    const float hiY = float(gui::kCreativeHeight) + kPointerMargin;
-    pointerX_ = pointerX_ < lo ? lo : (pointerX_ > hiX ? hiX : pointerX_);
-    pointerY_ = pointerY_ < lo ? lo : (pointerY_ > hiY ? hiY : pointerY_);
+    stick_.placeAt(pointerX_, pointerY_);
+    const gui::StickPointer::Result moved = stick_.tick(
+        input.pointerX, input.pointerY, input.dt, -kPointerMargin, -kPointerMargin,
+        float(gui::kCreativeWidth) + 2.0f * kPointerMargin,
+        float(gui::kCreativeHeight) + 2.0f * kPointerMargin, kPointerFeel);
+    if (moved.stepX != 0 || moved.stepY != 0) {
+        pointerShown_ = true;
+        cursor_ = gui::creativeStep(cursor_, moved.stepX, moved.stepY);
+        snapPointer();
+    } else if (moved.moved) {
+        pointerShown_ = true;
+        pointerX_ = stick_.x();
+        pointerY_ = stick_.y();
+    }
 }
 
 bool CreativeScreen::update(const CreativeInput& input, item::Inventory& inventory)
@@ -323,13 +282,13 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
     // puts it away and works on the cell they name; the stick brings it back.
     if (input.touched) {
         pointerShown_ = false;
-        stickActive_ = false;
+        stick_.reset();
     } else if (input.stepX != 0 || input.stepY != 0) {
         pointerShown_ = false;
-        stickActive_ = false;
+        stick_.reset();
     } else if (input.mouseMoved) {
         pointerShown_ = true;
-        stickActive_ = false;
+        stick_.reset();
         pointerX_ = float(input.mouseX);
         pointerY_ = float(input.mouseY);
     } else {

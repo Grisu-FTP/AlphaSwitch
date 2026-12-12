@@ -30,6 +30,9 @@
 
 #include "core/gui/container_art.hpp"
 #include "core/gui/paint.hpp"
+#include "core/gui/smooth_scroll.hpp"
+#include "core/gui/stack_drag.hpp"
+#include "core/gui/stick_pointer.hpp"
 #include "core/item/container_session.hpp"
 #include "core/item/inventory.hpp"
 #include "core/tick/tick_world.hpp"
@@ -219,38 +222,23 @@ private:
     float pointerX_ = 0.0f, pointerY_ = 0.0f;
     bool hovering_ = false;
     item::ItemStack thrown_;
-    // **Drag-placing.** Y held drops one item in every slot the cursor enters
-    // (re-entering a slot drops another); A held collects slots and splits the
-    // cursor's stack evenly between them on release.
-    static constexpr int kMaxDragSlots = 256;
-    bool dragA_ = false;
-    bool dragTouch_ = false;   // dragA_ is driven by a finger, not A
-    bool touchRight_ = false;  // a right-click finger is dropping one per slot
-    bool fingerOff_ = false;   // the finger is down over no slot
-    int dragLast_ = -1;
-    int dragCount_ = 0;
-    int dragSlots_[kMaxDragSlots] = {};
-    int dragPlaced_[kMaxDragSlots] = {};  // what the drag has put in each slot
-    item::ItemStack dragProto_;           // the item being spread
-    int dragTotal_ = 0;                   // how many the cursor held at the start
-    void rebalanceDrag(tick::TickWorld* world, item::Inventory& inventory);
+    // Y held drops one item in every slot the cursor enters; A held shares the
+    // cursor's stack out over the slots it crosses.
+    gui::StackDrag drag_;
+    bool fingerOff_ = false;  // the finger is down over no slot
     // Whether the crosshair is out: from the first stick movement until a
     // touch or the d-pad.
     bool pointerShown_ = false;
     // The last touch is where the pointer sits until the d-pad moves the cursor.
     bool touchLook_ = false;
     float lookX_ = 0.0f, lookY_ = 0.0f;  // where the finger is, or last was
-    // The stick's gesture so far: how hard and which way it went at its
-    // hardest, how long it has been off centre, and the light-tilt repeat.
-    bool stickActive_ = false;
-    float stickPeak_ = 0.0f, stickPeakX_ = 0.0f, stickPeakY_ = 0.0f;
-    float stickHeld_ = 0.0f, stickRepeat_ = 0.0f;
+    gui::StickPointer stick_;  // the stick's gesture so far
     // The top chest row the window shows. Zero on every screen that fits, which
     // is every screen but a cluster of three chests or more.
     int chestScroll_ = 0;
-    // The stick's fractional progress between two rows, in rows; the whole
-    // rows go through `scrollChest` and the scroll bar's thumb rides the rest.
-    float chestScrollFrac_ = 0.0f;
+    // The part of a row the stick has scrolled but not stepped; the scroll
+    // bar's thumb rides it.
+    gui::SmoothScroll scroll_;
     u32 serial_ = 1;
     u32 drawnSerial_ = 0;
     std::vector<u8> terrain_, items_;

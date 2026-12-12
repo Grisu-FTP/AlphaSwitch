@@ -147,10 +147,8 @@ void DebugStats::setPerformance(bool on)
         impl_->nvOpened = R_SUCCEEDED(nvOpen(&impl_->gpuFd, "/dev/nvhost-ctrl-gpu"));
     }
 #endif
-    nextSample_ = 0;
-    windowStart_ = 0;
-    windowFrames_ = 0;
-    snapshot_.fps = -1.0f;
+    sampled_ = false;
+    rate_.reset();
 }
 
 void DebugStats::update(i64 nowNanos)
@@ -158,18 +156,10 @@ void DebugStats::update(i64 nowNanos)
     if (!running_ || impl_ == nullptr) {
         return;
     }
-    ++windowFrames_;
-    if (nowNanos < nextSample_) {
+    if (!rate_.frame(nowNanos) && sampled_) {
         return;
     }
-    nextSample_ = nowNanos + 1'000'000'000;
-    // The window runs from one sample to the next, so the divisor is the real
-    // elapsed time and not a nominal second.
-    if (windowStart_ != 0 && nowNanos > windowStart_) {
-        snapshot_.fps = float(double(windowFrames_) * 1e9 / double(nowNanos - windowStart_));
-    }
-    windowStart_ = nowNanos;
-    windowFrames_ = 0;
+    sampled_ = true;
 
     for (int core = 0; core < kCores; ++core) {
         snapshot_.cpu[core] = impl_->cores[core].started

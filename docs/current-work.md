@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-09. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-12. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -8,11 +8,28 @@ Last verified: 2026-12-09. A compact handoff, not a substitute for inspecting th
 * Everything except console-to-console play is confirmed working on Switch and Switch 2 hardware
   (2026-12-07).
 * The core is the `AlphaCore/` submodule (`Grisu-FTP/AlphaCore`, public), shared with 3DAlpha and
-  AlphaU. This repository points at `ec7dc14`; 3DAlpha and AlphaU are still on `f675350`, so they
-  have none of the core changes below, nor `3950380` (furnace flame after a reload, remote walkers
+  AlphaU. This repository and AlphaU point at `bbdf8b5`; 3DAlpha is still on `f675350`, so it has
+  none of the core changes below, nor `3950380` (furnace flame after a reload, remote walkers
   overshooting their stops).
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## The Switch's copies of core code are gone (2026-12-12), not on hardware
+
+AlphaU's update moved these into the core and the Switch now uses them: `play/view_matrix` (was
+`view.hpp`), `gui/stack_drag`, `gui/smooth_scroll`, `gui/stick_pointer`, `gui/gui_scale`,
+`gui/overlay_effects`, `gui/version_dot`, `gui::poseTowards`, `render/guest_fog`,
+`play::shadowCasters`, `play/debug_overlay`, `debug::Command`/`apply`, `audio/voice_pick`,
+`texture::pickSplash`/`splashScale`, `world::renameWorld`. Host tests and both NROs build.
+`Menu`'s own `sanitizeWorldName` stays: the core's accepts more characters. What behaves differently:
+
+* A stack dragged over more slots than it has items stops at one each; it used to take them all back.
+* GUI scale above 100 % stops where a container window would be cut off: 150 % in the hand is 4, not 5.
+* Y held while the d-pad steps drops one item in each slot, as it did for the stick.
+* The entity debug row is two lines.
+
+To check by eye: the inventory's player turning and tipping (its pose now comes in `DollPose`'s
+signs), the hurt lean with view bobbing, and both windows' pointer.
 
 ## AlphaCore `8d1862f`, not run on hardware
 

@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 321 modules, 154,251 lines.**
+**26 directories, 330 modules, 154,717 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -24,6 +24,7 @@ weight is, not what is important.
 | `sample_stage.{hpp,cpp}` | 142 | **Where a decoded effect waits between the worker that decoded it and the main thread that hands it to the backend.** The boot used to decode every effect `preloadEffects` names -- 110 samples and 7 MB of PCM against a real resources folder -- on the audio worker and then *join* it, so the first menu waited for all of it: Tremor on an ARM11 plus an SD round trip per file, with a black top screen. |
 | `sound_engine.{hpp,cpp}` | 812 | a1.1.2's SoundManager, above the output seam: it owns the pools, the music counter and the volumes, and it is the one thing the game's frame loop talks to about sound. |
 | `sound_pool.{hpp,cpp}` | 217 | a1.1.2's SoundPool: the name a resource file collapses to, and the uniform draw the music ticker makes from it. |
+| `voice_pick.{hpp,cpp}` | 40 | **Which voice a new effect takes** when a console has a fixed number of them: a free one if there is one, else the one furthest through its sample, which is the one whose end is missed least. |
 | `vorbis_stream.{hpp,cpp}` | 513 | Ogg Vorbis, decoded a packet at a time out of a file that is never fully read. a1.1.2's music is 44100 Hz stereo Vorbis, three to four minutes a track. |
 
 ## `AlphaCore/src/core/block/` -- Block table and registry
@@ -90,16 +91,22 @@ weight is, not what is important.
 | `container_art.{hpp,cpp}` | 391 | **a1.1.2's own container windows**: where the pack's `gui/*.png` goes and where the slots are inside it. |
 | `container_layout.{hpp,cpp}` | 493 | **Where an open container screen's slots are on the bottom screen**, as rectangles in the order `item::ContainerSession` numbers them -- so a touch, a d-pad step and a redraw all name a slot by the same index the click takes. a1.1.2 lays its four screens out in an 176-pixel-wide window with 18-pixel slots and a mouse to point at them (`hx`, `id`, `ea`, `lo`). |
 | `creative_layout.{hpp,cpp}` | 248 | **Where the Creative palette's window puts things, and where its cursor goes next.** The arithmetic behind platform/cafe/creative.hpp, in core for exactly the reason container_art.hpp and container_layout.hpp are: it decides outcomes, it needs no GPU, and a host test can reach it here. |
+| `gui_scale.hpp` | 40 | **How many screen pixels one GUI pixel is**: a1.1.2's `ScaledResolution`, and the GUI scale setting on top of it (settings/settings_file.hpp, a percentage of what the original would pick). |
+| `hold_chord.hpp` | 48 | **A button that does one thing alone and another with a second button.** The debug menu opens on two buttons held together, and on the Wii U one of the two (`-`) already swaps the screens. |
 | `item_icon.{hpp,cpp}` | 666 | What one item looks like in a slot: a flat sprite for most things, and a **cube seen from the corner** for anything that is a plain block. |
+| `overlay_effects.{hpp,cpp}` | 72 | The two moving parts of `GuiIngame`'s overlay that are arithmetic rather than drawing: how dark the vignette is this frame, and how far a picked-up stack's icon has popped. |
 | `paint.{hpp,cpp}` | 369 | Drawing into a software framebuffer: the bottom screen's UI, and the arrow that marks a player on the map. |
-| `player_doll.{hpp,cpp}` | 277 | The player in the inventory, drawn on the CPU onto a software page. a1.1.2 draws the player in its inventory window (`GuiInventory`), turned toward the mouse and lit with `RenderHelper.enableStandardItemLighting`. |
+| `player_doll.{hpp,cpp}` | 293 | The player in the inventory, drawn on the CPU onto a software page. a1.1.2 draws the player in its inventory window (`GuiInventory`), turned toward the mouse and lit with `RenderHelper.enableStandardItemLighting`. |
 | `progress.{hpp,cpp}` | 255 | The two pictures the game draws while the player is waiting: a bar that fills, and the square that shows a world being made one chunk at a time. |
 | `record_message.{hpp,cpp}` | 107 | **"Now playing: C418 - 13"** -- `GuiIngame`'s record message, which a jukebox sets through `RenderGlobal.playRecord` and the overlay draws over the hotbar. |
 | `settings_list.{hpp,cpp}` | 122 | **Where the rows of a settings screen go**: a list of buttons in groups, a few pixels of extra space between one group and the next, and a window over it that scrolls to keep the cursor in view. |
 | `sign_editor.{hpp,cpp}` | 514 | **The sign editor**: the screen a freshly placed sign puts up, in the shape Legacy Console Edition gives it -- "Edit sign message:", the board itself with the four lines on it, a `>` and `<` at the board's edges on the line the cursor is on, and a Done button at the foot of the screen. |
+| `smooth_scroll.hpp` | 41 | **A stick that scrolls a list by rows, smoothly.** Rows a second follow the tilt; the part of a row not yet moved is kept between frames, and a scroll bar's thumb can ride it (`fraction`) so it moves while the rows still step. |
+| `stack_drag.{hpp,cpp}` | 188 | **Dragging a stack across the slots of a container screen**, with a pad or a finger, as later versions of the game let a mouse do. |
 | `stick_cursor.{hpp,cpp}` | 148 | A thumbstick read as a d-pad: which way it is pushed, and when that counts as another press. |
-| `stick_pointer.{hpp,cpp}` | 151 | A thumbstick read as a pointer over a container window. |
+| `stick_pointer.{hpp,cpp}` | 162 | A thumbstick read as a pointer over a container window. |
 | `text.{hpp,cpp}` | 160 | **Text in a pack's font, drawn into a software surface**: the tooltips on the bottom screen under the menu's settings lists. |
+| `version_dot.hpp` | 48 | **The dot on a world or a pack from another version of the game**: red for an older one, green for a newer one, as pixels for a port to draw with its own rectangles. |
 
 ## `AlphaCore/src/core/io/` -- Filesystem abstraction
 
@@ -194,8 +201,9 @@ weight is, not what is important.
 | Module | Lines | What it is |
 |---|--:|---|
 | `camera.hpp` | 34 | Where the player's eye is this frame and which way it looks, as the session hands it to a renderer and to the network: plain numbers, no matrices. |
-| `debug_commands.{hpp,cpp}` | 122 | **The debug menu's commands that need arithmetic**, kept apart from `Game` so the host tests can reach them: the time a "Set Time" row moves the clock to, and the three coordinates the Teleport row reads out of a typed line. |
-| `entities.{hpp,cpp}` | 941 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
+| `debug_commands.{hpp,cpp}` | 158 | **The debug menu's commands that need arithmetic**, kept apart from `Game` so the host tests can reach them: the time a "Set Time" row moves the clock to, and the three coordinates the Teleport row reads out of a typed line. |
+| `debug_overlay.{hpp,cpp}` | 154 | **The debug menu's rows over the world**, as text: where the player is, what is alive, and what the frame and the memory pools look like. |
+| `entities.{hpp,cpp}` | 957 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
 | `game.{hpp,cpp}` | 2721 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `guest_play.{hpp,cpp}` | 403 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `host_play.{hpp,cpp}` | 1230 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
@@ -204,6 +212,7 @@ weight is, not what is important.
 | `online.{hpp,cpp}` | 575 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
 | `session_link.hpp` | 66 | What a session runs over, whichever radio that turns out to be. |
+| `view_matrix.{hpp,cpp}` | 193 | A `Camera` turned into matrices, for a renderer whose clip space is GL's (-w <= z <= w): row-major `Mat4`, clip = M * p. |
 
 ## `AlphaCore/src/core/preview/`
 
@@ -231,6 +240,7 @@ weight is, not what is important.
 | `entity_view.hpp` | 131 | Whether the camera can see a thing an entity builder is about to pay for. a1.1.2 tests every entity against the view before drawing it (`e.class`, a method of another original class on the entity's box). |
 | `falling_block_mesh.{hpp,cpp}` | 191 | **A falling block as geometry** -- `RenderFallingSand.doRender`, which is one call to `RenderBlocks.renderBlockFallingSand` and nothing else. |
 | `fire_overlay.{hpp,cpp}` | 149 | **The flames over the screen while the player is burning** -- `ItemRenderer`'s method, the fire half of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which `renderHand` (`EntityRenderer`'s method) calls straight after the held item whenever the player's `aT` -- the fire counter, `PlayerVitals::fire` -- is above zero. |
+| `guest_fog.hpp` | 40 | **A guest's fog ends where the ground it has been sent does.** A host sends columns nearest first, as fast as its link allows, so on a guest the fog follows the largest complete ring (`WorldStreamer::completeRadius`) instead of the render distance: it opens as columns arrive and closes in when the player outruns them. |
 | `held_item.{hpp,cpp}` | 880 | **What is in your hand, in the bottom right of the top screen** -- `ItemRenderer`, which is `ItemRenderer`, and the last thing `EntityRenderer.renderWorld` draws before the GUI. |
 | `horizon.{hpp,cpp}` | 365 | Hills hide what is behind them -- the half of occlusion the visibility graph cannot see. |
 | `hud_mesh.{hpp,cpp}` | 258 | **The hearts, the armour row and the air bubbles** -- the Survival half of `GuiIngame`'s method, GuiIngame's overlay, as quads on the top screen. |
@@ -286,7 +296,7 @@ weight is, not what is important.
 | `shadow_image.{hpp,cpp}` | 76 | **`shadow.png`, the disc an entity's shadow is stamped from.** At the root of the pack; a1.1.2's is 64 x 64, a hard-edged opaque circle -- the softness of a shadow is per-quad alpha (core/render/shadow_mesh.hpp), not the picture. |
 | `skin_list.{hpp,cpp}` | 365 | **Which player skins the card has**, for the Skins screen. |
 | `snow_image.{hpp,cpp}` | 80 | **`snow.png`, the picture the falling snow is drawn from.** `EntityRenderer.renderSnow` (a1.1.2_01: `iq.h(F)V`) binds `/snow.png` and draws a column of two crossed quads over every cell around the camera in a world that rolled `SnowCovered`. |
-| `splash_text.{hpp,cpp}` | 82 | Splash texts: the yellow one-liners on the title screen. a1.1.2 keeps them in `title/splashes.txt`, one per line, inside the jar -- so a texture pack carries them at the same path and the jar importer copies that file across unchanged. |
+| `splash_text.{hpp,cpp}` | 111 | Splash texts: the yellow one-liners on the title screen. a1.1.2 keeps them in `title/splashes.txt`, one per line, inside the jar -- so a texture pack carries them at the same path and the jar importer copies that file across unchanged. |
 | `texture_fx.{hpp,cpp}` | 365 | The tiles a1.1.2 **generates** instead of reading out of terrain.png. |
 | `tile_alpha.{hpp,cpp}` | 76 | Which tiles of a terrain atlas have holes: texels a1.1.2's alpha test drops. |
 | `tiled.hpp` | 116 | Where a texel lands in a PICA texture. |
@@ -362,7 +372,7 @@ weight is, not what is important.
 | `tile_entity.{hpp,cpp}` | 408 | **The `TileEntities` list, modelled rather than preserved** -- `ic`, and the four subclasses a1.1.2 registers. |
 | `view_fog.{hpp,cpp}` | 118 | **What the fog does when the player's head is in water or lava**, and the fog brightness that dims it every other time -- the two parts of `EntityRenderer` that `daylight.hpp`'s viewFogColour leaves out. |
 | `world_format.{hpp,cpp}` | 83 | Which of the two on-disk shapes a world folder is in. |
-| `world_list.{hpp,cpp}` | 465 | The saves folder as a list, for the world-select screen. |
+| `world_list.{hpp,cpp}` | 500 | The saves folder as a list, for the world-select screen. |
 | `world_peek.{hpp,cpp}` | 471 | **Reading a world without opening it**: its level and its chunks, and never one byte written back. |
 | `world_transfer.{hpp,cpp}` | 400 | A world, flattened into files that can cross a link, and the staging directory the far end assembles one in. |
 
@@ -434,30 +444,29 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3615 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
-| `audio.{hpp,cpp}` | 557 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
+| `app.{hpp,cpp}` | 3531 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `audio.{hpp,cpp}` | 550 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `clock.hpp` | 36 | The console's clocks. |
-| `container.{hpp,cpp}` | 1225 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
-| `creative.{hpp,cpp}` | 814 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
-| `debug_stats.{hpp,cpp}` | 315 | The debug overlay's switches and the one thing behind them that needs a machine to ask: the performance readout. |
+| `container.{hpp,cpp}` | 1067 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
+| `creative.{hpp,cpp}` | 771 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
+| `debug_stats.{hpp,cpp}` | 298 | The one thing behind the debug overlay's switches that needs a machine to ask: the performance readout. |
 | `gpu.{hpp,cpp}` | 1433 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
-| `gui_draw.{hpp,cpp}` | 521 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
+| `gui_draw.{hpp,cpp}` | 493 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
 | `gui_sheets.{hpp,cpp}` | 353 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
-| `hud.{hpp,cpp}` | 384 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
+| `hud.{hpp,cpp}` | 376 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
 | `input.{hpp,cpp}` | 451 | The controls, as the rest of the platform layer reads them: one snapshot per frame of the buttons, the sticks and the touch screen. |
 | `keyboard.{hpp,cpp}` | 101 | The Switch's own on-screen keyboard (libnx's swkbd applet), for the text rows -- Create World's name and seed, the server address, the chat line, a sign line. |
 | `local_link.{hpp,cpp}` | 717 | The console's half of a local session: the Switch's own local wireless (LDN), the beacon a host puts on the air, and the frames the link layer talks through. |
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4566 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
-| `menu_preview.{hpp,cpp}` | 1774 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
+| `menu.{hpp,cpp}` | 4529 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu_preview.{hpp,cpp}` | 1781 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 330 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
-| `renderer.{hpp,cpp}` | 2812 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
+| `renderer.{hpp,cpp}` | 2794 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
 | `user.{hpp,cpp}` | 317 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
-| `view.hpp` | 148 | Camera matrices for the Wii U renderer: row-major mc::Mat4 (clip = M * p), GL clip space (-w <= z <= w), which is GX2's default and what the frustum is built against (ClipRange::NegativeOneToOne). |
 | `worker.{hpp,cpp}` | 180 | Where each background thread runs on the Switch. |
 

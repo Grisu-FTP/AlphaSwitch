@@ -124,11 +124,6 @@ public:
     // drawing it here -- `gui::ChatLog` wraps at a1.1.2's 320 GUI pixels.
     const u8* fontWidths() const { return fontWidths_; }
 
-    static void scaledResolution(int width, int height, int* scale, int* scaledWidth,
-                                 int* scaledHeight);
-    // The scale `open` will use: a1.1.2's, times `scalePercent`, rounded to whole device pixels.
-    static int scaleFor(int width, int height, int scalePercent);
-
 private:
     mesh::DetailVertex* reserve(List* list, const Texture* texture, Blend blend, int vertices);
     void glyphs(List* list, int x, int y, std::string_view str, u32 argb, bool shadowPass,

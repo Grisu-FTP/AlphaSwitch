@@ -8,7 +8,10 @@
 #include "core/diag/section_timer.hpp"
 #include "core/diag/self_check.hpp"
 #include "core/entity/player_vitals.hpp"
+#include "core/gui/gui_scale.hpp"
+#include "core/gui/player_doll.hpp"
 #include "core/item/use.hpp"
+#include "core/play/debug_commands.hpp"
 #include "core/settings/sensitivity.hpp"
 #include "core/net/player_skin.hpp"
 #include "core/texture/atlas_image.hpp"
@@ -2173,7 +2176,7 @@ void App::frame(float dt)
             break;
         case MenuResult::SettingsChanged:
             applyLook();
-            hud_->setIconScale(GuiDraw::scaleFor(tvWidth_, tvHeight_, settings_.guiScale));
+            hud_->setIconScale(gui::guiScaleFor(tvWidth_, tvHeight_, settings_.guiScale));
             gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
                           settings_.handheldFpsLimit);
             if (sound_ != nullptr) {
@@ -2648,25 +2651,13 @@ void App::frame(float dt)
         budget.clockNanos = &monotonicNanos;
     }
     streamer_->update(*chunks_, cx, cz, budget);
-    // **A guest's fog ends where the ground it has been sent does.** The host
-    // sends nearest-first at the pace its link allows, so the fog follows the
-    // largest complete ring instead of the render distance setting: it opens up
-    // as columns arrive and closes in if the player outruns them. A ring's
-    // meshes need the ring beyond it, hence one less -- unless that is as far as
-    // the server sends at all. Eased, because the ring grows in whole chunks.
+    // A guest's fog ends where the ground it has been sent does:
+    // core/render/guest_fog.hpp.
     if (streamer_->remote()) {
         const int limit = std::min(meshDistance(), streamer_->serverViewRadius());
-        const int complete = streamer_->completeRadius(limit);
-        const float target = complete >= limit ? float(limit) : float(std::max(complete - 1, 2));
-        if (fogChunks_ <= 0.0f) {
-            fogChunks_ = target;  // a world just opened: no fade from nothing
-        } else {
-            const float rate = target > fogChunks_ ? 1.5f : 4.0f;  // chunks/s per chunk of gap
-            fogChunks_ += (target - fogChunks_) * std::min(1.0f, dt * rate);
-        }
-        renderer_->setFogChunks(fogChunks_);
-    } else if (fogChunks_ != 0.0f) {
-        fogChunks_ = 0.0f;
+        renderer_->setFogChunks(guestFog_.step(limit, streamer_->completeRadius(limit), dt));
+    } else {
+        guestFog_.reset();
         renderer_->setFogChunks(0.0f);
     }
     // **The Autosave option's timer, which nothing here ever ticked.** The
@@ -2771,7 +2762,7 @@ void App::refreshDisplay()
     tvWidth_ = gfx::width();
     tvHeight_ = gfx::height();
     tvAspect_ = float(tvWidth_) / float(tvHeight_);
-    hud_->setIconScale(GuiDraw::scaleFor(tvWidth_, tvHeight_, settings_.guiScale));
+    hud_->setIconScale(gui::guiScaleFor(tvWidth_, tvHeight_, settings_.guiScale));
     if (renderer_ != nullptr) {
         renderer_->setViewportHeight(tvHeight_);
     }
@@ -2804,25 +2795,16 @@ void App::drawInventoryPlayer()
     texture::skinOrigin(texture::EntitySkin::Player, &pageX, &pageY);
     MenuPreview::PlayerPose pose;
     pose.ageTicks = float(tickCount_) + partial_;
-    // **`lo`'s mouse-follow, with the pointer, the last touch or the selected slot as the mouse**: the offset
-    // from (51, 25) -- the head -- goes through `atan(d / 40)`, and the body
-    // turns 20 degrees of it towards the pointer while the head tips 20 degrees
-    // of the vertical. (The window's own placement above is `lo`'s too.)
+    // **`lo`'s mouse-follow**, with the pointer, the last touch or the selected
+    // slot as the mouse, measured from (51, 25) -- the head. See `gui::poseTowards`.
     int slotX = 0, slotY = 0;
     if (container_->lookTarget(&slotX, &slotY)) {
-        constexpr float kToRadians = 3.14159265f / 180.0f;
-        const float dx = float(slotX - kFootX);
-        const float dy = float(slotY - (kFootY - 50));
-        // The jar sets `renderYawOffset = atan(f/40)*20`, `rotationYaw = atan(f/40)*40` and
-        // `rotationPitch = -atan(g/40)*20`, so the head turns 20 degrees more than the body (it
-        // is `rotationYaw - renderYawOffset`, in the model's own -Y sense), and the whole figure is
-        // tipped `-atan(g/40)*20` degrees about the feet's X axis before it is drawn.
-        const float turn = std::atan(dx / 40.0f) * 20.0f;
-        const float lean = std::atan(dy / 40.0f) * 20.0f;
-        pose.bodyYaw = turn * kToRadians;
-        pose.headYaw = -turn;
-        pose.headPitch = lean;
-        pose.tilt = lean * kToRadians;
+        const gui::DollPose towards =
+            gui::poseTowards(float(slotX - kFootX), float(slotY - (kFootY - 50)));
+        pose.bodyYaw = towards.bodyYaw;
+        pose.headYaw = towards.headYaw;
+        pose.headPitch = towards.headPitch;
+        pose.tilt = towards.tilt;
     }
     // **What the player is wearing**, helmet first: `armorInventory[3 - slot]`.
     if (game_ != nullptr) {
@@ -2848,27 +2830,11 @@ void App::drawInventoryPlayer()
 
 void App::runDebugCommand(u32 trigger)
 {
-    const DebugCommand command = menu_->takeDebugCommand();
-    if (command.kind == DebugCommand::Kind::None) {
+    const play::debug::Command command = menu_->takeDebugCommand();
+    if (command.kind == play::debug::Command::Kind::None) {
         return;
     }
-    bool done = false;
-    if (game_ != nullptr) {
-        switch (command.kind) {
-        case DebugCommand::Kind::SpawnMob:
-            done = game_->debugSpawnMob(command.mob);
-            break;
-        case DebugCommand::Kind::Teleport:
-            done = game_->debugTeleport(command.x, command.y, command.z);
-            break;
-        case DebugCommand::Kind::SetTime:
-            done = game_->debugSetTimeOfDay(command.timeOfDay);
-            break;
-        case DebugCommand::Kind::None:
-            break;
-        }
-    }
-    if (!done) {
+    if (game_ == nullptr || !play::debug::apply(*game_, command)) {
         menu_->setMessage(game_ != nullptr && game_->remote()
                               ? "Not in a world played through a server."
                               : "That did not work here.");
@@ -2881,90 +2847,41 @@ void App::runDebugCommand(u32 trigger)
 
 void App::buildDebugRows(GuiDraw::List* list, int top)
 {
-    constexpr u32 kWhite = 0xFFFFFFFFu;
-    char line[96];
-    int y = top;
-    const auto row = [&]() {
-        gui_->text(list, 2, y, line, kWhite);
-        y += kDebugRowPitch;
-    };
-
+    play::debug::Lines lines;
     if (debugOptions_.coordinates) {
-        const play::Camera c = game_->camera(partial_);
-        std::snprintf(line, sizeof(line), "XYZ: %.2f / %.2f / %.2f", c.x, c.y, c.z);
-        row();
+        play::debug::addCoordinates(&lines, game_->camera(partial_));
     }
     if (debugOptions_.entities) {
-        const play::EntityStats live = game_->entityStats();
-        std::snprintf(line, sizeof(line),
-                      "Entities: %d (%d animals, %d monsters, %d drops, %d vehicles) +%d particles",
-                      live.animals + live.monsters + live.drops + live.vehicles, live.animals,
-                      live.monsters, live.drops, live.vehicles, live.particles);
-        row();
+        play::debug::addEntities(&lines, game_->entityStats());
     }
     if (debugOptions_.performance) {
         debugStats_.update(monotonicNanos());
         const DebugStats::Snapshot& s = debugStats_.snapshot();
-        if (s.fps >= 0.0f) {
-            std::snprintf(line, sizeof(line), "FPS: %.1f", double(s.fps));
+        if (debugStats_.fps() >= 0.0f) {
+            lines.add("FPS: %.1f", double(debugStats_.fps()));
         } else {
-            std::snprintf(line, sizeof(line), "FPS: ...");
+            lines.add("FPS: ...");
         }
-        row();
         for (int core = 0; core < DebugStats::kCores; ++core) {
             if (s.cpu[core] >= 0) {
-                std::snprintf(line, sizeof(line), "CPU %d: %d%%", core, s.cpu[core]);
+                lines.add("CPU %d: %d%%", core, s.cpu[core]);
             } else {
-                std::snprintf(line, sizeof(line), "CPU %d: n/a", core);
+                lines.add("CPU %d: n/a", core);
             }
-            row();
         }
-        if (s.ramTotal != 0) {
-            std::snprintf(line, sizeof(line), "RAM (heap): %u / %u MB (%u%%)",
-                          unsigned(s.ramUsed >> 20), unsigned(s.ramTotal >> 20),
-                          unsigned(u64(s.ramUsed) * 100 / s.ramTotal));
-        } else {
-            std::snprintf(line, sizeof(line), "RAM: n/a");
-        }
-        row();
-        // **The pools the heap is shared out into**, each against its cap.
-        constexpr double kMb = 1.0 / (1024.0 * 1024.0);
-        if (chunks_ != nullptr) {
-            const render::VboPool::Stats& pool = chunks_->pool().stats();
-            std::snprintf(line, sizeof(line),
-                          "  Meshes: %.1f used, %.1f held / %.1f MB budget (%d sections)",
-                          double(pool.resident) * kMb, double(pool.reserved) * kMb,
-                          double(livePlan_.meshBudgetBytes) * kMb, pool.residents);
-            row();
-            // **What the visibility walk did this frame**: how many sections it
-            // reached, how many the frustum and the horizon turned away, and
-            // how many were drawn. A hill that costs core 0 should show up as
-            // `drawn` jumping while `horizon` stays at zero.
-            const render::ChunkRenderer::FrameStats& walk = chunks_->frameStats();
-            std::snprintf(line, sizeof(line),
-                          "  Walk: %d reached, %d frustum, %d horizon, %d drawn",
-                          walk.sectionsVisited, walk.rejectedByFrustum, walk.rejectedByHorizon,
-                          walk.drawn);
-            row();
-        }
-        if (streamer_ != nullptr) {
-            const render::WorldStreamer::Stats& st = streamer_->stats();
-            std::snprintf(line, sizeof(line), "  Columns: %.1f / %.1f MB (%d resident)",
-                          double(st.blockBytes) * kMb, double(livePlan_.columnBudgetBytes) * kMb,
-                          st.columnsResident);
-            row();
-            std::snprintf(line, sizeof(line),
-                          "  Chunk cache: clean %.1f / %.1f MB, dirty %.1f / %.1f MB",
-                          double(st.io.cleanBytes) * kMb, double(livePlan_.cleanCacheBytes) * kMb,
-                          double(st.io.dirtyBytes) * kMb, double(st.io.dirtyCapBytes) * kMb);
-            row();
+        play::debug::addHeap(&lines, s.ramUsed, s.ramTotal);
+        if (chunks_ != nullptr && streamer_ != nullptr) {
+            play::debug::addPools(&lines, chunks_->pool().stats(), chunks_->frameStats(),
+                                  streamer_->stats(), livePlan_);
         }
         if (s.gpu >= 0) {
-            std::snprintf(line, sizeof(line), "GPU: %d%%", s.gpu);
+            lines.add("GPU: %d%%", s.gpu);
         } else {
-            std::snprintf(line, sizeof(line), "GPU: n/a");
+            lines.add("GPU: n/a");
         }
-        row();
+    }
+    for (int i = 0; i < lines.count(); ++i) {
+        gui_->text(list, 2, top + i * kDebugRowPitch, lines[i], 0xFFFFFFFFu);
     }
 }
 
@@ -3012,10 +2929,7 @@ void App::draw()
         hudState.record = &game_->recordMessage();
         hudState.showCrosshair = !game_->thirdPerson();
         if (settings_.vignette) {
-            // `GuiIngame`'s method: 1 - brightness, clamped, eased per frame.
-            const float target = std::min(1.0f, std::max(0.0f, 1.0f - game_->eyeBrightness()));
-            vignetteLevel_ = float(double(vignetteLevel_) + double(target - vignetteLevel_) * 0.01);
-            hudState.vignette = vignetteLevel_;
+            hudState.vignette = vignette_.step(game_->eyeBrightness());
         }
         hudState.inventory = &game_->inventory();
         hudState.inventorySerial = game_->inventorySerial();

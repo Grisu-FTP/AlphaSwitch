@@ -2,12 +2,12 @@
 #include <chrono>
 #include <cmath>
 
+#include "core/gui/version_dot.hpp"
 #include "core/net/server_list.hpp"
-#include "core/play/debug_commands.hpp"
 #include "core/settings/sensitivity.hpp"
 #include "core/texture/background.hpp"
+#include "core/texture/splash_text.hpp"
 #include "platform/port/about.hpp"
-#include "core/util/game_version.hpp"
 #include "core/util/java_random.hpp"
 #include "core/texture/atlas_image.hpp"
 #include "core/util/seed_text.hpp"
@@ -330,50 +330,14 @@ void formatBytes(u64 bytes, char* out, usize size)
     }
 }
 
-// "12 Sep 2010", or "never" for a world that has none.
-// -1 for something saved by an older version than this build, 1 for a newer
-// one, 0 for the same version or no record at all (nothing worth a dot).
-i8 versionMarkFor(const std::string& recorded)
-{
-    const int order = compareToGameVersion(recorded);
-    return order == kVersionUnknown ? i8(0) : i8(order);
-}
-
-constexpr int kDotSize = 8;
 constexpr int kDotGap = 6;  // between the dot and whatever is left of it
 
-// A version dot, 8x8 in the menu's own pixel scale: a dark outline, a flat
-// body, a light pixel cluster top-left and a shade along the bottom-right, the
-// way the game shades its dyes and redstone. Red is older, green is newer.
+// A version dot in the menu's own pixel scale: `gui::versionDotPixel`'s picture.
 void drawVersionDot(GuiDraw& gui, GuiDraw::List* list, int x, int y, int mark)
 {
-    // O outline, H highlight, B body, D shade.
-    static const char* const kShape[kDotSize] = {
-        "..OOOO..",
-        ".OHHBBO.",
-        "OHHBBBBO",
-        "OHBBBBDO",
-        "OBBBBBDO",
-        "OBBBBDDO",
-        ".ODDDDO.",
-        "..OOOO..",
-    };
-    const bool red = mark < 0;
-    const u32 body = red ? 0xFFC82828u : 0xFF38B038u;
-    const u32 light = red ? 0xFFFF7A7Au : 0xFF8CF08Cu;
-    const u32 shade = red ? 0xFF7A1212u : 0xFF166016u;
-    constexpr u32 kDotOutline = 0xFF141414u;
-
-    for (int row = 0; row < kDotSize; ++row) {
-        for (int col = 0; col < kDotSize; ++col) {
-            u32 colour = 0;
-            switch (kShape[row][col]) {
-                case 'O': colour = kDotOutline; break;
-                case 'H': colour = light; break;
-                case 'B': colour = body; break;
-                case 'D': colour = shade; break;
-                default: break;
-            }
+    for (int row = 0; row < gui::kVersionDotSize; ++row) {
+        for (int col = 0; col < gui::kVersionDotSize; ++col) {
+            const u32 colour = gui::versionDotPixel(mark, col, row);
             if (colour != 0) {
                 gui.fill(list, x + col, y + row, 1, 1, colour);
             }
@@ -381,6 +345,7 @@ void drawVersionDot(GuiDraw& gui, GuiDraw::List* list, int x, int y, int mark)
     }
 }
 
+// "12 Sep 2010", or "never" for a world that has none.
 std::string whenLabel(i64 millis)
 {
     if (millis <= 0) {
@@ -666,7 +631,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         for (usize i = 0; i < worlds_.size(); ++i) {
             Row row{kWorldFirst + int(i), worlds_[i].name, whenLabel(worlds_[i].lastPlayed), true,
                     1, true};
-            row.versionMark = versionMarkFor(worlds_[i].savedIn);
+            row.versionMark = i8(gui::versionMark(worlds_[i].savedIn));
             out->push_back(std::move(row));
         }
         break;
@@ -824,7 +789,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
             }
             const bool inUse = packs_[i].name == settings_->texturePack;
             Row row{kPackFirst + int(i), packs_[i].name, inUse ? "in use" : "", true, 0, true};
-            row.versionMark = versionMarkFor(packs_[i].gameVersion);
+            row.versionMark = i8(gui::versionMark(packs_[i].gameVersion));
             out->push_back(std::move(row));
         }
         button(kPackImport, "Import from a .jar...", true, 1);
@@ -1457,23 +1422,8 @@ void Menu::applyEdit(const std::string& text)
         }
     } else if (edit_ == Edit::RenameWorld) {
         const std::string name = sanitizeWorldName(text);
-        const std::string target = world::worldPath(savesDir_, name);
-        if (!name.empty() && name != selectedName_ && !fs_->exists(target.c_str())) {
-            sizeScan_.cancel();
-            quiescePreview(selectedDir_);
-            if (preview_ != nullptr) {
-                preview_->forgetWorld(selectedDir_);
-            }
-            if (fs_->rename(selectedDir_.c_str(), target.c_str())) {
-                selectedName_ = chosenName_ = name;
-                selectedDir_ = chosenPath_ = target;
-                refreshWorlds();
-            } else {
-                message_ = "Could not rename the world.";
-            }
-            sizeScan_.start(*fs_, selectedDir_);
-        } else if (!name.empty() && name != selectedName_) {
-            message_ = "A world with that name exists.";
+        if (!name.empty() && name != selectedName_) {
+            renameSelected(name);
         }
     } else if (edit_ == Edit::ImportWorldName) {
         const std::string name = sanitizeWorldName(text);
@@ -1516,12 +1466,10 @@ void Menu::applyEdit(const std::string& text)
         chat_ = text;
     } else if (edit_ == Edit::Teleport) {
         teleportText_ = text;
-        play::debug::TeleportTarget target;
-        if (play::debug::parseTeleport(text, &target)) {
-            debugCommand_.kind = DebugCommand::Kind::Teleport;
-            debugCommand_.x = target.x;
-            debugCommand_.y = target.y;
-            debugCommand_.z = target.z;
+        play::debug::Command command;
+        command.kind = play::debug::Command::Kind::Teleport;
+        if (play::debug::parseTeleport(text, &command.target)) {
+            debugCommand_ = command;
         } else if (!text.empty()) {
             message_ = "Type three numbers: x y z, like 10 50 1000.";
         }
@@ -2730,8 +2678,8 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::EditText;
     case kDebugDay:
     case kDebugNight:
-        debugCommand_ = DebugCommand{};
-        debugCommand_.kind = DebugCommand::Kind::SetTime;
+        debugCommand_ = play::debug::Command{};
+        debugCommand_.kind = play::debug::Command::Kind::SetTime;
         debugCommand_.timeOfDay = id == kDebugDay ? play::debug::kDayTime
                                                   : play::debug::kNightTime;
         return MenuResult::DebugCommand;
@@ -2763,8 +2711,8 @@ MenuResult Menu::activate(int id, int step)
     }
 
     if (id >= kDebugMobFirst && id < kDebugMobFirst + entity::kMobTypeCount) {
-        debugCommand_ = DebugCommand{};
-        debugCommand_.kind = DebugCommand::Kind::SpawnMob;
+        debugCommand_ = play::debug::Command{};
+        debugCommand_.kind = play::debug::Command::Kind::SpawnMob;
         debugCommand_.mob = entity::MobType(id - kDebugMobFirst);
         return MenuResult::DebugCommand;
     }
@@ -3273,12 +3221,11 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             // between 1.7 and 1.8 times a size that fits the string into 100 + 32 units.
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                 std::chrono::steady_clock::now().time_since_epoch()).count();
-            const float t = float(ms % 1000) / 1000.0f * 6.2831853f;
-            float f = 1.8f - std::fabs(std::sin(t) * 0.1f);
-            f = f * 100.0f / float(gui.textWidth(splash_) + 32);
             const float logoHalf = float(gui.textWidth(kAppName) * 3) * 0.5f;
             gui.transformedText(list, float(w) * 0.5f + logoHalf - 16.0f, 54.0f, splash_,
-                                0xFFFFFF00u, f, -20.0f);
+                                texture::kSplashColour,
+                                texture::splashScale(ms, gui.textWidth(splash_)),
+                                texture::kSplashDegrees);
         }
         // **Bottom right says DEBUG while the section timer is really running**:
         // a -DPROFILE=ON build *and* `sdmc:/alpha/debug/profile` found at
@@ -3595,7 +3542,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             // that ran straight under "in use".
             const int textY = y + (rowHeight - 8) / 2;
             // The version dot takes the right end; the value moves left of it.
-            const int markRoom = row.versionMark != 0 ? kDotSize + kDotGap : 0;
+            const int markRoom = row.versionMark != 0 ? gui::kVersionDotSize + kDotGap : 0;
             const int valueRoom = rowWidth - kSettingsValueX - 10 - markRoom;
             const int valueWidth = std::min(gui.textWidth(row.value), valueRoom);
             const int valueX = x + rowWidth - 10 - markRoom - valueWidth;
@@ -3610,7 +3557,8 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
                             kInkDim);
         }
         if (row.versionMark != 0) {
-            drawVersionDot(gui, list, x + rowWidth - 10 - kDotSize, y + (rowHeight - kDotSize) / 2,
+            drawVersionDot(gui, list, x + rowWidth - 10 - gui::kVersionDotSize,
+                           y + (rowHeight - gui::kVersionDotSize) / 2,
                            row.versionMark);
         }
         y += pitch;
@@ -3859,15 +3807,38 @@ void Menu::runConvert(ConvertFrame frame, void* context)
                    : std::string(world::format::describeConvertResult(result));
 }
 
+// Nothing may hold the world open, or be reading it, while its folder moves:
+// the size scan and the preview both have its old path.
+void Menu::renameSelected(const std::string& name)
+{
+    sizeScan_.cancel();
+    quiescePreview(selectedDir_);
+    if (preview_ != nullptr) {
+        preview_->forgetWorld(selectedDir_);
+    }
+    switch (world::renameWorld(*fs_, savesDir_, name, &selectedDir_)) {
+    case world::RenameResult::Renamed:
+        selectedName_ = chosenName_ = name;
+        chosenPath_ = selectedDir_;
+        refreshWorlds();
+        break;
+    case world::RenameResult::Taken:
+        message_ = "A world with that name exists.";
+        break;
+    case world::RenameResult::Failed:
+        message_ = "Could not rename the world.";
+        break;
+    case world::RenameResult::Same:
+        break;
+    }
+    sizeScan_.start(*fs_, selectedDir_);
+}
+
 void Menu::pickSplash()
 {
-    splash_.clear();
-    if (!splashes_.empty()) {
-        static u32 counter = 0;
-        JavaRandom rng(i64(std::chrono::steady_clock::now().time_since_epoch().count())
-                             + i64(++counter));
-        splash_ = splashes_[usize(rng.nextInt(i32(splashes_.size())))];
-    }
+    const std::string* splash = texture::pickSplash(
+        splashes_, i64(std::chrono::steady_clock::now().time_since_epoch().count()));
+    splash_ = splash != nullptr ? *splash : std::string();
 }
 
 void Menu::setSplashes(std::vector<std::string> splashes)

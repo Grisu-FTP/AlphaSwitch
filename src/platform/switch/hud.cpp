@@ -1,6 +1,7 @@
 #include "platform/switch/hud.hpp"
 
 #include "core/gui/item_icon.hpp"
+#include "core/gui/overlay_effects.hpp"
 #include "core/item/registry.hpp"
 #include "core/texture/atlas_image.hpp"
 #include "core/gui/paint.hpp"
@@ -215,19 +216,10 @@ void Hud::build(GuiDraw& gui, GuiDraw::List* list, const HudState& state) const
         }
         const int x = centre - 90 + slot * 20 + 2;
         const int y = h - 16 - 3;
-        // **The pickup pop**: `GuiIngame.renderSlot` scales the icon by
-        // (1/f, (f+1)/2) about (x+8, y+12), f = 1 + (animationsToGo - partial)/5.
-        int qx = x, qy = y, qw = kIconUnits, qh = kIconUnits;
-        const float pop = float(stack.animationsToGo) - state.partial;
-        if (pop > 0.0f) {
-            const float f = 1.0f + pop / 5.0f;
-            const float sx = 1.0f / f, sy = (f + 1.0f) * 0.5f;
-            qx = int(std::lround(float(x + 8) - 8.0f * sx));
-            qy = int(std::lround(float(y + 12) - 12.0f * sy));
-            qw = int(std::lround(float(kIconUnits) * sx));
-            qh = int(std::lround(float(kIconUnits) * sy));
-        }
-        gui.quad(list, iconsTexture, GuiDraw::Blend::Alpha, qx, qy, qw, qh,
+        const gui::IconRect icon =
+            gui::pickupPop(float(x), float(y), int(stack.animationsToGo), state.partial);
+        gui.quad(list, iconsTexture, GuiDraw::Blend::Alpha, int(std::lround(icon.x)),
+                 int(std::lround(icon.y)), int(std::lround(icon.w)), int(std::lround(icon.h)),
                  slot * cell, 0, cell, cell, iconsTexture->width(), iconsTexture->height());
         if (stack.count > 1) {
             char text[8];

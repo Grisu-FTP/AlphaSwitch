@@ -5,6 +5,7 @@
 #include "core/diag/section_timer.hpp"
 #include "core/mesh/cube_atlas.hpp"
 #include "core/mesh/vertex.hpp"
+#include "core/play/view_matrix.hpp"
 #include "core/render/arrow_mesh.hpp"
 #include "core/render/boat_mesh.hpp"
 #include "core/render/break_overlay.hpp"
@@ -37,7 +38,6 @@
 #include "core/texture/tile_alpha.hpp"
 #include "core/texture/water_overlay_image.hpp"
 #include "core/world/daylight.hpp"
-#include "platform/switch/view.hpp"
 
 #include "platform/switch/log.hpp"
 #include "platform/switch/shader_sources.hpp"
@@ -46,6 +46,10 @@
 #include <cstring>
 
 namespace mc::nx {
+
+using play::lookView;
+using play::multiply;
+using play::perspective;
 
 namespace {
 
@@ -1162,19 +1166,11 @@ void Renderer::prepareEntities()
 
     // **Shadows**, `Render.renderShadow` for every entity that casts one. Switchable.
     if (shadowsOn_ && scene_.world != nullptr && shadowBuf_.valid()) {
-        render::ShadowScene casters;
-        casters.mobs = scene_.mobs;
-        casters.items = scene_.items;
-        casters.fallingBlocks = scene_.fallingBlocks;
-        casters.primedTnt = scene_.primedTnt;
-        casters.boats = scene_.boats;
-        casters.minecarts = scene_.minecarts;
-        casters.players = scene_.players;
-        casters.self = scene_.self;
         auto* verts = static_cast<mesh::DetailVertex*>(shadowBuf_.write(frameParity_));
         shadowBuf_.wrote(frameParity_,
-                         render::buildShadows(*scene_.world, casters, eyeX_, eyeY_, eyeZ_, ox, oy,
-                                              oz, partial_, verts, shadowBuf_.max(), &view));
+                         render::buildShadows(*scene_.world, play::shadowCasters(scene_), eyeX_,
+                                              eyeY_, eyeZ_, ox, oy, oz, partial_, verts,
+                                              shadowBuf_.max(), &view));
     }
 
     // **Falling snow**, `EntityRenderer.renderSnow`: only in a world that rolled `SnowCovered`.
@@ -1458,29 +1454,15 @@ void Renderer::setCamera(const play::Camera& camera, float aspect)
     // along the view axis, but the loaded chunks are a square whose corners lie
     // up to sqrt(2) times further than its edges, so at a diagonal glance a
     // plane at the edge distance sliced through terrain, even mid-polygon.
-    const float farPlane = float(config_.meshDistance + 1) * 16.0f * 1.4143f;
-    const Mat4 projection = perspective(fovDegrees_, aspect, kNearPlane, farPlane);
+    const Mat4 projection =
+        perspective(fovDegrees_, aspect, kNearPlane, play::farPlaneFor(config_.meshDistance));
     // The lean goes between the projection and the view, which is where GL put
     // it -- outside the camera's own rotation, inside the projection.
-    Mat4 view = lookView(eye, camera.yaw, camera.pitch);
-    Mat4 skyView = lookView(Vec3{}, camera.yaw, camera.pitch);
-    // The jar's order: hurt lean outermost, then the walk's sway, then the look.
-    // **The held item is drawn under the same two** (`EntityRenderer.b(F, I)` calls
-    // hurtCameraEffect and setupViewBobbing too), so they are kept for `drawHeldItem`.
-    handEffect_ = Mat4::identity();
-    if (camera.bobAmplitude != 0.0f || camera.bobTilt != 0.0f) {
-        const Mat4 bob = bobCameraEffect(camera.bobWalk, camera.bobAmplitude, camera.bobTilt);
-        view = multiply(bob, view);
-        skyView = multiply(bob, skyView);
-        handEffect_ = bob;
-    }
-    if (camera.hurtRoll != 0.0f || camera.deathRoll != 0.0f) {
-        const Mat4 lean =
-            hurtCameraEffect(camera.deathRoll, camera.hurtRoll, camera.hurtYaw);
-        view = multiply(lean, view);
-        skyView = multiply(lean, skyView);
-        handEffect_ = multiply(lean, handEffect_);
-    }
+    // **The held item is drawn under the same effects** (`EntityRenderer.b(F, I)`
+    // calls hurtCameraEffect and setupViewBobbing too), so `drawHeldItem` keeps them.
+    handEffect_ = play::cameraEffects(camera);
+    const Mat4 view = multiply(handEffect_, lookView(eye, camera.yaw, camera.pitch));
+    const Mat4 skyView = multiply(handEffect_, lookView(Vec3{}, camera.yaw, camera.pitch));
     viewProjection_ = multiply(projection, view);
     skyViewProjection_ = multiply(projection, skyView);
     frustum_.setFromViewProjection(viewProjection_, ClipRange::NegativeOneToOne);

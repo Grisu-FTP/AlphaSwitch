@@ -1,6 +1,7 @@
 #include "platform/switch/audio.hpp"
 
 #include "core/audio/sound_engine.hpp"
+#include "core/audio/voice_pick.hpp"
 #include "core/util/worker.hpp"
 #include "platform/switch/log.hpp"
 
@@ -360,8 +361,7 @@ void AudioOutBackend::playSample(audio::SampleId id, float gain, float pitch)
     playSamplePanned(id, gain, pitch, 0.0f);
 }
 
-// Picks a voice for a new effect: a free one if there is any, otherwise the one
-// furthest through its sample (the nearest to finishing, so the least missed).
+// Starts an effect on the voice `audio::pickVoice` gives up for it.
 // Caller holds `voiceMutex_`.
 AudioOutBackend::Voice* AudioOutBackend::startVoiceLocked(audio::SampleId id, float gain,
                                                           float pitch, float pan)
@@ -373,21 +373,14 @@ AudioOutBackend::Voice* AudioOutBackend::startVoiceLocked(audio::SampleId id, fl
     if (sample.frames < 2) {
         return nullptr;
     }
-    Voice* chosen = nullptr;
-    double bestProgress = -1.0;
-    for (Voice& v : voices_) {
-        if (v.pcm == nullptr) {
-            chosen = &v;
-            break;
-        }
-        const double progress = v.position / double(v.frames);
-        if (progress > bestProgress) {
-            bestProgress = progress;
-            chosen = &v;
-        }
+    audio::VoiceUse use[kEffectVoices];
+    for (usize i = 0; i < kEffectVoices; ++i) {
+        const Voice& v = voices_[i];
+        use[i].playing = v.pcm != nullptr;
+        use[i].progress = use[i].playing ? float(v.position / double(v.frames)) : 0.0f;
     }
     const float rate = float(sample.sampleRate) * (pitch > 0.0f ? pitch : 1.0f);
-    Voice& voice = *chosen;
+    Voice& voice = voices_[audio::pickVoice(use, int(kEffectVoices))];
     voice.pcm = sample.pcm.get();
     voice.frames = sample.frames;
     voice.position = 0.0;

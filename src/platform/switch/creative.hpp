@@ -37,6 +37,7 @@
 
 #include "core/gui/creative_layout.hpp"
 #include "core/gui/paint.hpp"
+#include "core/gui/stick_pointer.hpp"
 #include "core/item/inventory.hpp"
 #include "core/util/types.hpp"
 #include "platform/switch/gpu.hpp"
@@ -184,10 +185,7 @@ private:
     float pointerX_ = 0.0f, pointerY_ = 0.0f;
     bool pointerShown_ = false;
     bool hovering_ = false;
-    // The stick's gesture so far, as ContainerScreen keeps it.
-    bool stickActive_ = false;
-    float stickPeak_ = 0.0f, stickHeld_ = 0.0f, stickRepeat_ = 0.0f;
-    float stickPeakX_ = 0.0f, stickPeakY_ = 0.0f;
+    gui::StickPointer stick_;  // the stick's gesture so far
 };
 
 }  // namespace mc::nx

@@ -94,19 +94,20 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-162 lines, ~2,713 tokens.
+179 lines, ~2,992 tokens.
 
 - **6-16** State
-- **17-25** AlphaCore `8d1862f`, not run on hardware
-- **26-44** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **45-55** Debug Menu commands (2026-12-10), not on hardware
-- **56-62** Creative reach and tower (2026-12-10), not on hardware
-- **63-74** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **75-100** Controls screen and the mouse (2026-12-11)
-- **101-118** Local multiplayer over LDN (2026-12-11)
-- **119-126** Title override and the per-user files (2026-12-11), not on hardware
-- **127-148** Not checked on hardware: console-to-console play
-- **149-162** Not done
+- **17-33** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **34-42** AlphaCore `8d1862f`, not run on hardware
+- **43-61** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **62-72** Debug Menu commands (2026-12-10), not on hardware
+- **73-79** Creative reach and tower (2026-12-10), not on hardware
+- **80-91** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **92-117** Controls screen and the mouse (2026-12-11)
+- **118-135** Local multiplayer over LDN (2026-12-11)
+- **136-143** Title override and the per-user files (2026-12-11), not on hardware
+- **144-165** Not checked on hardware: console-to-console play
+- **166-179** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 

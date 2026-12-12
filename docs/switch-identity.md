@@ -83,7 +83,7 @@ The port is a label, never refused. A tag the server does not know, or one sent 
 does not run on, is filed as `other`; an empty port is sent as `other`. A console with no namespace
 of its own can log in as `other:u-<32 hex>` (`otherDeviceIdentity`), the same shape as `switch:u-`.
 The server also still reads protocol 5, which has no port, and files it under the console's one
-port (`switch:` → AlphaSwitch) -- that is how 3DAlpha and AlphaU log in until they move to 6.
+port (`switch:` → AlphaSwitch).
 
 ## What the server does
 

@@ -94,20 +94,21 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-179 lines, ~2,992 tokens.
+189 lines, ~3,167 tokens.
 
 - **6-16** State
-- **17-33** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **34-42** AlphaCore `8d1862f`, not run on hardware
-- **43-61** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **62-72** Debug Menu commands (2026-12-10), not on hardware
-- **73-79** Creative reach and tower (2026-12-10), not on hardware
-- **80-91** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **92-117** Controls screen and the mouse (2026-12-11)
-- **118-135** Local multiplayer over LDN (2026-12-11)
-- **136-143** Title override and the per-user files (2026-12-11), not on hardware
-- **144-165** Not checked on hardware: console-to-console play
-- **166-179** Not done
+- **17-26** A guest's save follows their account (2026-12-12)
+- **27-43** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **44-52** AlphaCore `8d1862f`, not run on hardware
+- **53-71** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **72-82** Debug Menu commands (2026-12-10), not on hardware
+- **83-89** Creative reach and tower (2026-12-10), not on hardware
+- **90-101** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **102-127** Controls screen and the mouse (2026-12-11)
+- **128-145** Local multiplayer over LDN (2026-12-11)
+- **146-153** Title override and the per-user files (2026-12-11), not on hardware
+- **154-175** Not checked on hardware: console-to-console play
+- **176-189** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -166,27 +167,28 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/online-play.md`
 
-506 lines, ~7,122 tokens.
+533 lines, ~7,538 tokens.
 
 - **16-30** Provenance
 - **31-59** Why the console has a key
   - **60-74** Where the key lives
   - **75-85** The identity string
   - **86-110** The crypto is ours
-- **111-158** The protocol
-- **159-197** Binding it, which a console refused
-- **198-215** One socket, and why
-- **216-217** Getting two consoles connected
-  - **218-245** The punch, which is the normal path
-  - **246-255** The local candidate
-  - **256-282** The relay, for the connections that cannot be made
-- **283-295** What the player sees
-  - **296-345** Hosting: privacy, then a world, then a lobby
-  - **346-358** Joining: a code, and a friend list that is not here yet
-- **359-401** Sharing a world: Import and Export over the internet
-- **402-416** Single player waits for none of it
-- **417-482** Testing
-- **483-506** Not done
+- **111-160** The protocol
+- **161-199** Binding it, which a console refused
+- **200-217** One socket, and why
+- **218-219** Getting two consoles connected
+  - **220-247** The punch, which is the normal path
+  - **248-257** The local candidate
+  - **258-284** The relay, for the connections that cannot be made
+- **285-297** What the player sees
+  - **298-347** Hosting: privacy, then a world, then a lobby
+  - **348-360** Joining: a code, and a friend list that is not here yet
+- **361-403** Sharing a world: Import and Export over the internet
+- **404-418** Single player waits for none of it
+- **419-443** A guest's save
+- **444-509** Testing
+- **510-533** Not done
 
 ## `docs/packed-worlds.md`
 
@@ -302,7 +304,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-identity.md`
 
-94 lines, ~1,238 tokens.
+94 lines, ~1,222 tokens.
 
 - **9-25** The string
 - **26-33** Why it isn't a friend code
@@ -326,7 +328,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/task-map.md`
 
-86 lines, ~8,375 tokens.
+86 lines, ~8,389 tokens.
 
 - **72-86** Bounded discovery
 

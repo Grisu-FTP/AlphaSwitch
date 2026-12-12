@@ -14,6 +14,16 @@ Last verified: 2026-12-12. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## A guest's save follows their account (2026-12-12)
+
+**Uncommitted: in `AlphaCore/`, the same there in all three ports, and in AlphaComputer.** Host tests pass; not on
+hardware. Guests' places and packs are now kept in `<world>/alpha-guests.dat` (they used to be lost when the world
+closed), per account when the console is linked: [online-play.md](online-play.md), *A guest's save*.
+
+* **Deploy AlphaComputer first.** This build sends protocol 7 and an older server refuses it at `Hello`.
+* To check on two consoles: both join unlinked, link both, and the newer pack is on both; unlink, and the older
+  one is back. Joining from the second while the first is in the world sends the first one out.
+
 ## The Switch's copies of core code are gone (2026-12-12), not on hardware
 
 AlphaU's update moved these into the core and the Switch now uses them: `play/view_matrix` (was

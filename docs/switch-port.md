@@ -97,9 +97,13 @@ core's `play/player_slots`, the layout and the cursor `gui/controller_menu`, bot
   been gone for a second (`App::watchPlayerOne`).
 * Joy-Cons come in pairs only (`HidNpadStyleSet_NpadFullCtrl`): one on its side has no second stick.
 * The four lights in a square are the real controller's (`drawPadLights`): a fixed pattern for each of
-  the console's numbers, so they need not match the slot. The attached pair shows none lit.
+  the console's numbers, so they need not match the slot. The attached pair shows none lit,
+  and is drawn as the whole console, like one that is paired as a gamepad.
 * **Joy-Con 2**: libounce has no style or type for it. On a Switch 2 the attached pair is one, and a
-  wireless Joy-Con is one if it has an Nmouse handle (`isJoyCon2`).
+  wireless Joy-Con is one if it has an Nmouse handle (`isJoyCon2`). Its body colour is black on all of
+  them; the accent is in the Npad shared memory at `0x4400` of an entry (attribute, then button,
+  outline, decoration and an unknown word for each side), which libounce does not name. The offsets are from a
+  reversed SDK (`nn::hid::GetNpadJoyIconDecorationColor`) and work on the user's Switch 2 (2026-12-13); no accent there means no dot.
 * Pictures: `accountProfileLoadImage` gives a JPEG, decoded by libjpeg-turbo. The system's own
   decoder (`caps:dc`) has one session, and the system holds it.
 * A Joy-Con of the mouse's side moves the pointer only while it is Player 1's. If two players hold

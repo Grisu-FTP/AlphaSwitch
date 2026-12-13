@@ -2,6 +2,9 @@
 
 #include "platform/switch/log.hpp"
 
+#include <algorithm>
+#include <cstring>
+
 namespace mc::nx {
 namespace {
 
@@ -61,6 +64,54 @@ bool isJoyCon2(int pad)
 #endif
 }
 
+// **The colour of a Joy-Con 2 is not its body's**: that is black on all of them,
+// and the blue or red is on the stick and the rail. The console keeps it apart,
+// in the Npad shared memory behind what libounce names, as three colours for an
+// icon (the SDK's NpadJoyIconDecorationColor: button, outline, decoration).
+struct JoyIconColours {
+    u32 attribute;  // HidColorAttribute
+    struct Side {
+        u32 button, outline, decoration, unknown;
+    } side[2];  // left, right
+};
+constexpr usize kJoyIconColours = 0x4400;  // in an Npad's entry
+static_assert(sizeof(JoyIconColours) == 0x24);
+static_assert(sizeof(HidNpadInternalState) <= kJoyIconColours);
+static_assert(sizeof(HidNpadSharedMemoryEntry) == 0x5000);
+
+// False where the console has not said them, or is too old to.
+bool joyIconColours(int pad, JoyIconColours* out)
+{
+    const auto* memory = static_cast<const HidSharedMemory*>(hidGetSharedmemAddr());
+    if (memory == nullptr) {
+        return false;
+    }
+    // No. 1 to No. 8, then the handheld controls.
+    const HidNpadSharedMemoryEntry& entry =
+        memory->npad.entries[pad == kPadHandheld ? 8 : pad - 1];
+    std::memcpy(out, reinterpret_cast<const u8*>(&entry) + kJoyIconColours, sizeof(*out));
+    return out->attribute == HidColorAttribute_Ok;
+}
+
+// How far a 0xRRGGBB colour is from grey.
+int colourfulness(u32 rgb)
+{
+    const int r = int(rgb >> 16 & 0xFFu), g = int(rgb >> 8 & 0xFFu), b = int(rgb & 0xFFu);
+    return std::max({r, g, b}) - std::min({r, g, b});
+}
+
+// The accent: the decoration, unless another of the three has more colour.
+u32 accentOf(const JoyIconColours::Side& side)
+{
+    u32 best = rgbOf(side.decoration);
+    for (const u32 other : {rgbOf(side.outline), rgbOf(side.button)}) {
+        if (colourfulness(other) > colourfulness(best)) {
+            best = other;
+        }
+    }
+    return best;
+}
+
 // What the pad is and the colours it has, from its style and what is attached.
 play::PadInfo describe(int pad)
 {
@@ -89,6 +140,17 @@ play::PadInfo describe(int pad)
     info.kind = u8(left && right ? (second ? PadKind::JoyCon2Pair : PadKind::JoyConPair)
                    : left        ? (second ? PadKind::JoyCon2Left : PadKind::JoyConLeft)
                                  : (second ? PadKind::JoyCon2Right : PadKind::JoyConRight));
+    if (second) {
+        // None rather than the body's black: the dot would be the same grey on
+        // every one, and a colour that changes a frame later looks like another
+        // controller to `PlayerSlots`.
+        JoyIconColours icon = {};
+        if (joyIconColours(pad, &icon)) {
+            info.colour[0] = left ? accentOf(icon.side[0]) : 0u;
+            info.colour[1] = right ? accentOf(icon.side[1]) : 0u;
+        }
+        return info;
+    }
     if (R_SUCCEEDED(hidGetNpadControllerColorSplit(npad, &colours[0], &colours[1]))) {
         info.colour[0] = left ? rgbOf(colours[0].main) : 0u;
         info.colour[1] = right ? rgbOf(colours[1].main) : 0u;
@@ -161,6 +223,15 @@ void inputPoll()
                       unsigned(padGetAttributes(&gPads[pad])),
                       unsigned(hidGetNpadDeviceType(npadOf(pad))), int(now.kind),
                       unsigned(now.colour[0]), unsigned(now.colour[1]));
+            JoyIconColours icon = {};
+            if (padHasJoyCon(now, false) || padHasJoyCon(now, true)) {
+                const bool said = joyIconColours(pad, &icon);
+                logPrintf("pad %d: icon colours %s, left %08x %08x %08x right %08x %08x %08x", pad,
+                          said ? "ok" : "none", unsigned(icon.side[0].button),
+                          unsigned(icon.side[0].outline), unsigned(icon.side[0].decoration),
+                          unsigned(icon.side[1].button), unsigned(icon.side[1].outline),
+                          unsigned(icon.side[1].decoration));
+            }
         }
         gInfo[pad] = now;
         gConnected[pad] = true;

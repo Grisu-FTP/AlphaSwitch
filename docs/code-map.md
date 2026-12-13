@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 359 modules, 170,193 lines.**
+**26 directories, 359 modules, 170,317 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -465,16 +465,16 @@ weight is, not what is important.
 | `bottom_screen.{hpp,cpp}` | 206 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
 | `clock.hpp` | 36 | The console's clocks. |
 | `container.{hpp,cpp}` | 1145 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
-| `controller_art.{hpp,cpp}` | 634 | **The controllers as small pictures**, for the Controllers screen and for the two icons that say how to get there: ours, written in the code in the menus' palette, and painted once onto a sheet `GuiSheets` keeps. |
+| `controller_art.{hpp,cpp}` | 652 | **The controllers as small pictures**, for the Controllers screen and for the two icons that say how to get there: ours, written in the code in the menus' palette, and painted once onto a sheet `GuiSheets` keeps. |
 | `creative.{hpp,cpp}` | 788 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 298 | The one thing behind the debug overlay's switches that needs a machine to ask: the performance readout. |
 | `gamepad_mode.{hpp,cpp}` | 661 | **This console as another one's controller**: the other end of paired_pads.hpp. |
 | `gpu.{hpp,cpp}` | 1447 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
-| `gui_draw.{hpp,cpp}` | 496 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
+| `gui_draw.{hpp,cpp}` | 531 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
 | `gui_feed.{hpp,cpp}` | 414 | **The GUI on its way to a gamepad**: the finished lists of a frame and the textures they use, packed for core/net/pad_screen.hpp. |
 | `gui_sheets.{hpp,cpp}` | 357 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
 | `hud.{hpp,cpp}` | 376 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
-| `input.{hpp,cpp}` | 691 | The controls, as the rest of the platform layer reads them: one snapshot per frame of the buttons, the sticks and the touch screen. |
+| `input.{hpp,cpp}` | 762 | The controls, as the rest of the platform layer reads them: one snapshot per frame of the buttons, the sticks and the touch screen. |
 | `keyboard.{hpp,cpp}` | 101 | The Switch's own on-screen keyboard (libnx's swkbd applet), for the text rows -- Create World's name and seed, the server address, the chat line, a sign line. |
 | `ldn_radio.{hpp,cpp}` | 904 | **The Switch's own local wireless (LDN), and everybody who needs it.** A host makes a network, the others connect to it, and LDN hands each console an IPv4 address on it, so what crosses is plain UDP: unordered, unacknowledged and never retried, which is what core/net/link.hpp is written against. |
 | `local_link.{hpp,cpp}` | 180 | A local session's share of the radio (ldn_radio.hpp): the world's beacon, the list of them in the room, and the frames the link layer talks through. |

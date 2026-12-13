@@ -160,47 +160,42 @@ constexpr const char* kProController[] = {
     ".....###..................###.....",
 };
 
-// A whole console, both Joy-Cons on. `G` is its screen, `g` the light on it; the
-// second kind's reaches the edges.
+// A whole console, both Joy-Cons on, as flat as the real ones (both are some 2.3
+// times as wide as they are high) and with a wide screen. `G` is the screen, `g`
+// the light on it; the second kind's reaches the edges, between slimmer Joy-Cons.
 constexpr const char* kSwitchOne[] = {
     ".################################.",
-    "#LLLLLL####################LLLLLL#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#LBBBBB##GGGGGgGgGGGGGGGG##BBBBBD#",
-    "#LBsSSB##GGGGgGgGGGGGGGGG##BBoBBD#",
-    "#LBSSSB##GGGgGgGGGGGGGGGG##BoBoBD#",
-    "#LBSSSB##GGgGgGGGGGGGGGGG##BBoBBD#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#LBBoBB##GGGGGGGGGGGGGGGG##BsSSBD#",
-    "#LBoBoB##GGGGGGGGGGGGGGGG##BSSSBD#",
-    "#LBBoBB##GGGGGGGGGGGGGGGG##BSSSBD#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#LBBBBB##GGGGGGGGGGGGGGGG##BBBBBD#",
-    "#DDDDDD####################DDDDDD#",
+    "#LLLLL######################LLLLL#",
+    "#LsSSB##GGGGGGGGGGGGGGGGGG##BBoBD#",
+    "#LSSSB##GGGGGGgGgGGGGGGGGG##BoBoD#",
+    "#LSSSB##GGGGGgGgGGGGGGGGGG##BBoBD#",
+    "#LBBBB##GGGGgGgGGGGGGGGGGG##BBBBD#",
+    "#LBoBB##GGGGGGGGGGGGGGGGGG##BsSSD#",
+    "#LoBoB##GGGGGGGGGGGGGGGGGG##BSSSD#",
+    "#LBoBB##GGGGGGGGGGGGGGGGGG##BSSSD#",
+    "#LBBBB##GGGGGGGGGGGGGGGGGG##BBBBD#",
+    "#LBBBB##GGGGGGGGGGGGGGGGGG##BBBBD#",
+    "#LBBBB##GGGGGGGGGGGGGGGGGG##BBBBD#",
+    "#LBBBB##GGGGGGGGGGGGGGGGGG##BBBBD#",
+    "#DDDDD######################DDDDD#",
     ".################################.",
 };
 
 constexpr const char* kSwitchTwo[] = {
     ".################################.",
-    "#LLLLLL#GGGGGGGGGGGGGGGGGG#LLLLLL#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#LBBBBB#GGGGGgGgGGGGGGGGGG#BBBBBD#",
-    "#LBsSSB#GGGGgGgGGGGGGGGGGG#BBoBBD#",
-    "#LBSSSB#GGGgGgGGGGGGGGGGGG#BoBoBD#",
-    "#LBSSSB#GGgGgGGGGGGGGGGGGG#BBoBBD#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#LBBoBB#GGGGGGGGGGGGGGGGGG#BsSSBD#",
-    "#LBoBoB#GGGGGGGGGGGGGGGGGG#BSSSBD#",
-    "#LBBoBB#GGGGGGGGGGGGGGGGGG#BSSSBD#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#LBBBBB#GGGGGGGGGGGGGGGGGG#BBBBBD#",
-    "#DDDDDD#GGGGGGGGGGGGGGGGGG#DDDDDD#",
+    "#LLLL#GGGGGGGGGGGGGGGGGGGGGG#LLLL#",
+    "#LsSS#GGGGGGGGGGGGGGGGGGGGGG#BoBD#",
+    "#LSSS#GGGGGGgGgGGGGGGGGGGGGG#oBoD#",
+    "#LSSS#GGGGGgGgGGGGGGGGGGGGGG#BoBD#",
+    "#LBBB#GGGGgGgGGGGGGGGGGGGGGG#BBBD#",
+    "#LBoB#GGGGGGGGGGGGGGGGGGGGGG#sSSD#",
+    "#LoBo#GGGGGGGGGGGGGGGGGGGGGG#SSSD#",
+    "#LBoB#GGGGGGGGGGGGGGGGGGGGGG#SSSD#",
+    "#LBBB#GGGGGGGGGGGGGGGGGGGGGG#BBBD#",
+    "#LBBB#GGGGGGGGGGGGGGGGGGGGGG#BBBD#",
+    "#LBBB#GGGGGGGGGGGGGGGGGGGGGG#BBBD#",
+    "#LBBB#GGGGGGGGGGGGGGGGGGGGGG#BBBD#",
+    "#DDDD#GGGGGGGGGGGGGGGGGGGGGG#DDDD#",
     ".################################.",
 };
 
@@ -304,26 +299,26 @@ constexpr const char* kDisconnectIcon[] = {
     "........................",
     "........................",
     "........................",
-    "........................",
     "########################",
-    "#LLLL##############LLLL#",
-    "#BBBB#NNNNNNNNNNNN#BBBB#",
-    "#BooB#NNNNNNNNNNNN#BBBB#",
-    "#BooB#NNNNNNNNNNNN#BBBB#",
-    "#BBBB#NNNNNNNNNNNN#BBBB#",
-    "#BBBB#NNNNNNNNNNNN#BBBB#",
-    "#BBBB#NNNNNNNNNNNN#BooB#",
-    "#BBBB#NNNNN#####NN######",
-    "#BBBB#NNNNN#xxx##N##xxx#",
-    "#BBBB#NNNNN##xxx###xxx##",
-    "#DDDD#########xxx#xxx###",
-    "###############xxxxx####",
+    "#LLL#NNNNNNNNNNNNNN#LLL#",
+    "#BoB#NNNNNNNNNNNNNN#BBB#",
+    "#BoB#NNNNNNNNNNNNNN#BBB#",
+    "#BBB#NNNNNNNNNNNNNN#BBB#",
+    "#BBB#NNNNNNNNNNNNNN#BBB#",
+    "#BBB#NNNNNNNNNNNNNN#BoB#",
+    "#BBB#NNNNNN#####NNN#####",
+    "#DDD#NNNNNN#xxx##N##xxx#",
+    "#############xxx###xxx##",
+    "............##xxx#xxx##.",
+    ".............##xxxxx##..",
     "..............##xxx##...",
     ".............##xxxxx##..",
     "............##xxx#xxx##.",
     "...........##xxx###xxx##",
     "...........#xxx##.##xxx#",
     "...........#####...#####",
+    "........................",
+    "........................",
     "........................",
 };
 
@@ -473,6 +468,18 @@ void paint(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y
              piece.y, piece.art.width, piece.art.height, kSheetWidth, kSheetHeight);
 }
 
+u32 litOf(u32 rgb)
+{
+    const u32 r = (rgb >> 16) & 0xFFu, g = (rgb >> 8) & 0xFFu, b = rgb & 0xFFu;
+    return 0xFF000000u | ((r + 255u) / 2u) << 16 | ((g + 255u) / 2u) << 8 | (b + 255u) / 2u;
+}
+
+u32 shadeOf(u32 rgb)
+{
+    const u32 r = (rgb >> 16) & 0xFFu, g = (rgb >> 8) & 0xFFu, b = rgb & 0xFFu;
+    return 0xFF000000u | (r * 3u / 5u) << 16 | (g * 3u / 5u) << 8 | b * 3u / 5u;
+}
+
 // **The Joy-Con's own colour**, four pixels across with its corners off. None
 // where the console has not said one yet.
 void paintDot(GuiDraw& gui, GuiDraw::List* list, int x, int y, u32 rgb)
@@ -480,15 +487,24 @@ void paintDot(GuiDraw& gui, GuiDraw::List* list, int x, int y, u32 rgb)
     if (rgb == 0) {
         return;
     }
-    const u32 r = (rgb >> 16) & 0xFFu, g = (rgb >> 8) & 0xFFu, b = rgb & 0xFFu;
     const u32 flat = 0xFF000000u | rgb;
-    const u32 lit = 0xFF000000u | ((r + 255u) / 2u) << 16 | ((g + 255u) / 2u) << 8 | (b + 255u) / 2u;
-    const u32 shade = 0xFF000000u | (r * 3u / 5u) << 16 | (g * 3u / 5u) << 8 | b * 3u / 5u;
     gui.fill(list, x + 1, y, 2, 4, flat);
     gui.fill(list, x, y + 1, 4, 2, flat);
-    gui.fill(list, x + 1, y + 1, 1, 1, lit);
-    gui.fill(list, x + 3, y + 2, 1, 1, shade);
-    gui.fill(list, x + 2, y + 3, 1, 1, shade);
+    gui.fill(list, x + 1, y + 1, 1, 1, litOf(rgb));
+    gui.fill(list, x + 3, y + 2, 1, 1, shadeOf(rgb));
+    gui.fill(list, x + 2, y + 3, 1, 1, shadeOf(rgb));
+}
+
+// The same on a whole console, whose Joy-Cons have room for three pixels: with
+// its corners off that would be one more directional pad.
+void paintMark(GuiDraw& gui, GuiDraw::List* list, int x, int y, u32 rgb)
+{
+    if (rgb == 0) {
+        return;
+    }
+    gui.fill(list, x, y, 3, 3, 0xFF000000u | rgb);
+    gui.fill(list, x, y, 1, 1, litOf(rgb));
+    gui.fill(list, x + 2, y + 2, 1, 1, shadeOf(rgb));
 }
 
 }  // namespace
@@ -523,14 +539,19 @@ void drawPadArt(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, 
     // in the bottom corner on the outside.
     constexpr int kLeftX = 3, kRightX = 19, kAloneX = 11, kTop = 1, kDotTop = kTop + 20;
     constexpr int kDotLeft = 2, kDotRight = 6;
-    if (PadKind(pad.kind) == PadKind::Switch1 || PadKind(pad.kind) == PadKind::Switch2) {
-        const Piece& console = PadKind(pad.kind) == PadKind::Switch2 ? kConsoleTwo : kConsoleOne;
+    const PadKind kind = PadKind(pad.kind);
+    const bool second = kind == PadKind::JoyCon2Pair || kind == PadKind::JoyCon2Left
+                        || kind == PadKind::JoyCon2Right || kind == PadKind::Switch2;
+    // The attached pair is this console in somebody's hands. Its kind stays the
+    // Joy-Cons', which is what the mouse asks about.
+    if (pad.id == kPadHandheld || kind == PadKind::Switch1 || kind == PadKind::Switch2) {
+        const Piece& console = second ? kConsoleTwo : kConsoleOne;
         const int top = y + (gui::kPadArtHeight - console.art.height) / 2;
         paint(gui, list, sheet, x, top, console);
-        // Its Joy-Cons' colours, in the free corner of each.
-        paintDot(gui, list, x + 2, top + console.art.height - 5, pad.colour[0]);
-        paintDot(gui, list, x + console.art.width - 6, top + console.art.height - 5,
-                 pad.colour[1]);
+        // Its Joy-Cons' colours, in the free end of each, under the stick.
+        const int markTop = top + console.art.height - 4;
+        paintMark(gui, list, x + 2, markTop, pad.colour[0]);
+        paintMark(gui, list, x + console.art.width - 5, markTop, pad.colour[1]);
         return;
     }
     const bool left = padHasJoyCon(pad, false), right = padHasJoyCon(pad, true);
@@ -538,9 +559,6 @@ void drawPadArt(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, 
         paint(gui, list, sheet, x, y + (gui::kPadArtHeight - kPro.art.height) / 2, kPro);
         return;
     }
-    const PadKind kind = PadKind(pad.kind);
-    const bool second = kind == PadKind::JoyCon2Pair || kind == PadKind::JoyCon2Left
-                        || kind == PadKind::JoyCon2Right;
     if (left) {
         const int at = x + (right ? kLeftX : kAloneX);
         paint(gui, list, sheet, at, y + kTop, second ? kSecondLeft : kFirstLeft);

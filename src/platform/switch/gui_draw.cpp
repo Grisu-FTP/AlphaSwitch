@@ -8,6 +8,7 @@
 #include "platform/switch/log.hpp"
 #include "platform/switch/shader_sources.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 namespace mc::nx {
@@ -172,6 +173,34 @@ void GuiDraw::gradient(List* list, int x, int y, int w, int h, u32 topArgb, u32 
     mesh::DetailVertex* last = writing_ + written_ - 4;
     setColour(&last[2], bottomArgb);
     setColour(&last[3], bottomArgb);
+}
+
+void GuiDraw::rawInset(List* list, const Texture* texture, Blend blend,
+                       const mesh::DetailVertex* verts, int count)
+{
+    mesh::DetailVertex* out = reserve(list, texture, blend, count);
+    if (out == nullptr) {
+        return;
+    }
+    for (int i = 0; i + 4 <= count; i += 4) {
+        const mesh::DetailVertex* in = verts + i;
+        i16 u0 = in[0].u, u1 = u0, v0 = in[0].v, v1 = v0;
+        for (int c = 1; c < 4; ++c) {
+            u0 = std::min(u0, in[c].u);
+            u1 = std::max(u1, in[c].u);
+            v0 = std::min(v0, in[c].v);
+            v1 = std::max(v1, in[c].v);
+        }
+        // One unit is 1/64 of a texel on a 256 sheet. None for a quad that is a
+        // single point of its sheet.
+        const int du = u1 - u0 > 2 ? 1 : 0, dv = v1 - v0 > 2 ? 1 : 0;
+        for (int c = 0; c < 4; ++c) {
+            mesh::DetailVertex vert = in[c];
+            vert.u = i16(vert.u + (vert.u == u0 ? du : vert.u == u1 ? -du : 0));
+            vert.v = i16(vert.v + (vert.v == v0 ? dv : vert.v == v1 ? -dv : 0));
+            out[i + c] = vert;
+        }
+    }
 }
 
 void GuiDraw::raw(List* list, const Texture* texture, Blend blend, const mesh::DetailVertex* verts,

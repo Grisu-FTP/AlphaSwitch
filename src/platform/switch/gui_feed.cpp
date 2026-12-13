@@ -341,8 +341,8 @@ void openReceived(GuiDraw& gui, const net::UiFrame& frame,
         if (batch.texture < frame.textures.size() && batch.blend <= u8(GuiDraw::Blend::Vignette)) {
             const Texture* sheet = texture(ctx, frame.textures[batch.texture].id);
             if (sheet != nullptr) {
-                gui.raw(i < frame.dollBefore ? under : over, sheet, GuiDraw::Blend(batch.blend),
-                        frame.vertices.data() + at, int(count));
+                gui.rawInset(i < frame.dollBefore ? under : over, sheet,
+                             GuiDraw::Blend(batch.blend), frame.vertices.data() + at, int(count));
             }
         }
         at += count;

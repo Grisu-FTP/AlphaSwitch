@@ -99,6 +99,12 @@ public:
     // Vertices already in this space (hud_mesh's), four per quad.
     void raw(List* list, const Texture* texture, Blend blend, const mesh::DetailVertex* verts,
              int count);
+    // **The same for a list laid out for another panel** (gui_feed.hpp), with the
+    // sheet's edges drawn in a hair. Stretched by 1.5, a quad's edge falls on the
+    // very middle of a pixel, and that pixel may take the texel outside the cell: an
+    // `o` wore the `_` that is above it in the font as a thin line.
+    void rawInset(List* list, const Texture* texture, Blend blend,
+                  const mesh::DetailVertex* verts, int count);
 
     // Text. `scale` multiplies the glyphs, for titles.
     int textWidth(std::string_view str) const;

@@ -320,17 +320,17 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-204 lines, ~3,964 tokens.
+208 lines, ~4,077 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-47** Module map: `platform/cafe` → `platform/switch`
 - **48-56** The one-display arrangement
 - **57-66** Switch 2 display (found on hardware, 2026-11-21)
 - **67-76** Per-player options
-- **77-107** Controllers and players
-- **108-131** Local wireless
-- **132-194** Consoles as gamepads
-- **195-204** Not done / not verified
+- **77-111** Controllers and players
+- **112-135** Local wireless
+- **136-198** Consoles as gamepads
+- **199-208** Not done / not verified
 
 ## `docs/task-map.md`
 

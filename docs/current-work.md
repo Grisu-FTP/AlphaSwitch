@@ -24,6 +24,18 @@ closed), per account when the console is linked: [online-play.md](online-play.md
 * To check on two consoles: both join unlinked, link both, and the newer pack is on both; unlink, and the older
   one is back. Joining from the second while the first is in the world sends the first one out.
 
+## Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Host tests pass and both NROs build.
+
+* `Screen::NetMode` is a pair, Local left and Internet right, parted by the Multiplayer screen's rule
+  stood on end; the captions wrap under their halves.
+* The host lobby's Players row opens `Screen::SessionPlayers`: one row per player, Kick on each guest's.
+  Core: `HostPlay::kick` over `HostSession::dismiss` (test in `guest_saves_test.cpp`). It is not a ban,
+  and it is in the lobby only; the pause menu has no such list, though `kick` works in a world too.
+* A guest in an internet lobby whose session ends (kicked, or the host left) now gets the
+  disconnect screen with the reason, as a local one did. It used to stay on "Joining...".
+
 ## The Switch's copies of core code are gone (2026-12-12), not on hardware
 
 AlphaU's update moved these into the core and the Switch now uses them: `play/view_matrix` (was

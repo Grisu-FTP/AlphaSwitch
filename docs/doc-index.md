@@ -94,21 +94,22 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-189 lines, ~3,167 tokens.
+201 lines, ~3,367 tokens.
 
 - **6-16** State
 - **17-26** A guest's save follows their account (2026-12-12)
-- **27-43** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **44-52** AlphaCore `8d1862f`, not run on hardware
-- **53-71** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **72-82** Debug Menu commands (2026-12-10), not on hardware
-- **83-89** Creative reach and tower (2026-12-10), not on hardware
-- **90-101** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **102-127** Controls screen and the mouse (2026-12-11)
-- **128-145** Local multiplayer over LDN (2026-12-11)
-- **146-153** Title override and the per-user files (2026-12-11), not on hardware
-- **154-175** Not checked on hardware: console-to-console play
-- **176-189** Not done
+- **27-38** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **39-55** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **56-64** AlphaCore `8d1862f`, not run on hardware
+- **65-83** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **84-94** Debug Menu commands (2026-12-10), not on hardware
+- **95-101** Creative reach and tower (2026-12-10), not on hardware
+- **102-113** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **114-139** Controls screen and the mouse (2026-12-11)
+- **140-157** Local multiplayer over LDN (2026-12-11)
+- **158-165** Title override and the per-user files (2026-12-11), not on hardware
+- **166-187** Not checked on hardware: console-to-console play
+- **188-201** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 

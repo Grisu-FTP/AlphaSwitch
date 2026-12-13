@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 332 modules, 156,493 lines.**
+**26 directories, 332 modules, 156,592 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -208,7 +208,7 @@ weight is, not what is important.
 | `entities.{hpp,cpp}` | 968 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
 | `game.{hpp,cpp}` | 2855 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `guest_play.{hpp,cpp}` | 403 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
-| `host_play.{hpp,cpp}` | 1318 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
+| `host_play.{hpp,cpp}` | 1328 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
 | `local_player.hpp` | 39 | The player a multiplayer session reaches into, and no more of it than that: where a server's teleport lands and which way the player faces after it, and the inventory a server rewrites. |
 | `net_play.{hpp,cpp}` | 779 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
 | `online.{hpp,cpp}` | 581 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
@@ -462,7 +462,7 @@ weight is, not what is important.
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4529 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4618 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_preview.{hpp,cpp}` | 1781 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 330 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |

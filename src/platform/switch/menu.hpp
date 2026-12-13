@@ -169,6 +169,9 @@ public:
         // the code. See platform/switch/online.hpp. A local session is the same
         // screen without the login and the code (`sessionLocal_`).
         Session,
+        // The host's list of who is in the lobby, off Session's Players row,
+        // with a Kick on everybody else's.
+        SessionPlayers,
         // **Typing what an imported world will be called and the code that
         // names it.** Reached from the Worlds list's Import row; nothing is
         // connected until both are answered and the button below them is
@@ -405,6 +408,11 @@ private:
     std::string explainRow(int id) const;
     MenuResult activate(int id, int step);
     void refreshWorlds();
+    // The screens a session is arranged on, which keep its link alive.
+    static bool arrangingSession(Screen screen)
+    {
+        return screen == Screen::Session || screen == Screen::SessionPlayers;
+    }
     void startOnline(bool hosting);
     void stopOnline();
     void leaveSession();

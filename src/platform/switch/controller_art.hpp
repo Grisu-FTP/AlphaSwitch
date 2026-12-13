@@ -24,6 +24,11 @@ inline constexpr int kControllersIconsWidth = 18 + kControllersIconsGap + 12;
 inline constexpr int kControllersIconsHeight = 12;
 void drawControllersIcons(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y);
 
+// Out of the other console's menu, and away from that console altogether: each
+// `gui::kPadPanelIconEdge` square.
+void drawExitIcon(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y);
+void drawDisconnectIcon(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y);
+
 // **The four lights of a controller**, as they are lit on the real one, so that
 // a glance at the hand finds the square: one for the console's No. 1, two for
 // No. 2, and above four its own patterns. `gui::kPadLightsWidth` wide; `pad` is

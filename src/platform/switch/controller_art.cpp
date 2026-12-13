@@ -272,6 +272,61 @@ constexpr const char* kBlank[] = {
     "....####....",
 };
 
+// The way out of a menu, and a console that goes: `x` is the cross over it.
+constexpr const char* kExitIcon[] = {
+    "........................",
+    "..#############.........",
+    "..#LLLLLLLLLLL#.........",
+    "..#LDDDDDDDDDD#.........",
+    "..#LDNNNNNNNDD#.........",
+    "..#LDNNNNNNNDD#.........",
+    "..#LDNNNNNNNDD#.###.....",
+    "..#LDNNNNNNNDD#.#o##....",
+    "..#LDNNNNNNNDD#.#oo##...",
+    "..#LDNNN#########ooo##..",
+    "..#LDNNN#oooooooooooo##.",
+    "..#LDNNN#ooooooooooooo#.",
+    "..#LDNNN#ooooooooooooo#.",
+    "..#LDNNN#oooooooooooo##.",
+    "..#LDNNN#########ooo##..",
+    "..#LDNNNNNNNDD#.#oo##...",
+    "..#LDNNNNNNNDD#.#o##....",
+    "..#LDNNNNNNNDD#.###.....",
+    "..#LDNNNNNNNDD#.........",
+    "..#LDNNNNNNNDD#.........",
+    "..#LDDDDDDDDDD#.........",
+    "..#LDDDDDDDDDD#.........",
+    "..#############.........",
+    "........................",
+};
+
+constexpr const char* kDisconnectIcon[] = {
+    "........................",
+    "........................",
+    "........................",
+    "........................",
+    "########################",
+    "#LLLL##############LLLL#",
+    "#BBBB#NNNNNNNNNNNN#BBBB#",
+    "#BooB#NNNNNNNNNNNN#BBBB#",
+    "#BooB#NNNNNNNNNNNN#BBBB#",
+    "#BBBB#NNNNNNNNNNNN#BBBB#",
+    "#BBBB#NNNNNNNNNNNN#BBBB#",
+    "#BBBB#NNNNNNNNNNNN#BooB#",
+    "#BBBB#NNNNN#####NN######",
+    "#BBBB#NNNNN#xxx##N##xxx#",
+    "#BBBB#NNNNN##xxx###xxx##",
+    "#DDDD#########xxx#xxx###",
+    "###############xxxxx####",
+    "..............##xxx##...",
+    ".............##xxxxx##..",
+    "............##xxx#xxx##.",
+    "...........##xxx###xxx##",
+    "...........#xxx##.##xxx#",
+    "...........#####...#####",
+    "........................",
+};
+
 // The first Joy-Con: mid grey, so the dot carries the colour.
 u32 firstPalette(char c)
 {
@@ -381,6 +436,8 @@ u32 iconPalette(char c)
         return 0xFF565656u;
     case 'o':
         return 0xFFF0F0F0u;
+    case 'x':
+        return 0xFFE0483Cu;
     default:
         return 0u;
     }
@@ -405,6 +462,8 @@ constexpr Piece kPadIcon = {gui::pixelArt(kControllerIcon), iconPalette, 104, 0}
 constexpr Piece kMinus = {gui::pixelArt(kMinusIcon), iconPalette, 104, 14};
 constexpr Piece kConsoleOne = {gui::pixelArt(kSwitchOne), consoleOnePalette, 0, 32};
 constexpr Piece kConsoleTwo = {gui::pixelArt(kSwitchTwo), consoleTwoPalette, 36, 32};
+constexpr Piece kExit = {gui::pixelArt(kExitIcon), iconPalette, 72, 32};
+constexpr Piece kDisconnect = {gui::pixelArt(kDisconnectIcon), iconPalette, 98, 32};
 constexpr Piece kEmpty = {gui::pixelArt(kBlank), iconPalette, 116, 14};
 
 void paint(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y,
@@ -439,7 +498,7 @@ bool buildControllerArt(Texture* sheet)
     std::vector<u8> rgba(usize(kSheetWidth) * kSheetHeight * 4);
     for (const Piece* piece : {&kFirstLeft, &kFirstRight, &kSecondLeft, &kSecondRight, &kPro,
                                &kSomebody, &kPadIcon, &kMinus, &kEmpty, &kConsoleOne,
-                               &kConsoleTwo}) {
+                               &kConsoleTwo, &kExit, &kDisconnect}) {
         gui::paintPixelArt(piece->art, piece->palette, [&](int x, int y, int w, u32 argb) {
             u8* out = &rgba[usize((piece->y + y) * kSheetWidth + piece->x + x) * 4];
             for (int i = 0; i < w; ++i, out += 4) {
@@ -498,6 +557,16 @@ void drawControllersIcons(GuiDraw& gui, GuiDraw::List* list, const Texture& shee
 {
     paint(gui, list, sheet, x, y, kPadIcon);
     paint(gui, list, sheet, x + kPadIcon.art.width + kControllersIconsGap, y, kMinus);
+}
+
+void drawExitIcon(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y)
+{
+    paint(gui, list, sheet, x, y, kExit);
+}
+
+void drawDisconnectIcon(GuiDraw& gui, GuiDraw::List* list, const Texture& sheet, int x, int y)
+{
+    paint(gui, list, sheet, x, y, kDisconnect);
 }
 
 void drawPadLights(GuiDraw& gui, GuiDraw::List* list, int x, int y, int pad)

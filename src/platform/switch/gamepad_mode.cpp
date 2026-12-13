@@ -4,6 +4,7 @@
 
 #include "core/net/session.hpp"
 #include "platform/switch/clock.hpp"
+#include "platform/switch/controller_art.hpp"
 #include "platform/switch/log.hpp"
 #include "platform/switch/menu.hpp"
 #include "platform/switch/menu_palette.hpp"
@@ -30,7 +31,10 @@ constexpr u32 kSettledMs = 10000;
 // How long the way out is written over the screen.
 constexpr u32 kHintMs = 5000;
 
-constexpr int kOwnButtonWidth = 130, kOwnButtonHeight = 18, kOwnButtonMargin = 6;
+// The ones that mean something to the other console from this one's own screen:
+// together they make whoever holds it Player 1 there.
+constexpr float kStickStep = 0.5f;
+constexpr u32 kPanelSends = PAD_BUTTON_PLUS | PAD_BUTTON_MINUS;
 
 s16 raw(float v)
 {
@@ -167,6 +171,8 @@ void GamepadMode::service(u32 nowMs)
         hereMs_ = nowMs;
         leaveHeld_ = 0.0f;
         touch_ = Touch::None;
+        panel_.open();
+        swallowed_ = 0;
         screen_ = std::make_unique<net::pad::ScreenClient>();
         // Nothing here moves by itself, and the console would sleep on a player
         // who is only watching.
@@ -286,25 +292,27 @@ void GamepadMode::buildReceived(GuiDraw& gui, GuiDraw::List* under, GuiDraw::Lis
                  under, over);
 }
 
-GamepadMode::Button GamepadMode::styleButton(int width, int height) const
+bool GamepadMode::ownScreen() const
 {
-    // **Never over the game, whatever the style**: once the screen shows something
-    // it is there only while a menu is up.
-    const net::pad::State& now = client_->state();
-    const bool wanted = now.styles != 0 && net::pad::nextStyle(now.style, now.styles) != now.style
-                        && (!screenShown_ || now.menuUp);
-    return wanted ? Button{width - kOwnButtonWidth - kOwnButtonMargin,
-                           height - kOwnButtonHeight - kOwnButtonMargin, kOwnButtonWidth,
-                           kOwnButtonHeight}
-                  : Button{};
+    const net::pad::State* now = state();
+    return now != nullptr && (now->pairing || now->player < 0);
 }
 
-GamepadMode::Button GamepadMode::leaveButton(int width, int height) const
+gui::PadCorners GamepadMode::corners(int width, int height) const
 {
-    (void)width;
-    return screenShown_ ? Button{}
-                        : Button{kOwnButtonMargin, height - kOwnButtonHeight - kOwnButtonMargin,
-                                 kOwnButtonWidth, kOwnButtonHeight};
+    // **Never over the game, whatever the style**: once the screen shows something
+    // they are there only while a menu is up.
+    gui::PadCorners out = gui::padCorners(width, height);
+    const net::pad::State& now = client_->state();
+    const bool wanted = !ownScreen() && (!screenShown_ || now.menuUp);
+    if (!wanted) {
+        out.disconnect = {};
+    }
+    if (!wanted || now.styles == 0
+        || net::pad::nextStyle(now.style, now.styles) == now.style) {
+        out.style = {};
+    }
+    return out;
 }
 
 void GamepadMode::frame(const PadStatus& pad, u32 nowMs, float dt, const GuiDraw::List& list)
@@ -316,13 +324,47 @@ void GamepadMode::frame(const PadStatus& pad, u32 nowMs, float dt, const GuiDraw
     const int scale = list.scale > 0 ? list.scale : 1;
     const int x = (pad.touchX * gfx::width() / kTouchWidth - list.originX) / scale;
     const int y = (pad.touchY * gfx::height() / kTouchHeight - list.originY) / scale;
-    const Button style = styleButton(list.width, list.height);
-    const Button leave = leaveButton(list.width, list.height);
-    if (pad.touched) {
+    const bool own = ownScreen();
+    if (own) {
+        const bool pairing = client_->state().pairing;
+        gui::PadPanelInput in;
+        const int stick = pad.leftStick.x > kStickStep ? 1 : pad.leftStick.x < -kStickStep ? -1 : 0;
+        const bool tipped = stick != stickAt_;
+        stickAt_ = stick;
+        in.left = (pad.trigger & PAD_BUTTON_LEFT) != 0 || (tipped && stick < 0);
+        in.right = (pad.trigger & PAD_BUTTON_RIGHT) != 0 || (tipped && stick > 0);
+        in.up = (pad.trigger & PAD_BUTTON_UP) != 0;
+        in.down = (pad.trigger & PAD_BUTTON_DOWN) != 0;
+        in.accept = (pad.trigger & PAD_BUTTON_A) != 0;
+        in.back = (pad.trigger & PAD_BUTTON_B) != 0;
+        in.touched = pad.touched;
+        in.x = x;
+        in.y = y;
+        switch (panel_.update(in, gui::padPanelLayout(list.width, list.height), pairing)) {
+        case gui::PadPanel::Spot::ExitPairing:
+            client_->requestClosePairing();
+            break;
+        case gui::PadPanel::Spot::Disconnect:
+            stop();
+            return;
+        case gui::PadPanel::Spot::None:
+            break;
+        }
+        touch_ = Touch::None;
+        // With the pairing screen up everything here is this console's. Without
+        // it a press is also how somebody answers for Player 1 over there.
+        swallowed_ = pairing ? pad.hold & ~kPanelSends : swallowed_ & pad.hold;
+    } else {
+        swallowed_ &= pad.hold;
+    }
+    const gui::PadCorners corner = corners(list.width, list.height);
+    if (own) {
+        // The finger was the panel's.
+    } else if (pad.touched) {
         if (touch_ == Touch::None) {
-            touch_ = style.contains(x, y)   ? Touch::Style
-                     : leave.contains(x, y) ? Touch::Leave
-                                            : Touch::Host;
+            touch_ = corner.style.contains(x, y)        ? Touch::Style
+                     : corner.disconnect.contains(x, y) ? Touch::Leave
+                                                        : Touch::Host;
         }
         touchX_ = x;
         touchY_ = y;
@@ -330,11 +372,11 @@ void GamepadMode::frame(const PadStatus& pad, u32 nowMs, float dt, const GuiDraw
         // On the lift, as every button of the menus.
         const Touch was = touch_;
         touch_ = Touch::None;
-        if (was == Touch::Style && style.contains(touchX_, touchY_)) {
+        if (was == Touch::Style && corner.style.contains(touchX_, touchY_)) {
             const net::pad::State& now = client_->state();
             client_->requestStyle(net::pad::nextStyle(now.style, now.styles));
         }
-        if (was == Touch::Leave && leave.contains(touchX_, touchY_)) {
+        if (was == Touch::Leave && corner.disconnect.contains(touchX_, touchY_)) {
             stop();
             return;
         }
@@ -348,11 +390,13 @@ void GamepadMode::frame(const PadStatus& pad, u32 nowMs, float dt, const GuiDraw
     }
 
     net::pad::Input in;
-    in.buttons = pad.hold;
-    in.leftX = raw(pad.leftStick.x);
-    in.leftY = raw(pad.leftStick.y);
-    in.rightX = raw(pad.rightStick.x);
-    in.rightY = raw(pad.rightStick.y);
+    in.buttons = pad.hold & ~swallowed_;
+    if (!own) {
+        in.leftX = raw(pad.leftStick.x);
+        in.leftY = raw(pad.leftStick.y);
+        in.rightX = raw(pad.rightStick.x);
+        in.rightY = raw(pad.rightStick.y);
+    }
     in.touched = pad.touched && touch_ == Touch::Host;
     in.touchX = u16(pad.touchX);
     in.touchY = u16(pad.touchY);
@@ -360,28 +404,106 @@ void GamepadMode::frame(const PadStatus& pad, u32 nowMs, float dt, const GuiDraw
     client_->pump(nowMs, radio_.port(kUse));
 }
 
-void GamepadMode::build(GuiDraw& gui, GuiDraw::List* list, const std::string& note) const
+// Who it is over there, in a word or two.
+std::string GamepadMode::standing() const
+{
+    if (client_->phase() != PadClient::Phase::Here) {
+        return "Reconnecting...";
+    }
+    const int player = client_->state().player;
+    return player < 0 ? std::string("Waiting for a player slot")
+                      : "Player " + std::to_string(player + 1);
+}
+
+void GamepadMode::buildOwnScreen(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const
+{
+    const net::pad::State& now = client_->state();
+    const gui::PadPanelLayout at = gui::padPanelLayout(list->width, list->height);
+    const int middle = list->width / 2;
+    gui.centredText(list, middle, at.titleY, "Connected to " + hostName_, kInk);
+    gui.centredText(list, middle, at.statusY, standing(), kInkDim);
+
+    const auto square = [&](const gui::MenuRect& r, bool raised, bool selected) {
+        gui.fill(list, r.x - 2, r.y - 2, r.w + 4, r.h + 4, kOutline);
+        gui.fill(list, r.x, r.y, r.w, r.h,
+                 selected ? kFillSelected : raised ? kFill : kFillDisabled);
+        gui.fill(list, r.x, r.y, r.w, 2, raised ? kBevelLight : kBevelDark);
+        gui.fill(list, r.x, r.y + r.h - 2, r.w, 2, raised ? kBevelDark : kBevelLight);
+    };
+    const auto icon = [](const gui::MenuRect& r, int size, bool across) {
+        return across ? r.x + (r.w - size) / 2 : r.y + (r.h - size) / 2;
+    };
+    const gui::PadPanel::Spot on = panel_.cursor();
+    constexpr int kIcon = gui::kPadPanelIconEdge;
+    const gui::MenuRect& exit = at.exitPairing;
+    square(exit, now.pairing, on == gui::PadPanel::Spot::ExitPairing);
+    drawExitIcon(gui, list, sheets.controllers, icon(exit, kIcon, true), icon(exit, kIcon, false));
+    if (!now.pairing) {
+        gui.fill(list, exit.x, exit.y, exit.w, exit.h, 0x90000000u);
+    }
+    const gui::MenuRect& leave = at.disconnect;
+    square(leave, true, on == gui::PadPanel::Spot::Disconnect);
+    drawDisconnectIcon(gui, list, sheets.controllers, icon(leave, kIcon, true),
+                       icon(leave, kIcon, false));
+    if (on == gui::PadPanel::Spot::ExitPairing) {
+        gui.centredText(list, at.captionX, at.captionY, "Exit the pair menu", kInk);
+        gui.centredText(list, at.captionX, at.captionY + 10, "on the other Switch", kInkDim);
+    } else if (on == gui::PadPanel::Spot::Disconnect) {
+        gui.centredText(list, at.captionX, at.captionY, "Disconnect", kInk);
+        gui.centredText(list, at.captionX, at.captionY + 10, "this gamepad", kInkDim);
+    }
+
+    gui.fill(list, at.dividerX - 1, at.dividerTop, 1, at.dividerBottom - at.dividerTop,
+             kBevelDark);
+    gui.fill(list, at.dividerX, at.dividerTop, 1, at.dividerBottom - at.dividerTop, kBevelLight);
+
+    for (int i = 0; i < gui::kPadPanelSeats; ++i) {
+        const net::pad::Seat& seat = now.seats[i];
+        const gui::MenuRect& r = at.seat[i];
+        // This one's own stands out.
+        square(r, seat.here, seat.here && i == int(now.seat));
+        if (!seat.here) {
+            continue;
+        }
+        drawPadArt(gui, list, sheets.controllers, icon(r, gui::kPadArtWidth, true),
+                   icon(r, gui::kPadArtHeight, false) + 3, padInfoOf(seat.model, seat.colour));
+        if (seat.player >= 0) {
+            gui.text(list, r.x + 4, r.y + 4, "P" + std::to_string(int(seat.player) + 1), kInk);
+        }
+    }
+    if (leaveHeld_ > 0.3f) {
+        gui.centredText(list, middle, at.hintY, "Keep holding to disconnect...", kInkWarn);
+    } else {
+        // Any controller can, over there, on the Controllers screen and those
+        // it leads to.
+        gui.centredText(list, middle, at.hintY,
+                        now.player == 0 ? "Hold + and -: Disconnect"
+                        : now.pairing
+                            ? "+ and -: Be Player 1   Hold: Disconnect"
+                            : "On the Controllers screen there, + and -: Be Player 1",
+                        kInkDim);
+    }
+}
+
+void GamepadMode::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,
+                        const std::string& note) const
 {
     if (stage_ != Stage::Here) {
+        return;
+    }
+    if (ownScreen()) {
+        buildOwnScreen(gui, list, sheets);
         return;
     }
     const int w = list->width, h = list->height, middle = w / 2;
     const net::pad::State& now = client_->state();
     const bool connected = client_->phase() == PadClient::Phase::Here;
-    const std::string who =
-        !connected ? std::string("Reconnecting...")
-        : now.player < 0 ? std::string("Waiting for a player slot")
-                         : "Player " + std::to_string(int(now.player) + 1);
+    const std::string who = standing();
     if (!screenShown_) {
         gui.centredText(list, middle, h / 2 - 44, "Connected as a gamepad", kInk);
         gui.centredText(list, middle, h / 2 - 30, hostName_, kInkDim);
         gui.centredText(list, middle, h / 2 - 8, who, connected ? kInk : kInkWarn, true, 2);
-        if (connected && now.player < 0) {
-            gui.centredText(list, middle, h / 2 + 18,
-                            "Give it a player on the other console's Controllers screen.",
-                            kInkDim);
-        }
-    } else if (!connected || now.player < 0) {
+    } else if (!connected) {
         gui.centredText(list, middle, 6, who, kInkWarn);
     } else if (!note.empty()) {
         gui.centredText(list, middle, h / 2 - 4, note, kInk);
@@ -391,15 +513,14 @@ void GamepadMode::build(GuiDraw& gui, GuiDraw::List* list, const std::string& no
     } else if (!screenShown_ || u32(nowMs_ - hereMs_) < kHintMs) {
         gui.centredText(list, middle, 18, "Hold + and - to disconnect", kInkDim);
     }
-    const Button style = styleButton(w, h);
-    if (style.shown()) {
-        drawMenuButton(gui, list, style.x, style.y, style.w, style.h, styleName(now.style),
-                       touch_ == Touch::Style);
+    const gui::PadCorners corner = corners(w, h);
+    if (corner.style.w > 0) {
+        drawMenuButton(gui, list, corner.style.x, corner.style.y, corner.style.w, corner.style.h,
+                       styleName(now.style), touch_ == Touch::Style);
     }
-    const Button leave = leaveButton(w, h);
-    if (leave.shown()) {
-        drawMenuButton(gui, list, leave.x, leave.y, leave.w, leave.h, "Disconnect",
-                       touch_ == Touch::Leave);
+    if (corner.disconnect.w > 0) {
+        drawMenuButton(gui, list, corner.disconnect.x, corner.disconnect.y, corner.disconnect.w,
+                       corner.disconnect.h, "Disconnect", touch_ == Touch::Leave);
     }
 }
 

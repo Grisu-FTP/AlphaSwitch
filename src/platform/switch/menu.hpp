@@ -58,6 +58,8 @@
 #include "platform/switch/local_link.hpp"
 #include "core/play/debug_commands.hpp"
 #include "core/play/debug_overlay.hpp"
+#include "core/net/ui_stream.hpp"
+#include "core/preview/panorama_share.hpp"
 #include "platform/switch/menu_preview.hpp"
 #include "platform/switch/players.hpp"
 
@@ -351,6 +353,34 @@ public:
     MenuResult update(const MenuInput& input, int scale, int w, int h, int originX, int originY);
 
     // ---------------------------------------------------------------------
+    // **The page of a gamepad in Dual Screen** (menu_second.cpp): what the row
+    // under the cursor does, in 3DAlpha's words, and on the world list the world
+    // itself as a turning table. The rows stay on the television, and everything
+    // is still done there.
+
+    // Whether the screen that is up has one. Not while it is the television that
+    // has something to say: a question, the loading screen, the controllers.
+    bool hasSecondPage() const;
+    // Lays it out in `under` and `over`. `Panorama` is the world list's: the table
+    // is drawn between the two, by the console that shows it. Any other is all in
+    // `under`.
+    net::UiKind buildSecondPage(GuiDraw& gui, GuiDraw::List* under, GuiDraw::List* over,
+                                const GuiSheets& sheets) const;
+    // Once a frame: reads the worlds round the cursor while `shown`, and nothing
+    // otherwise.
+    void updatePanorama(bool shown);
+    // The one under the cursor, 0 for none, and the tiles there are of it.
+    u16 panorama() const { return panorama_ != nullptr ? panorama_->id() : u16(0); }
+    const preview::PackedTile* panoramaTiles() const
+    {
+        return panorama_ != nullptr ? panorama_->tiles() : nullptr;
+    }
+
+    // The renderer of such a table, for the console that is sent one; null where
+    // it would not start.
+    MenuPreview* preview() { return preview_.get(); }
+
+    // ---------------------------------------------------------------------
     // The second screen's picture -- platform/switch/menu_preview.hpp.
     //
     // 3DAlpha draws a turning diorama of the world under the cursor, a scene in
@@ -387,6 +417,7 @@ public:
     // Stops every preview read of this world and waits for one in flight to
     // notice -- before it is opened, deleted or copied.
     void quiescePreview(const std::string& worldPath);
+    void forgetPreview(const std::string& worldPath);
     // The dirt behind a menu, covering the border as well as the list.
     void drawBackdrop(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
     // `inGame` darkens the world behind instead of drawing the backdrop;
@@ -504,6 +535,8 @@ private:
     settings::WorldSettings* target() const;
     const std::string& targetDir() const;
     std::string explainRow(int id) const;
+    std::string explainLong(int id) const;
+    static bool stepsValue(int id);
     MenuResult activate(int id, int step);
     void refreshWorlds();
     // The screens a session is arranged on, which keep its link alive.
@@ -707,6 +740,11 @@ private:
 
     // Null when the preview would not initialise; see the note above.
     std::unique_ptr<MenuPreview> preview_;
+    // Null until a gamepad first shows the world list; `panoramaFs_` is its
+    // worker's alone.
+    io::PosixFileSystem panoramaFs_;
+    std::unique_ptr<preview::PanoramaSource> panorama_;
+    bool panoramaRowsDirty_ = true;
     PreviewScreen previewScreen_ = PreviewScreen::None;
     bool previewRowsDirty_ = true;
     // What `MenuPreview::setActivePack` compares against: a pack applied twice

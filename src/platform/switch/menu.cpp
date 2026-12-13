@@ -405,6 +405,7 @@ void Menu::refreshWorlds()
     worlds_.clear();
     world::listWorlds(*fs_, savesDir_, &worlds_);
     previewRowsDirty_ = true;
+    panoramaRowsDirty_ = true;
 }
 
 void Menu::refreshPacks()
@@ -1136,7 +1137,7 @@ std::string Menu::explainRow(int id) const
                "2 to 32. Higher values can lower the frame rate.";
     case kGfxGamepadDistance:
         return "How far you can see while this console is a gamepad.\n\xC2\xA7\x37"
-               "No further than the other console's render distance.";
+               "2 to 32, whatever the other console's own is set to.";
     case kOptSensitivity:
     case kCtlMouseSensitivity: {
         char text[112];
@@ -1390,6 +1391,331 @@ std::string Menu::explainRow(int id) const
         return "Saves the world and returns to the title.";
     default:
         return "";
+    }
+}
+
+// **3DAlpha's explanations**, as its bottom screen has them, for a gamepad's
+// second screen (menu_second.cpp): longer than `explainRow`'s, with what a row is
+// set to. Its words, but for what is another thing on this console. A row with no
+// text of its own has `explainRow`'s.
+std::string Menu::explainLong(int id) const
+{
+    const std::string grey = "\xC2\xA7\x37", white = "\xC2\xA7\x66", red = "\xC2\xA7\x63";
+    const auto state = [](bool on) { return std::string(on ? "On.\n" : "Off.\n"); };
+    const settings::WorldSettings* world = target();
+
+    const auto gamemode = [&](settings::Gamemode mode) {
+        switch (mode) {
+        case settings::Gamemode::Spectator:
+            return "Fly through the world freely.\n" + grey + "No collision, no building.";
+        case settings::Gamemode::Creative:
+            return "Build with every block.\n" + grey
+                   + "Y opens the palette, and B pressed twice flies.";
+        case settings::Gamemode::Survival:
+            break;
+        }
+        return "Mine, craft and stay alive.\n" + grey
+               + "Blocks take time to break and drop items.";
+    };
+    const auto difficulty = [&](settings::Difficulty level) {
+        return level == settings::Difficulty::Peaceful
+                   ? std::string("No monsters.")
+                   : "Monsters spawn in the dark.\n" + grey
+                         + "Harder settings make their hits hurt more.";
+    };
+    const auto generation = [&] {
+        return creating_ ? grey + "Nothing is generated yet, so this is the whole world either way."
+                         : grey + "Generation only: chunks already on the card are not changed.";
+    };
+
+    switch (id) {
+    // ---- Options -------------------------------------------------------------
+    case kOptDistance:
+        return "How far you can see.\n" + grey + "Higher values can lower the frame rate.\n" + grey
+               + "Up to " + std::to_string(kMaxDistance) + " on this console.";
+    case kOptPack:
+        return "Changes how the game looks.\n" + grey + "Current: " + white + packLabel() + "\n"
+               + grey + "Add packs, or a minecraft.jar, to alpha/packs.";
+    case kOptSkin:
+        return "Changes your player skin.\n" + grey + "Current: " + white + skinLabel() + "\n"
+               + grey + "Add skins to alpha/skins.";
+    case kOptControls:
+    case kCtlSwap: {
+        // **The whole table, not a description of the row**: what a player wants
+        // to know when they change this is where everything else went.
+        const bool swap = settings_->swapSticks;
+        const auto line = [&](const char* button, const char* what) {
+            return "\n" + grey + button + ": " + white + what;
+        };
+        std::string text = "Which stick walks and which one turns.";
+        text += line(swap ? "Right Stick" : "Left Stick", "Move");
+        text += line(swap ? "Left Stick" : "Right Stick", "Look");
+        text += line("B", "Jump (flying: up)");
+        text += line("Press Right Stick", "Sneak (flying: down)");
+        text += line("ZR / ZL", "Break / Place");
+        text += line("L / R", "Change slot");
+        text += line("X", "Inventory, or the second screen");
+        text += line("A", "Drop");
+        text += line("Press Left Stick", "Change view");
+        text += line("+", "Pause");
+        return text;
+    }
+    case kOptAudio:
+        return "Turns all game audio on or off.\n" + grey + "Takes effect after a restart.";
+    case kOptMusic:
+        return "Music volume.\n" + grey + "From your own resources folder on the SD card.";
+    case kOptSound:
+        return "Volume of blocks, footsteps and menus.\n" + grey
+               + "From your own resources folder on the SD card.";
+    case kOptAutosave:
+        return "How often your world is saved.\n" + grey
+               + "It is always saved when you leave it.";
+    case kGfxBobbing:
+        return state(settings_->viewBobbing) + grey
+               + "The view sways as you walk and dips as you fall, as a1.1.2's does. Never in "
+                 "third person.";
+    case kGfxShadows:
+        return state(settings_->entityShadows) + grey
+               + "A soft round shadow under mobs, items, carts and players, on the blocks below "
+                 "them. Off saves a little drawing time in a crowd.";
+    case kGfxClouds:
+        return state(settings_->clouds) + grey
+               + "a1.1.2's fancy clouds from the pack's clouds.png, drifting west at "
+                 "the height of the sky.";
+    case kGfxVignette:
+        return state(settings_->vignette) + grey
+               + "The screen's edges darken with the light around you, from the pack's "
+                 "misc/vignette.png. A pack without one draws none.";
+    case kMiscVersion:
+        return state(settings_->showVersion) + grey
+               + "The game's version in the top left of the screen while you play, the way a1.1.2 "
+                 "draws it.";
+    case kOptInfo:
+        return white + kAppName + " " + about::kVersion + "\n" + grey + "Minecraft " + white
+               + mcver::kDisplay + "\n\n" + grey + about::kDisclaimer + "\n\n" + grey
+               + "Press A for the credits and the notices.";
+    case kOptProfile:
+        return "Who you are on other consoles.\n" + grey
+               + "The server that introduces this console to others, and the account it plays "
+                 "under.";
+
+    // ---- Profile -------------------------------------------------------------
+    case kProfServer:
+        return "Which server introduces this console to other consoles.\n" + grey
+               + "It never holds your world.\n" + grey
+               + "Empty puts the default one back.";
+    case kProfLink:
+        return !accountHandle_.empty()
+                   ? "Takes this console off the account.\n" + grey
+                         + "It keeps playing under its own name. You can link it again."
+               : online_ != nullptr && !online_->client().linkCode().empty()
+                   ? "Type this code into the website:\n" + white
+                         + "Settings -> Link a console\n" + grey
+                         + "It lasts some minutes and works once."
+                   : "Asks the server for a code to type into the website, which puts this "
+                     "console on your account.\n"
+                         + grey + "Register there first.";
+
+    // ---- Create World --------------------------------------------------------
+    case kNewName:
+        return white + newWorld_.name + "\n" + grey
+               + "The folder this world gets on the card, and what the world list shows.\n" + grey
+               + "Press A to type one.";
+    case kNewSeed:
+        return (newWorld_.seedChosen
+                    ? white + std::to_string(newWorld_.seed) + "\n" + grey
+                          + "The same seed makes the same world.\n"
+                    : "Random.\n" + grey
+                          + "One is drawn from the clock when the world is made, which is what "
+                            "a1.1.2 does every time -- it never asks.\n")
+               + grey + "Press A to type one; left and right roll one.";
+    case kNewGamemode:
+        return gamemode(newWorld_.gamemode);
+    case kNewDifficulty:
+        return difficulty(newWorld_.difficulty);
+    case kNewFormat:
+        return (newWorld_.format == world::WorldFormat::Packed
+                    ? "Packed for this console.\n" + grey
+                          + "One file per region instead of one per chunk, which is what suits an "
+                            "SD card.\n"
+                          + grey + "A PC cannot open it.\n"
+                    : "Standard Minecraft save.\n" + grey
+                          + "A level.dat and the base36 chunk folders, so it opens on a PC.\n"
+                          + grey + "Slower on this hardware.\n")
+               + grey + "Either can be converted afterwards.";
+    case kNewSnow:
+        return newWorld_.snow == NewWorld::Snow::Roll
+                   ? "Roll for it -- one chance in four.\n" + grey
+                         + "Which is what a1.1.2 does: it flips this once when a world is made and "
+                           "never again."
+               : newWorld_.snow == NewWorld::Snow::Yes
+                   ? "A winter world.\n" + grey
+                         + "Every sea is frozen at the waterline and snow lies on the ground."
+                   : "Never.\n" + grey + "No ice, no snow.";
+    case kNewExtra:
+        return "Choices a1.1.2 never had.\n" + grey
+               + "The two generation bugs, where fences and slabs may go, and the snow.\n" + grey
+               + "They are offered here because this is the moment the generation ones cost "
+                 "nothing: no chunk exists yet to be generated the other way.";
+    case kNewCreate:
+        return "Makes the world and opens it.\n" + grey
+               + "Nothing above is written to the card until this is pressed.\n" + grey
+               + "More options are on World Settings once the world exists.";
+    case kNewBack:
+        return "Return to the world list.\n" + grey + "Nothing is made.";
+
+    // ---- World Settings ------------------------------------------------------
+    case kWsInfo:
+        return "Gives this world another name.\n" + grey
+               + "Its folder on the card is renamed with it.";
+    case kWsGamemode:
+        return world != nullptr ? gamemode(world->gamemode) : std::string();
+    case kWsDifficulty:
+        return world != nullptr ? difficulty(world->difficulty) : std::string();
+    case kWsConvert:
+        return chosenFormat_ == world::WorldFormat::Packed
+                   ? "Packed for this console.\n" + grey + "A PC cannot open it.\n" + grey
+                         + "Press A to unpack it."
+                   : "Standard Minecraft save.\n" + grey + "Opens on a PC.\n" + grey
+                         + "Press A to pack it for this console.";
+    case kWsExtra:
+        return "Some extra options that might not be fully vanilla or increase/decrease parity "
+               "with \"vanilla\".\n"
+               + grey + "Applies only to this world.";
+    case kWsExport:
+        return "Sends a copy of this world to another console, through AlphaComputer, with a code "
+               "to pass on.\n"
+               + grey + "This world is only read: the copy is the one that moves.";
+    case kWsDelete:
+        return "Deletes this world.\n" + red + "This cannot be undone.";
+    case kWsBack:
+        return editingLive_ ? "Return to the game menu." : "Return to the world list.";
+
+    // ---- Extra Settings ------------------------------------------------------
+    case kExOre:
+        return state(world != nullptr && world->fixOreGeneration) + grey
+               + "a1.1.2 rounds an ore vein's bounds towards zero instead of downwards, so a vein "
+                 "at negative X or Z loses a slice of itself and those quadrants come out with "
+                 "less ore than the positive one.\n"
+               + grey + "On rounds downwards everywhere.\n" + generation();
+    case kExBedrock:
+        return state(world != nullptr && world->fixBedrockHole) + grey
+               + "a1.1.2 rolls for bedrock at every height of every column, and one column in six "
+                 "comes back with nothing at all at the bottom -- a hole out of the world.\n"
+               + grey + "On lays bedrock at the lowest level whatever the roll said.\n"
+               + generation();
+    case kExFence:
+        return state(world != nullptr && world->improvedFencePlacement) + grey
+               + "a1.1.2 only lets a fence be placed on solid ground: never on another fence and "
+                 "never in the air.\n"
+               + grey + "On lets a fence go anywhere a block can.\n" + grey
+               + "Fences already built are not changed.";
+    case kExSlab:
+        return state(world != nullptr && world->improvedSlabPlacement) + grey
+               + "a1.1.2 always places a bottom half and stacks a slab only from on top.\n" + grey
+               + "On places the half you aim at: the top under something or high on a side. A "
+                 "single slab fills to a double from either side.";
+    case kExBridge:
+        return state(world != nullptr && world->bedrockBridging) + grey
+               + "With a block in hand and the crosshair on nothing, ZL places beside the block "
+                 "you stand on, toward where you look, so you can build out over a gap.\n"
+               + grey + "The outline shows where it will land.";
+    case kExBack:
+        return creating_ ? "Return to Create World." : "Return to World Settings.";
+
+    // ---- Multiplayer ---------------------------------------------------------
+    case kNetLocal:
+        return "The Switch's own wireless.\n" + grey
+               + "Both consoles have to be in the same room. No access point or internet is "
+                 "needed.\n\n"
+               + (netHosting_ ? "Pick one of your worlds next. Others find it by pressing Join."
+                              : "Looks for consoles that are hosting and lists them.");
+    case kNetInternet:
+        return "Through the server in your Profile.\n" + grey
+               + "Both consoles need a working internet connection.\n\n"
+               + (netHosting_ ? "You get a join code to give to the others. The world stays on this "
+                                "console."
+                              : "Type the join code shown on the host's console.");
+    case kSrvName:
+        return "What the server is called in your list.\n" + grey
+               + "Only you see it. Left empty, it is the address.";
+    case kSrvAddress:
+        return "The server's host name or IP address.\n" + grey
+               + "Typing host:port fills in the port as well.\n\n" + grey
+               + "It has to be an Alpha server, 0.2.1, with online-mode=false. You join as " + white
+               + username() + grey + ".";
+    case kSrvPort:
+        return white + std::to_string(unsigned(editing_.port)) + "\n" + grey
+               + std::to_string(unsigned(net::kDefaultPort))
+               + " is the usual one. Change it only if the server uses another.";
+    case kSrvDone:
+        return "Keeps these settings and goes back to the list.\n" + grey
+               + "The list is kept on the SD card in alpha/servers.txt.";
+    case kSrvBack:
+        return "Back to the list without saving.";
+
+    // ---- The ways back -------------------------------------------------------
+    case kOptBack:
+        return optionsBack_ == Screen::Pause ? "Return to the game menu."
+                                             : "Return to the title screen.";
+    case kGfxBack:
+    case kMiscBack:
+    case kCtlBack:
+    case kSkinBack:
+    case kPackBack:
+    case kProfBack:
+        return "Return to Options.";
+    case kMpBack:
+        return "Return to the title screen.";
+    default:
+        return explainRow(id);
+    }
+}
+
+// Whether left and right change this row's value, for the line that says so.
+bool Menu::stepsValue(int id)
+{
+    switch (id) {
+    case kNewSeed:
+    case kNewGamemode:
+    case kNewDifficulty:
+    case kNewFormat:
+    case kNewSnow:
+    case kWsDifficulty:
+    case kWsGamemode:
+    case kExOre:
+    case kExBedrock:
+    case kExFence:
+    case kExSlab:
+    case kExBridge:
+    case kOptDistance:
+    case kGfxGamepadDistance:
+    case kOptSensitivity:
+    case kCtlSwap:
+    case kCtlMouse:
+    case kCtlMouseSensitivity:
+    case kOptGuiScale:
+    case kOptTvBorder:
+    case kOptTvRenderHeight:
+    case kOptFpsLimit:
+    case kOptHandheldRenderHeight:
+    case kOptHandheldFpsLimit:
+    case kOptAudio:
+    case kOptMusic:
+    case kOptSound:
+    case kOptAutosave:
+    case kGfxBobbing:
+    case kGfxShadows:
+    case kGfxClouds:
+    case kGfxVignette:
+    case kMiscVersion:
+    case kDebugCoords:
+    case kDebugEntities:
+    case kDebugPerf:
+    case kSrvPort:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -2590,10 +2916,7 @@ MenuResult Menu::activate(int id, int step)
         // **Nothing may be reading it while it goes.** The preview worker holds
         // a world open for as long as it takes to read 576 chunks, and this is
         // a button press that is about to block on the card anyway.
-        quiescePreview(chosenPath_);
-        if (preview_ != nullptr) {
-            preview_->forgetWorld(chosenPath_);
-        }
+        forgetPreview(chosenPath_);
         sizeScan_.cancel();
         world::deleteWorld(*fs_, chosenPath_);
         open(Screen::Worlds);
@@ -3077,7 +3400,8 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
     }
     if (shown() == Screen::PairConsoles || shown() == Screen::ConnectGamepad) {
         updatePairing();
-        if (pairingShortcut(input)) {
+        // A gamepad may have closed it.
+        if (shown() == Screen::Controllers || pairingShortcut(input)) {
             return MenuResult::None;
         }
     }
@@ -3940,10 +4264,7 @@ void Menu::drawPlayer(const PreviewView& view, const Texture& sheet, const Textu
 void Menu::beginConvert()
 {
     sizeScan_.cancel();
-    quiescePreview(chosenPath_);
-    if (preview_ != nullptr) {
-        preview_->forgetWorld(chosenPath_);
-    }
+    forgetPreview(chosenPath_);
     convertTarget_ = chosenFormat_ == world::WorldFormat::Packed ? world::WorldFormat::Folder
                                                                  : world::WorldFormat::Packed;
     convertEstimate_ = world::format::ConvertEstimate();
@@ -3995,10 +4316,7 @@ void Menu::runConvert(ConvertFrame frame, void* context)
 void Menu::renameSelected(const std::string& name)
 {
     sizeScan_.cancel();
-    quiescePreview(selectedDir_);
-    if (preview_ != nullptr) {
-        preview_->forgetWorld(selectedDir_);
-    }
+    forgetPreview(selectedDir_);
     switch (world::renameWorld(*fs_, savesDir_, name, &selectedDir_)) {
     case world::RenameResult::Renamed:
         selectedName_ = chosenName_ = name;
@@ -4037,10 +4355,24 @@ void Menu::setActivePack(const texture::AtlasImage& atlas)
     }
 }
 
+// The same, and what is known of it goes: it is about to be another world.
+void Menu::forgetPreview(const std::string& worldPath)
+{
+    if (preview_ != nullptr) {
+        preview_->forgetWorld(worldPath);
+    }
+    if (panorama_ != nullptr) {
+        panorama_->forget(worldPath);
+    }
+}
+
 void Menu::quiescePreview(const std::string& worldPath)
 {
     if (preview_ != nullptr) {
         preview_->quiesce(worldPath);
+    }
+    if (panorama_ != nullptr) {
+        panorama_->quiesce(worldPath);
     }
 }
 
@@ -4088,6 +4420,8 @@ void Menu::buildPreviewLabels(GuiDraw& gui, GuiDraw::List* list) const
         if (cursor_ == kWorldCreate) {
             name = "New World";
             hint = "A: Create   B: Back";
+        } else if (cursor_ == kWorldImport) {
+            name = "Import World";
         } else if (cursor_ >= kWorldFirst && usize(cursor_ - kWorldFirst) < worlds_.size()) {
             name = worlds_[usize(cursor_ - kWorldFirst)].name;
             hint = pickingHost_ ? "A: Host   B: Back" : "A: Play   X: Settings   B: Back";
@@ -4098,8 +4432,9 @@ void Menu::buildPreviewLabels(GuiDraw& gui, GuiDraw::List* list) const
     }
 
     if (!name.empty()) {
-        gui.clippedText(list, (w - std::min(gui.textWidth(name), w - 24)) / 2, 8, name,
-                        w - 24, kInk);
+        // Between the gamepad's own buttons in the corners.
+        const int room = w - 2 * 100;
+        gui.clippedText(list, (w - std::min(gui.textWidth(name), room)) / 2, 8, name, room, kInk);
     }
     if (!note.empty()) {
         gui.centredText(list, w / 2, 22, note, kInkDim);

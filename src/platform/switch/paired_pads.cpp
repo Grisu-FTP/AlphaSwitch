@@ -39,20 +39,20 @@ PadStatus statusOf(const net::pad::InputFold::Frame& frame)
     return out;
 }
 
-play::PadInfo padInfoOf(const net::pad::Hello& hello)
-{
-    play::PadInfo info;
-    info.kind = u8(hello.model == net::pad::Model::Switch2 ? PadKind::Switch2 : PadKind::Switch1);
-    info.colour[0] = hello.colour[0];
-    info.colour[1] = hello.colour[1];
-    return info;
-}
-
 }  // namespace
 
 std::string gamepadBuild()
 {
     return std::string(MC_APP_VERSION) + "/" + net::link::generatorVersion();
+}
+
+play::PadInfo padInfoOf(net::pad::Model model, const u32 colour[2])
+{
+    play::PadInfo info;
+    info.kind = u8(model == net::pad::Model::Switch2 ? PadKind::Switch2 : PadKind::Switch1);
+    info.colour[0] = colour[0];
+    info.colour[1] = colour[1];
+    return info;
 }
 
 void PairedPads::openScreen(const std::string& hostName)
@@ -134,7 +134,7 @@ void PairedPads::pump(u32 nowMs)
                 inputSetPaired(i, nullptr, PadStatus{});
                 continue;
             }
-            const play::PadInfo info = padInfoOf(host_->info(i));
+            const play::PadInfo info = padInfoOf(host_->info(i).model, host_->info(i).colour);
             const PadStatus status = statusOf(host_->takeInput(i, nowMs));
             used = used || status.hold != 0 || status.touched;
             inputSetPaired(i, &info, status);
@@ -152,7 +152,8 @@ void PairedPads::pump(u32 nowMs)
     }
 }
 
-void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, const std::string& pack)
+void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage,
+                      const std::string& pack)
 {
     if (!ready()) {
         return;
@@ -179,10 +180,11 @@ void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, const std::st
             beginScreen(i);
         }
         if (watch.screen != 0) {
-            // A menu is on both, whatever the style.
-            watch.picture = menuUp || host_->style(i) != net::pad::Style::DualScreen ? kTelevision
-                            : place.index == 0                                       ? kSecondScreen
-                                                                                     : kMapOnly;
+            // A menu is on both, but for the page that goes with one.
+            watch.picture = host_->style(i) != net::pad::Style::DualScreen ? kTelevision
+                            : menuUp           ? (menuPage ? kMenuPage : kTelevision)
+                            : place.index == 0 ? kSecondScreen
+                                               : kMapOnly;
             screens_->setPicture(i, watch.picture);
         }
         host_->setScreen(i, watch.screen, watch.world, u8(watch.distance), pack);
@@ -258,7 +260,8 @@ void PairedPads::serveWorld(play::HostPlay* world, int distance)
         if (watch.screen == 0) {
             continue;
         }
-        // **No further than there is ground here**, which is not made for them.
+        // **As far as it asks**, and not only as far as this console sees: the ground
+        // past that is held for it, as a guest's is.
         const int wanted = std::max(
             kMinDistance, std::min({int(host_->info(i).distance), distance,
                                     net::WorldServer::kMaxViewerDistance}));
@@ -314,6 +317,20 @@ void PairedPads::show(const GuiDraw& gui, const GuiPicture* pictures, u32 nowMs)
     if (!again) {
         pumpedMs_ = nowMs;
     }
+}
+
+void PairedPads::setPanorama(u16 id, const net::pad::FrameBytes* tiles)
+{
+    if (screens_ != nullptr) {
+        screens_->setPanorama(kMenuPage, id, tiles);
+    }
+}
+
+bool PairedPads::hasMenuPage(int pad) const
+{
+    const int index = pad - kPadPaired;
+    return index >= 0 && index < kMax && connected(index) && watch_[index].screen != 0
+           && watch_[index].picture == kMenuPage;
 }
 
 bool PairedPads::leavesScreen(int pad) const

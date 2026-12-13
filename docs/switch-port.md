@@ -29,8 +29,8 @@ submodule at `AlphaCore/`.
 | `renderer.*` | same | the passes and the mesh building are untouched; state calls become `gfx::depth/cull/blend`, the alpha test is a `uAlphaRef` uniform |
 | `shaders/*.vert,frag` (CafeGLSL) | GLSL ES 3.00 | same maths; embedded as strings by CMake |
 | `gui_draw.*`, `hud.*`, `container.*`, `creative.*` | same | GUI batches go through `gfx::draw` |
-| `menu.*` | same | rows only: no swap icon, no explanation panel, no preview screens |
-| `menu_preview.*` | same | used for the inventory's picture of the player; the diorama/skins/pack screens are switched off, kept for a planned GamePad-style second-screen mode |
+| `menu.*`, `menu_second.cpp` | same | rows only on this console's screen; explanations and the world panorama are a Dual Screen gamepad's page |
+| `menu_preview.*` | same | used for the inventory's picture of the player and, on a gamepad, the world panorama; the skins and pack screens are switched off |
 | `bottom_screen.*`, `map_screen.*` | same | only on a paired Switch in Dual Screen; the map is drawn by that console |
 | `capture.*` | — | Cemu scripting tool; dropped |
 | `audio.*` | `audio.*` | AX voices → mixer thread + `audout` |
@@ -158,13 +158,19 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
   hosted on it. While it is up everything that needs the internet is off.
 * `gamepad_mode.*` and `App::Mode::Gamepad` are the other end. `+` and `-` held for two seconds leave.
 * Graphics > **Gamepad render distance** is set on the console used as the gamepad: 2 to 32 chunks, 6
-  unless chosen, never further than the host's own. Another distance starts the world over.
+  unless chosen, whatever the host's own is: the host loads and generates what its viewers and guests ask
+  for past it. Another distance starts the world over.
 * The GUI looks as it does on the host. The world uses the host's pack if one of that name is on the
   gamepad's card, else the built-in textures. Both consoles need the same version, or they are refused.
 * Styles: **Mirror Screen**, and **Gamepad Only**, where the GUI is laid out for 1280 x 720 and the
   television shows a notice while Player 1 plays (there is no split screen to give the room to). With a
-  menu up both show the television's layout, scaled. The button is at the bottom right of the gamepad while
-  a menu is up, never in the game, or Y on the Controllers screen. A new gamepad starts in Dual Screen.
+  menu up both show the television's layout, scaled. The style button (bottom right) and Disconnect (top
+  right, `gui::padCorners`) are on the gamepad while a menu is up, never in the game; Y on the Controllers
+  screen changes the style too. A new gamepad starts in Dual Screen.
+* **A gamepad's own screen** (`gui/pad_panel`, `GamepadMode::buildOwnScreen`) stands while the host has the
+  pairing screen open or it has no player yet. Nobody on it need be Player 1: it closes the host's pairing
+  screen (`Kind::ClosePairing`) or disconnects, and shows who else is in (`net::pad::Seat`).
+* **Third person**: the gamepad turns the player's body with its own camera (`play/watch_play`).
 * **Dual Screen**: the television keeps the game, the gamepad has the tabs Map, Inventory and Creative
   (`bottom_screen.*`). Tabs and windows are a second GUI picture, laid out by the host at 1280 x 720 and
   sent like the first (`PairedPads::Picture`, `ScreenHost::setPicture`); the map is drawn by the gamepad from
@@ -177,7 +183,14 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
     the page stays. L/R change tabs, Y is the palette in Creative. A chest opens there and takes
     the buttons. With the buttons on the map: left stick scrolls, d-pad up/down zoom, left/right grid.
   * With the second screen up (`App::secondUp_`) windows are measured in `windowList()`, not `list_`.
-  * Players 2 to 4 get the map alone. With a menu up everybody gets the television's GUI.
+  * Players 2 to 4 get the map alone.
+  * **With a menu up** it has 3DAlpha's bottom screen (`menu_second.cpp`, `PairedPads::kMenuPage`): what the
+    row under the cursor does (`Menu::explainLong`), or on the world list the world as a turning table. A
+    finger does nothing on that page. Questions, loading, Info and the controller screens
+    (`Menu::hasSecondPage`) are the television's picture instead.
+  * **The table** goes over as packed cells, not a picture: `preview/panorama_share` reads and packs nine
+    tiles (about 75 KB in all), `ScreenHost::setPanorama` sends each once, and the gamepad's `MenuPreview`
+    meshes and turns them with its own pack's colours (`UiKind::Panorama`).
 
 ## Not done / not verified
 

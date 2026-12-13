@@ -26,6 +26,17 @@ better now** (below); L, R and Y on the Controllers screen are
 new and not on hardware (`App::menuInput` never passed them on; only the touch buttons worked). Still to decide: whether the gamepad turns its own camera
 ahead of the host.
 
+**Third round, 2026-12-13, not on hardware** (`pad_link` protocol 5, so both consoles need it). To check:
+
+* Render distance above the host's, as a gamepad, a Local guest and an online guest: the ground comes, and the
+  host's frame rate holds while it generates it.
+* Third person on a Mirror Screen gamepad, flying and turning: the body turns with the camera.
+* The style button and Disconnect in the corners: clear of the menus' buttons, and each does what it says.
+* The gamepad's own screen, while pairing and before it has a player: leave the host's pairing screen from it,
+  disconnect from it, by button and by finger; up to four consoles with the right colours.
+* Dual Screen with a menu up: the explanations, and the world list's table (how soon it stands, scrolling fast,
+  deleting, renaming and converting a world whose table was shown, opening it at once).
+
 To check, with a Switch 1 as host and as gamepad (both consoles need this build; the gamepad's log has a
 `gamepad: ... datagrams` line every 5 s):
 

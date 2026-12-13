@@ -60,6 +60,7 @@
 
 #include "core/io/posix_file_system.hpp"
 #include "core/preview/diorama.hpp"
+#include "core/preview/panorama_share.hpp"
 #include "core/preview/preview_worker.hpp"
 #include "core/texture/atlas_image.hpp"
 #include "core/util/math.hpp"
@@ -133,6 +134,15 @@ public:
     void setRows(std::vector<PreviewRow> rows);
     void setCursor(int row);
     int cursor() const { return cursor_; }
+
+    // **A world of another console's list**, for a console that is its gamepad: the
+    // tiles there are of world `id` (`preview::kPanoramaTiles` of them, null where
+    // there is none yet, or null altogether), meshed here and drawn as `Worlds`.
+    // 0 is the table with nothing on it. Every frame while it is shown; `clearRemote`
+    // when there is no such console any more, whose numbers mean nothing to the
+    // next one.
+    void setRemoteWorld(u16 id, const preview::PackedTile* tiles);
+    void clearRemote();
 
     // Stops every read of this key and waits for one in flight to notice. What
     // the menu calls before a world is opened, deleted or copied.
@@ -208,6 +218,7 @@ private:
         std::string key;
         u32 revision = 0;
         bool complete = false;
+        int applied = 0;  // of a remote world's tiles
         TileBuffer tiles[preview::kDioramaTiles * preview::kDioramaTiles];
     };
 
@@ -217,6 +228,13 @@ private:
     void runSkinJob(preview::PreviewWorker& worker, const preview::PreviewJob& job);
     void runPackJob(preview::PreviewWorker& worker, const preview::PreviewJob& job);
     void runWorldJob(preview::PreviewWorker& worker, const preview::PreviewJob& job);
+    void runRemoteJob(preview::PreviewWorker& worker, const preview::PreviewJob& job,
+                      const preview::DioramaColours& colours, u32 revision);
+    // The whole table once more against the air as it really is, and the word that
+    // it is done.
+    void finishWorld(preview::PreviewWorker& worker, const preview::PreviewJob& job,
+                     preview::DioramaGrid* grid, const preview::DioramaColours& colours,
+                     u32 revision);
     void postTile(preview::PreviewWorker& worker, const preview::PreviewJob& job,
                   const preview::DioramaGrid& grid, int tile,
                   const preview::DioramaColours& colours, u32 revision);
@@ -308,6 +326,23 @@ private:
     std::mutex coloursLock_;
     std::shared_ptr<const preview::DioramaColours> colours_;
     u32 coloursRevision_ = 0;
+
+    // A remote world's tiles, for the worker to unpack. Only the last few: the
+    // console's own `ScreenClient` keeps them too.
+    struct Remote {
+        std::string key;
+        int have = 0;
+        preview::PackedTile tiles[preview::kPanoramaTiles];
+    };
+    static constexpr usize kRemotes = 4;
+    std::mutex remoteLock_;
+    std::vector<Remote> remotes_;
+    u16 remoteId_ = 0;
+    u32 remoteConsole_ = 0;  // in the keys: another console's numbers begin again
+    static constexpr int kRemoteRetryFrames = 90;
+    int remoteWait_ = 0;
+    bool remoteShown_ = false;
+    std::vector<u8> unpackScratch_;  // the worker's
 
     // Worker only: the worlds read most recently, whole or in part, oldest
     // first in `gridOrder_`.

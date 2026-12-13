@@ -148,6 +148,16 @@ MemoryPlan App::memoryPlan(usize reclaimable) const
     return plan;
 }
 
+// How far somebody on another console may see into the world that is open here,
+// whatever this one's own render distance is.
+int App::servedDistance() const
+{
+    return std::min(std::max(mc::servedDistance(livePlan_.servedColumns,
+                                                net::WorldServer::kMaxPlayers - 1),
+                             meshDistance()),
+                    net::WorldServer::kMaxViewerDistance);
+}
+
 world::ChunkCache::Config App::cacheConfigFor(const MemoryPlan& plan)
 {
     world::ChunkCache::Config config;
@@ -381,6 +391,7 @@ bool App::openWorld()
     streamer_ = std::make_unique<render::WorldStreamer>();
     streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
     streamer_->setMemoryBudget(plan.columnBudgetBytes);
+    streamer_->setServedColumnLimit(plan.servedColumns);
     streamer_->setGenerateMissing(true);
     streamer_->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
     world::ChunkCache::Config cacheConfig = cacheConfigFor(plan);
@@ -531,6 +542,7 @@ bool App::openHostedWorld()
     streamer_ = std::make_unique<render::WorldStreamer>();
     streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
     streamer_->setMemoryBudget(plan.columnBudgetBytes);
+    streamer_->setServedColumnLimit(plan.servedColumns);
     streamer_->setGenerateMissing(true);
     streamer_->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
     world::ChunkCache::Config cacheConfig = cacheConfigFor(plan);
@@ -585,6 +597,7 @@ bool App::openHostedWorld()
     // console must not simply keep its own.
     host_->setWorldRules(worldSettings_.gamemode, worldSettings_.difficulty);
     host_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
+    host_->setMaxGuestDistance(servedDistance());
 
     chat_.clear();
     game_ = std::make_unique<play::Game>(*streamer_, *chunks_, nowMillis());
@@ -640,6 +653,7 @@ bool App::openGuestWorld()
     // each way; a console sends fewer, and the difference is not a preference
     // -- it decides whether a cell with no column is one to wait for or one to
     // mesh against.
+    // This is what one sends that is not asked; `wantDistance` asks.
     streamer_->setServerViewRadius(net::WorldServer::kViewDistance);
     if (!streamer_->openRemote(meshDistance())) {
         failed("Could not open the world");
@@ -654,6 +668,7 @@ bool App::openGuestWorld()
     // **The other end is this port**, so it understands the packets protocol 2
     // does not have: `UseEntity`, and the stance.
     net_->allowExtensions(true);
+    net_->wantDistance(std::min(meshDistance(), net::WorldServer::kMaxViewerDistance));
     net_->setOwnSkin(ownSkinPage_.data(), ownSkinPage_.size());
 
     chat_.clear();
@@ -1183,7 +1198,11 @@ void App::readTouch(const PadStatus& pad)
     // editor, at the pointer: a row is entered on the release over it, as it
     // is on a lift. A real finger comes first, and puts the pointer away.
     const bool mouseBefore = mouseTouchBefore_;
-    bool touching = pad.touched;
+    // A gamepad with a page of its own while a menu is up: the finger is on that.
+    const bool onPage =
+        mode_ != Mode::Playing && pairedPads_.hasMenuPage(players_.slots().padFor(0));
+    const bool finger = pad.touched && !onPage;
+    bool touching = finger;
     if (touching) {
         mouseCursor_ = false;
     } else if (mouseTouchBefore_) {
@@ -1193,13 +1212,13 @@ void App::readTouch(const PadStatus& pad)
         // (digging, when + paused) is not a click on whatever row is under it.
         touching = (mousePressed_ & MOUSE_BUTTON_LEFT) != 0;
     }
-    const bool fromMouse = touching && !pad.touched;
+    const bool fromMouse = touching && !finger;
     mouseTouchBefore_ = fromMouse;
     touchNew_ = touching && !touchedBefore_;
     touchTaken_ = false;
     touchHeld_ = touching;
     touchUp_ = !touching && touchedBefore_;
-    if (pad.touched) {
+    if (finger) {
         // The touch screen is 1280 x 720 whatever the window is: docked there is
         // no touch to read, but a window that is 1920 wide in the hand never
         // happens, so this is a straight scale and not a calibration.
@@ -2131,7 +2150,8 @@ void App::frame(float dt)
     if (menu_->controllersOpen()) {
         players_.takeOverOnCombo();
     }
-    pairedPads_.tell(players_.slots(), mode_ != Mode::Playing, packApplied_);
+    pairedPads_.tell(players_.slots(), mode_ != Mode::Playing, menu_->hasSecondPage(),
+                     packApplied_);
     layGuiOut();
     PadStatus pad;
     inputRead(players_.activePad(), &pad);
@@ -2359,6 +2379,10 @@ void App::frame(float dt)
                     renderer_->setMeshDistance(meshDistance());
                     if (game_ != nullptr) {
                         game_->setMeshDistance(meshDistance());
+                    }
+                    if (net_ != nullptr) {
+                        net_->wantDistance(
+                            std::min(meshDistance(), net::WorldServer::kMaxViewerDistance));
                     }
                 }
             }
@@ -2715,7 +2739,7 @@ void App::frame(float dt)
         describeDoll(&view);
         pairedPads_.show(view, nowMs);
     }
-    showView(view, view.camera, game_->scene(), mode_ == Mode::Playing, dt);
+    showView(view, game_->scene(), mode_ == Mode::Playing, dt);
     // **The Autosave option's timer, which nothing here ever ticked.** The
     // interval was set at world open and the menu row changed it, but without
     // this call every edit of a session waited for Exit World, which is the
@@ -2753,6 +2777,9 @@ void App::describeView(net::ViewState* out) const
         v.feetY = prevY + (b.y - prevY) * double(partial_);
         v.feetZ = b.prevZ + (b.z - b.prevZ) * double(partial_);
     }
+    if (v.thirdPerson && game_->scene().self != nullptr) {
+        play::describeBody(*game_->scene().self, partial_, out);
+    }
     // **What is in the hand.** Not an empty hand for a camera with no body, but no
     // hand: an empty one draws the player's own arm.
     v.handShown = body && !v.thirdPerson;
@@ -2786,12 +2813,13 @@ void App::describeView(net::ViewState* out) const
     v.waterLight = v.underwater ? game_->waterOverlayLight() : u8(0xFF);
 }
 
-// **One frame of the world that is open here**, through `camera`: the meshes it
+// **One frame of the world that is open here**, through `view`: the meshes it
 // wants, and everything the renderer is told before it draws. `playing` is whether
 // somebody is watching already, or still a loading screen.
-void App::showView(const net::ViewState& view, const play::Camera& camera,
-                   const play::EntityScene& scene, bool playing, float dt)
+void App::showView(const net::ViewState& view, const play::EntityScene& scene, bool playing,
+                   float dt)
 {
+    const play::Camera& camera = view.camera;
     const tick::TickWorld* tick = streamer_->worldTick();
     renderer_->setWorldTime(view.worldTime, view.partial, world::FogMedium(view.fogMedium),
                             view.fogBrightness);
@@ -2956,7 +2984,7 @@ void App::serveGamepads()
 {
     const bool wanted = pairedPads_.watched() && mode_ != Mode::Loading && net_ == nullptr;
     if (host_ != nullptr) {
-        pairedPads_.serveWorld(wanted ? host_.get() : nullptr, meshDistance());
+        pairedPads_.serveWorld(wanted ? host_.get() : nullptr, servedDistance());
         pairedPads_.serveMaps(*streamer_);
         return;
     }
@@ -2979,7 +3007,7 @@ void App::serveGamepads()
         streamer_->setBlockWatcher(&play::HostPlay::blockWatcher, viewers_.get());
     }
     viewers_->reportPose(game_->body(), game_->camera(1.0f));
-    pairedPads_.serveWorld(viewers_.get(), meshDistance());
+    pairedPads_.serveWorld(viewers_.get(), servedDistance());
     pairedPads_.serveMaps(*streamer_);
     const item::Effects effects = game_->effects();
     viewers_->pump(*streamer_, *chunks_, effects, game_->editableDrops(),
@@ -3307,11 +3335,15 @@ void App::gamepadFrame(const PadStatus& pad, float dt)
     if (sound_ != nullptr) {
         sound_->update();
     }
+    panoramaDt_ = dt;
     gamepad_.frame(pad, u32(monotonicNanos() / 1000000), dt, list_);
     if (gamepad_.stage() != GamepadMode::Stage::Here) {
         // Back to the screen it was connected from, which says why.
         logPrintf("app: no longer a gamepad");
         closeWatched();
+        if (menu_->preview() != nullptr) {
+            menu_->preview()->clearRemote();
+        }
         map_.reset();
         map_.shutdown();
         if (ownPageGone_ || packApplied_ != settings_.texturePack) {
@@ -3364,6 +3396,9 @@ void App::watchFrame(float dt)
     if (wanted != watchWorld_ || (wanted != 0 && wantedScreen != watchScreen_)) {
         closeWatched();
         if (wanted != 0) {
+            if (menu_->preview() != nullptr) {
+                menu_->preview()->clearRemote();  // the memory is the world's now
+            }
             openWatched(*state);
             // Tried once: a world there is no room for is not asked for again
             // every frame.
@@ -3390,7 +3425,9 @@ void App::watchFrame(float dt)
     if (!screen->view().any()) {
         return;
     }
-    const net::ViewState& view = screen->view().newest();
+    // As it is at this moment: the camera, and the player where the camera is
+    // behind them.
+    const net::ViewState view = screen->view().at(u32(monotonicNanos() / 1000));
     int ticks = 0;
     if (!view.paused) {
         tickDebt_ += double(dt);
@@ -3409,13 +3446,12 @@ void App::watchFrame(float dt)
         renderer_->advanceCloudTicks(ticks);
         animateTiles(ticks, view.feetX, view.feetZ, view.camera.yaw);
     }
-    const play::Camera camera = screen->view().camera(u32(monotonicNanos() / 1000));
     const tick::TickWorld* ground = streamer_->worldTick();
     if (!watchReady_) {
         watchReady_ = watch_->placed() && ground != nullptr
                       && ground->chunkResident(chunkOf(view.feetX), chunkOf(view.feetZ));
     }
-    showView(view, camera, watch_->scene(view, camera), watchReady_, dt);
+    showView(view, watch_->scene(view, partial_), watchReady_, dt);
     watchShown_ = watchReady_;
 
     // **The map follows the world whatever is on the screen**, or it would have a
@@ -3425,7 +3461,7 @@ void App::watchFrame(float dt)
         map_.configure(ui.width, ui.height);
     }
     // The player, where the camera may be behind them.
-    mapAt_ = camera;
+    mapAt_ = view.camera;
     mapAt_.x = view.feetX;
     mapAt_.y = view.feetY;
     mapAt_.z = view.feetZ;
@@ -3510,19 +3546,52 @@ void App::closeWatched(u8 keep)
     watchedDistance_ = 0;
 }
 
+// **The world under the other console's cursor**, turning: what it is sent of it
+// (core/preview/panorama_share.hpp) is meshed and drawn here, with this console's
+// colours.
+void App::drawReceivedPanorama()
+{
+    MenuPreview* preview = menu_->preview();
+    if (preview == nullptr) {
+        return;
+    }
+    const net::pad::ScreenClient& screen = *gamepad_.screen();
+    if (screen.screen() != panoramaScreen_) {
+        // Its numbers start over with the connection.
+        panoramaScreen_ = screen.screen();
+        preview->clearRemote();
+    }
+    const u16 id = screen.ui().panorama;
+    const net::pad::PanoramaWorld* world = screen.panorama(id);
+    preview->setRemoteWorld(id, world != nullptr ? world->tiles : nullptr);
+    preview->update(panoramaDt_);
+    PreviewView view;
+    view.width = receivedList_.width;
+    view.height = receivedList_.height;
+    view.scale = receivedList_.scale;
+    view.originX = receivedList_.originX;
+    view.originY = receivedList_.originY;
+    view.deviceWidth = receivedList_.deviceWidth;
+    view.deviceHeight = receivedList_.deviceHeight;
+    view.windowWidth = tvWidth_;
+    view.windowHeight = tvHeight_;
+    preview->draw(view);
+}
+
 void App::drawGamepad()
 {
     gui_->begin();
     // This console's own words, and what stands behind them while there is no
     // world to stand there.
     const net::pad::State* state = gamepad_.state();
-    const net::UiKind kind = gamepad_.guiKind();
+    const bool own = gamepad_.ownScreen();
+    const net::UiKind kind = own ? net::UiKind::Page : gamepad_.guiKind();
     const bool page = kind != net::UiKind::Overlay;
     const bool mapShown = watch_ != nullptr
                           && (kind == net::UiKind::Map || kind == net::UiKind::MapFocused);
     const bool waiting = watchWorld_ != 0 && watch_ != nullptr && !watchShown_ && !page;
     gui_->open(&noticeList_, tvWidth_, tvHeight_, 0, settings_.guiScale);
-    if (!gamepad_.hasGui() || waiting) {
+    if (!gamepad_.hasGui() || waiting || own) {
         menu_->drawBackdrop(*gui_, &noticeList_, *sheets_);
     }
     gamepad_.buildReceived(*gui_, &receivedList_, &cursorList_);
@@ -3533,7 +3602,7 @@ void App::drawGamepad()
         map_.build(*gui_, &mapList_, mapAt_, kind == net::UiKind::MapFocused);
     }
     gui_->open(&list_, tvWidth_, tvHeight_, 0, settings_.guiScale);
-    gamepad_.build(*gui_, &list_,
+    gamepad_.build(*gui_, &list_, *sheets_,
                    waiting && state != nullptr && !state->menuUp ? "Receiving world" : "");
     gui_->end();
 
@@ -3545,11 +3614,15 @@ void App::drawGamepad()
         gfx::clear(0.0f, 0.0f, 0.0f, 1.0f);
         gui_->draw(noticeList_);
     }
-    gui_->draw(receivedList_);
-    if ((watchShown_ || page) && gamepad_.screen()->ui().dollBefore > 0) {
-        drawDoll(gamepad_.screen()->view().newest(), receivedList_);
+    if (!own) {
+        gui_->draw(receivedList_);
+        if (kind == net::UiKind::Panorama) {
+            drawReceivedPanorama();
+        } else if ((watchShown_ || page) && gamepad_.screen()->ui().dollBefore > 0) {
+            drawDoll(gamepad_.screen()->view().newest(), receivedList_);
+        }
+        gui_->draw(cursorList_);
     }
-    gui_->draw(cursorList_);
     if (mapShown) {
         gui_->draw(mapList_);  // over the page, which has nothing there
     }
@@ -3667,8 +3740,8 @@ void App::draw()
         drawGamepadHint(*gui_, list);
     }
     if (mode_ != Mode::Playing) {
-        // The rows alone: the explanation panel and the preview picture were the
-        // Wii U's second screen, and there is no second screen.
+        // The rows alone: what they do and the picture of a world are a second
+        // screen's, where there is one (`buildSecondPage`).
         menu_->build(*gui_, list, *sheets_, worldShown, false);
     }
     // **The mouse's arrow, over everything**, where its click lands. The
@@ -3689,6 +3762,18 @@ void App::draw()
     if (worldShown) {
         buildSecondScreen();
     }
+    const bool menuPage = mode_ != Mode::Playing && menu_->hasSecondPage()
+                          && pairedPads_.shows(PairedPads::kMenuPage);
+    net::UiKind menuPageKind = net::UiKind::Page;
+    menu_->updatePanorama(menuPage);
+    if (menuPage) {
+        gui_->open(&menuPageList_, kPadWidth, kPadHeight);
+        gui_->open(&menuPageOver_, kPadWidth, kPadHeight);
+        menuPageKind = menu_->buildSecondPage(*gui_, &menuPageList_, &menuPageOver_, *sheets_);
+    }
+    const bool table = menuPageKind == net::UiKind::Panorama;
+    pairedPads_.setPanorama(table ? menu_->panorama() : u16(0),
+                            table ? menu_->panoramaTiles() : nullptr);
     gui_->end();
     if (pairedPads_.watched()) {
         GuiPicture pictures[GuiFeed::kPictures];
@@ -3708,6 +3793,11 @@ void App::draw()
             // Its buttons have nothing else to do.
             pictures[PairedPads::kMapOnly] = {
                 {&mapOnlyList_, nullptr}, 1, net::UiKind::MapFocused};
+        }
+        if (menuPage) {
+            pictures[PairedPads::kMenuPage] = {
+                {&menuPageList_, &menuPageOver_}, table ? 2 : 1, menuPageKind,
+                table ? menu_->panorama() : u16(0)};
         }
         pairedPads_.show(*gui_, pictures, u32(monotonicNanos() / 1000000));
     }

@@ -131,6 +131,7 @@ private:
     // `Mode::Gamepad`'s two halves, and the other console's world inside them.
     void gamepadFrame(const PadStatus& pad, float dt);
     void drawGamepad();
+    void drawReceivedPanorama();
     void watchFrame(float dt);
     void openWatched(const net::pad::State& state);
     void closeWatched(u8 keep = 0);
@@ -138,8 +139,8 @@ private:
     void serveGamepads();
     // What a frame is drawn from, here and on a gamepad.
     void describeView(net::ViewState* out) const;
-    void showView(const net::ViewState& view, const play::Camera& camera,
-                  const play::EntityScene& scene, bool playing, float dt);
+    void showView(const net::ViewState& view, const play::EntityScene& scene, bool playing,
+                  float dt);
     void animateTiles(int ticks, double x, double z, float yaw);
     // **Player 1's second screen**, a paired Switch's in Dual Screen. `secondUp_`
     // says whether there is one this frame; none of these is called without it.
@@ -264,6 +265,7 @@ private:
     // left now. `reclaimable` is what a world already open holds that is about to
     // be given back (the old arena, twice, and the columns).
     MemoryPlan memoryPlan(usize reclaimable) const;
+    int servedDistance() const;
     // The chunk cache's sizes, for a streamer about to open.
     static world::ChunkCache::Config cacheConfigFor(const MemoryPlan& plan);
 
@@ -382,6 +384,10 @@ private:
     BottomScreen second_;
     GuiDraw::List secondList_;
     GuiDraw::List mapOnlyList_;
+    // The menus' page on a Dual Screen: `Menu::buildSecondPage`.
+    GuiDraw::List menuPageList_, menuPageOver_;
+    u16 panoramaScreen_ = 0;    // whose worlds the preview has
+    float panoramaDt_ = 0.0f;  // this frame, for the table that turns on a gamepad
     bool secondUp_ = false;
     // `-` alone gives the second screen the buttons, and with Y it is the debug
     // menu: so it acts when it is let go.

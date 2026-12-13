@@ -46,6 +46,7 @@ bool sameFrame(const net::UiFrame& a, const net::UiFrame& b)
     if (a.kind != b.kind || a.width != b.width || a.height != b.height || a.scale != b.scale
         || a.originX != b.originX || a.originY != b.originY || a.deviceWidth != b.deviceWidth
         || a.deviceHeight != b.deviceHeight || a.dollBefore != b.dollBefore
+        || a.panorama != b.panorama
         || a.textures.size() != b.textures.size() || a.batches.size() != b.batches.size()
         || a.vertices.size() != b.vertices.size()) {
         return false;
@@ -215,6 +216,7 @@ void GuiFeed::offer(const GuiDraw& gui, int at, const GuiPicture& picture)
     net::UiFrame& out = it.building;
     out.clear();
     out.kind = picture.kind;
+    out.panorama = picture.panorama;
     const GuiDraw::List& first = *lists[0];
     out.width = i16(first.width);
     out.height = i16(first.height);

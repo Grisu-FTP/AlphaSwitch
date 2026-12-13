@@ -33,6 +33,8 @@ namespace mc::nx {
 
 // Which build this is, as two consoles that are to draw the same game compare it.
 std::string gamepadBuild();
+// Another console as a picture among the controllers (controller_art.hpp).
+play::PadInfo padInfoOf(net::pad::Model model, const u32 colour[2]);
 
 class PairedPads {
 public:
@@ -46,9 +48,10 @@ public:
 
     // **The GUIs there are to show**, by the player and the style. Player 1's second
     // screen is bottom_screen.hpp's; another player has nothing of their own to
-    // open yet, and gets the map and no more.
-    enum Picture { kTelevision, kSecondScreen, kMapOnly };
-    static_assert(kMapOnly < GuiFeed::kPictures);
+    // open yet, and gets the map and no more. A menu has a page of its own for a
+    // Dual Screen, where there is something to say about its rows (menu_second.cpp).
+    enum Picture { kTelevision, kSecondScreen, kMapOnly, kMenuPage };
+    static_assert(kMenuPage < GuiFeed::kPictures);
 
     explicit PairedPads(LdnRadio& radio) : radio_(radio) {}
     ~PairedPads() { shutdown(); }
@@ -60,6 +63,9 @@ public:
     void openScreen(const std::string& hostName);
     void closeScreen();
     bool screenOpen() const { return screenOpen_; }
+    // Whether one of the gamepads asked for it to be closed, once: nobody need
+    // be Player 1 while consoles are being paired.
+    bool takeCloseRequest() { return host_ != nullptr && host_->takeCloseRequest(); }
 
     // **Whether the radio is up for this**, which is what keeps everything that
     // needs the internet away.
@@ -72,8 +78,9 @@ public:
     // frame's buttons to `inputSetPaired`, and lets the radio go.
     void pump(u32 nowMs);
     // ...and after the players are settled: who each of them is told it is, and
-    // whose screen it is sent. `pack` is the texture pack in use, by name.
-    void tell(const play::PlayerSlots& slots, bool menuUp, const std::string& pack);
+    // whose screen it is sent. `menuPage` says the menu that is up has a page for a
+    // second screen; `pack` is the texture pack in use, by name.
+    void tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage, const std::string& pack);
     // Keeps the links alive through something that blocks the frame loop. What is
     // pressed meanwhile is dropped.
     void keepAlive(u32 nowMs);
@@ -98,8 +105,8 @@ public:
 
     // Somebody is sent one.
     bool watched() const;
-    // **The world they are sent**, once a frame: `distance` is how far this
-    // console has it loaded. Null for none, and before it goes away.
+    // **The world they are sent**, once a frame: `distance` is the furthest any of
+    // them may see. Null for none, and before it goes away.
     void serveWorld(play::HostPlay* world, int distance);
     // ...and its map past that, as they ask for it: after `serveWorld`, with the
     // same world. `worldClosed` is for when the streamer has closed it.
@@ -112,6 +119,11 @@ public:
     // This frame's GUIs, `GuiFeed::kPictures` of them by `Picture`, and whatever else
     // is due; without a world the only call there is.
     void show(const GuiDraw& gui, const GuiPicture* pictures, u32 nowMs);
+    // The world on `kMenuPage`, by `preview::PanoramaSource`'s number, and its tiles.
+    void setPanorama(u16 id, const net::pad::FrameBytes* tiles);
+    // Whether the gamepad `pad` is shown the menus' page, where a finger is on
+    // nothing of the menu.
+    bool hasMenuPage(int pad) const;
     // **Whether the player on controller `pad` left the television to the
     // others**, and has a screen of their own to play on.
     bool leavesScreen(int pad) const;

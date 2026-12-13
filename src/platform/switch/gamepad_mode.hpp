@@ -10,6 +10,7 @@
 // itself for as long as the network is there; the other console knows this one
 // and gives it its place back.
 
+#include "core/gui/pad_panel.hpp"
 #include "core/net/pad_link.hpp"
 #include "core/net/pad_screen.hpp"
 #include "core/play/player_slots.hpp"
@@ -66,6 +67,10 @@ public:
     // world's bytes for whoever draws it.
     net::pad::ScreenClient* screen();
     bool hasGui() const { return screenShown_; }
+    // **Its own screen instead** (core/gui/pad_panel.hpp): the other console's
+    // pairing screen is up, or nobody plays on this one yet. Nothing of what it
+    // is sent is then drawn.
+    bool ownScreen() const;
     // What it is a GUI of; `Page` and up leave no room for the world.
     net::UiKind guiKind() const
     {
@@ -76,19 +81,14 @@ public:
     void buildReceived(GuiDraw& gui, GuiDraw::List* under, GuiDraw::List* over);
     // This console's own words over it, or instead of it. `note` is what the
     // world is being waited for with, or empty.
-    void build(GuiDraw& gui, GuiDraw::List* list, const std::string& note) const;
+    void build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,
+               const std::string& note) const;
 
 private:
-    struct Button {
-        int x = 0, y = 0, w = 0, h = 0;
-        bool shown() const { return w > 0; }
-        bool contains(int px, int py) const
-        {
-            return px >= x && px < x + w && py >= y && py < y + h;
-        }
-    };
-    Button styleButton(int width, int height) const;
-    Button leaveButton(int width, int height) const;
+    // The buttons in the corners that are there now; no width for one that is not.
+    gui::PadCorners corners(int width, int height) const;
+    std::string standing() const;
+    void buildOwnScreen(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
     void serviceScreen(u32 nowMs);
     static const Texture* textureOf(void* self, u16 id);
     void end(std::string why);
@@ -111,6 +111,11 @@ private:
     // A finger that came down on one of this console's own buttons.
     enum class Touch : u8 { None, Host, Style, Leave } touch_ = Touch::None;
     int touchX_ = 0, touchY_ = 0;
+    gui::PadPanel panel_;
+    // **A press belongs to the screen it was made on**: what is held when the
+    // own screen goes is not sent until it is let go of.
+    u32 swallowed_ = 0;
+    int stickAt_ = 0;  // which way the stick was tipped on it
 
     // A texture of the received GUI.
     struct Sheet {

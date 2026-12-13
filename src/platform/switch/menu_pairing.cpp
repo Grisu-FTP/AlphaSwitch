@@ -164,6 +164,11 @@ void Menu::pairingRows(Screen screen, std::vector<Row>* out) const
 
 void Menu::updatePairing()
 {
+    if (shown() == Screen::PairConsoles && paired_->takeCloseRequest()) {
+        playLeverOff();
+        activatePairing(kPairBack);
+        return;
+    }
     std::vector<Row> list;
     pairingRows(shown(), &list);
     if (shown() == Screen::ConnectGamepad) {

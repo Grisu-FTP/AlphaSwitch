@@ -23,6 +23,7 @@ struct GuiPicture {
     const GuiDraw::List* lists[2] = {nullptr, nullptr};
     int count = 0;  // 0 is none
     net::UiKind kind = net::UiKind::Overlay;
+    u16 panorama = 0;  // `UiFrame::panorama`; the table comes after the first list too
 };
 
 class GuiFeed {

@@ -5,7 +5,6 @@
 #include "core/preview/pack_scene.hpp"
 #include "core/preview/preview_window.hpp"
 #include "core/render/player_model.hpp"
-#include "core/settings/world_settings.hpp"
 #include "core/texture/entity_skins.hpp"
 #include "core/world/daylight.hpp"
 #include "core/world/world_peek.hpp"
@@ -498,6 +497,89 @@ void MenuPreview::setActivePack(const texture::AtlasImage& atlas, u32 revision)
     wantedDirty_ = true;
 }
 
+void MenuPreview::setRemoteWorld(u16 id, const preview::PackedTile* tiles)
+{
+    setScreen(PreviewScreen::Worlds);
+    if (screen_ != PreviewScreen::Worlds) {
+        return;
+    }
+    if (!remoteShown_ || id != remoteId_) {
+        remoteShown_ = true;
+        remoteId_ = id;
+        std::vector<PreviewRow> row(1);
+        if (id != 0) {
+            row[0].key = "pad:" + std::to_string(remoteConsole_) + ":" + std::to_string(int(id));
+        }
+        setCursor(0);
+        setRows(std::move(row));
+    }
+    if (id == 0 || tiles == nullptr) {
+        return;
+    }
+    const std::string& key = rows_[0].key;
+    bool came = false;
+    int have = 0;
+    for (int t = 0; t < preview::kPanoramaTiles; ++t) {
+        have += tiles[t] != nullptr ? 1 : 0;
+    }
+    {
+        std::lock_guard<std::mutex> guard(remoteLock_);
+        auto at = std::find_if(remotes_.begin(), remotes_.end(),
+                               [&](const Remote& r) { return r.key == key; });
+        if (at == remotes_.end()) {
+            if (remotes_.size() == kRemotes) {
+                remotes_.erase(remotes_.begin());
+            }
+            remotes_.emplace_back();
+            at = remotes_.end() - 1;
+            at->key = key;
+        }
+        if (at->have != have) {
+            came = true;
+            at->have = have;
+            for (int t = 0; t < preview::kPanoramaTiles; ++t) {
+                at->tiles[t] = tiles[t];
+            }
+        }
+    }
+    // Asked for when a tile comes, and `apply` asks again when a job ends that had
+    // fewer. **And now and then besides**: a job given up because the cursor left is
+    // not started again by a cursor that is back before it has stopped. Not every
+    // frame, which would mesh the table over while its last one waits its turn to be
+    // uploaded.
+    const int slot = worldSlotFor(key, false);
+    const bool lacking = slot < 0 || worldSlots_[slot].applied < have;
+    if (came || !lacking) {
+        remoteWait_ = 0;
+    }
+    if (came || (lacking && ++remoteWait_ >= kRemoteRetryFrames)) {
+        remoteWait_ = 0;
+        wantedDirty_ = true;
+    }
+}
+
+void MenuPreview::clearRemote()
+{
+    if (!remoteShown_) {
+        return;
+    }
+    // **Nothing waits for the worker here**: the next console's worlds have other
+    // keys, so whatever it still says about these is about nobody's row.
+    remoteShown_ = false;
+    remoteId_ = 0;
+    ++remoteConsole_;
+    setScreen(PreviewScreen::None);
+    setRows({});
+    for (WorldMeshes& slot : worldSlots_) {
+        for (TileBuffer& tile : slot.tiles) {
+            freeBuffer(&tile);
+        }
+        slot = WorldMeshes{};
+    }
+    std::lock_guard<std::mutex> guard(remoteLock_);
+    remotes_.clear();
+}
+
 void MenuPreview::quiesce(const std::string& key)
 {
     worker_.quiesce(key);
@@ -692,6 +774,7 @@ int MenuPreview::worldSlotFor(const std::string& key, bool claim)
     }
     slot.key = key;
     slot.complete = false;
+    slot.applied = 0;
     slot.revision = 0;
     return free;
 }
@@ -740,6 +823,17 @@ void MenuPreview::refreshWanted()
             const int slot = worldSlotFor(row.key, false);
             if (slot >= 0 && worldSlots_[slot].complete && worldSlots_[slot].revision == revision) {
                 continue;
+            }
+            if (row.path.empty()) {
+                // Another console's, which has no more to do than has come.
+                std::lock_guard<std::mutex> guard(remoteLock_);
+                const auto at = std::find_if(remotes_.begin(), remotes_.end(),
+                                             [&](const Remote& r) { return r.key == row.key; });
+                if (at == remotes_.end() || at->have == 0
+                    || (slot >= 0 && worldSlots_[slot].revision == revision
+                        && worldSlots_[slot].applied >= at->have)) {
+                    continue;
+                }
             }
             break;
         }
@@ -860,9 +954,12 @@ void MenuPreview::apply(preview::PreviewResult& result)
         if (slot.revision != revision) {
             slot.revision = revision;
             slot.complete = false;
+            slot.applied = 0;
         }
         if (result.value[0] < 0) {
-            slot.complete = true;
+            // -2 is a remote one that still lacks some.
+            slot.complete = result.value[0] == -1;
+            slot.applied = result.value[1];
             wantedDirty_ = true;
             break;
         }
@@ -1019,40 +1116,18 @@ void MenuPreview::runWorldJob(preview::PreviewWorker& worker, const preview::Pre
         return;
     }
 
+    if (job.path.empty()) {
+        runRemoteJob(worker, job, *colours, revision);
+        return;
+    }
+
     constexpr int kTileCount = preview::kDioramaTiles * preview::kDioramaTiles;
     world::WorldPeek peek(workerFs_);
     keepGrid(job.key);
     std::unique_ptr<preview::DioramaGrid>& grid = grids_[job.key];
     if (grid == nullptr) {
         grid.reset(new preview::DioramaGrid());
-        if (peek.open(job.path)) {
-            // **Where this world's table stands**, out of its own `alpha.ini`.
-            // Read here rather than handed in with the job for two reasons: it
-            // is a card read and this is the thread that is allowed to make one,
-            // and it is read exactly when a grid is built, which is the only
-            // moment the answer is used.
-            settings::WorldSettings worldSettings;
-            settings::loadWorldSettings(workerFs_, job.path, &worldSettings);
-
-            // **Anchored on a place the world actually has**, which by default
-            // is spawn: that is where a1.1.2 put the player and therefore where
-            // the generated chunks are. See settings::PanoramaAnchor and the
-            // measurements in core/preview/diorama.hpp.
-            i32 anchorX = 0;
-            i32 anchorZ = 0;
-            preview::dioramaAnchorBlock(worldSettings.panoramaAnchor,
-                                        preview::dioramaAnchorsOf(peek.level()), &anchorX,
-                                        &anchorZ);
-            i32 x = 0;
-            i32 z = 0;
-            preview::dioramaOrigin(&x, &z, worldSettings.panoramaTileX,
-                                   worldSettings.panoramaTileZ, anchorX, anchorZ);
-            grid->reset(x, z);
-        } else {
-            // Not a world this can read: a whole table and nothing on it.
-            grid->reset(0, 0);
-            std::fill(grid->chunks.begin(), grid->chunks.end(), preview::DioramaChunk::Absent);
-        }
+        preview::openDiorama(workerFs_, job.path, &peek, grid.get());
     }
 
     // What is known already, straight away -- which for a world seen before is
@@ -1101,23 +1176,98 @@ void MenuPreview::runWorldJob(preview::PreviewWorker& worker, const preview::Pre
         }
     }
 
-    // The whole table is read: now the air is worth following sideways, which is
-    // what puts the underside on an overhang and the inside on a cave mouth.
-    // Every tile is meshed once more against it.
-    preview::openDioramaAir(grid.get(), preview::DioramaOpen::Full);
-    for (int t = 0; t < kTileCount; ++t) {
+    finishWorld(worker, job, grid.get(), *colours, revision);
+}
+
+// **The same for the tiles another console sent**: those that have come and are not
+// in the grid yet, and then the rest of the work once all of them are.
+void MenuPreview::runRemoteJob(preview::PreviewWorker& worker, const preview::PreviewJob& job,
+                               const preview::DioramaColours& colours, u32 revision)
+{
+    Remote remote;
+    {
+        std::lock_guard<std::mutex> guard(remoteLock_);
+        for (const Remote& r : remotes_) {
+            if (r.key == job.key) {
+                remote = r;
+            }
+        }
+    }
+    keepGrid(job.key);
+    std::unique_ptr<preview::DioramaGrid>& grid = grids_[job.key];
+    if (grid == nullptr) {
+        grid.reset(new preview::DioramaGrid());
+        grid->reset(0, 0);
+    }
+    int tileXs[preview::kPanoramaTiles];
+    int tileZs[preview::kPanoramaTiles];
+    preview::dioramaTileOrder(tileXs, tileZs);
+    TileReady ready{&worker, &job, this, grid.get(), &colours, revision};
+    int missing = 0;
+    for (int i = 0; i < preview::kPanoramaTiles; ++i) {
+        const int tile = tileZs[i] * preview::kDioramaTiles + tileXs[i];
+        if (grid->tileRead(tileXs[i], tileZs[i])) {
+            continue;
+        }
+        if (remote.tiles[tile] == nullptr) {
+            ++missing;
+            continue;
+        }
         if (!worker.stillWanted(job)) {
             return;
         }
-        postTile(worker, job, *grid, t, *colours, revision);
+        const std::vector<u8>& bytes = *remote.tiles[tile];
+        if (!preview::unpackDioramaTile(bytes.data(), bytes.size(), tile, &unpackScratch_,
+                                        grid.get())) {
+            // Nothing will make it better: its part of the table stays bare.
+            for (int z = 0; z < map::kTileChunks; ++z) {
+                for (int x = 0; x < map::kTileChunks; ++x) {
+                    grid->chunks[usize((tileZs[i] * map::kTileChunks + z)
+                                           * preview::kDioramaChunks
+                                       + tileXs[i] * map::kTileChunks + x)] =
+                        preview::DioramaChunk::Absent;
+                }
+            }
+        }
+        preview::openDioramaAir(grid.get(), preview::DioramaOpen::Sky);
+        postReadyTile(&ready, tileXs[i], tileZs[i]);
     }
+    if (missing == 0) {
+        finishWorld(worker, job, grid.get(), colours, revision);
+        return;
+    }
+    preview::PreviewResult part;
+    part.kind = job.kind;
+    part.index = job.index;
+    part.key = job.key;
+    part.ok = true;
+    part.value[0] = -2;
+    part.value[1] = remote.have;
+    part.value[3] = i32(revision);
+    worker.post(std::move(part));
+}
 
+// The whole table is read: now the air is worth following sideways, which is
+// what puts the underside on an overhang and the inside on a cave mouth. Every
+// tile is meshed once more against it.
+void MenuPreview::finishWorld(preview::PreviewWorker& worker, const preview::PreviewJob& job,
+                              preview::DioramaGrid* grid, const preview::DioramaColours& colours,
+                              u32 revision)
+{
+    preview::openDioramaAir(grid, preview::DioramaOpen::Full);
+    for (int t = 0; t < preview::kPanoramaTiles; ++t) {
+        if (!worker.stillWanted(job)) {
+            return;
+        }
+        postTile(worker, job, *grid, t, colours, revision);
+    }
     preview::PreviewResult done;
     done.kind = job.kind;
     done.index = job.index;
     done.key = job.key;
     done.ok = true;
     done.value[0] = -1;
+    done.value[1] = preview::kPanoramaTiles;
     done.value[3] = i32(revision);
     worker.post(std::move(done));
 }

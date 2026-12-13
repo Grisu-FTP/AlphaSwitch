@@ -529,9 +529,7 @@ bool Renderer::setEntitySheet(const std::vector<u8>& entityRgba)
         entity_.upload(entityRgba.data());
         // The whole sheet was just replaced, remote skins and all: every slot is
         // owed to it again.
-        for (u32& revision : skinRevision_) {
-            revision = ~u32(0);
-        }
+        forgetPlayerSkins();
     }
     return hasEntitySheet_;
 }
@@ -559,6 +557,28 @@ void Renderer::syncPlayerSkins(const net::PlayerSkins& skins)
         entity_.flushRows(y0, texture::kSkinPageHeight);
         skinRevision_[slot] = skins.revision(slot);
     }
+}
+
+void Renderer::forgetPlayerSkins()
+{
+    for (u32& revision : skinRevision_) {
+        revision = ~u32(0);
+    }
+}
+
+void Renderer::setPlayerPage(const u8* page)
+{
+    if (!hasEntitySheet_ || !entity_.valid() || page == nullptr) {
+        return;
+    }
+    int x0 = 0, y0 = 0;
+    texture::skinOrigin(texture::EntitySkin::Player, &x0, &y0);
+    for (int y = 0; y < texture::kSkinPageHeight; ++y) {
+        std::memcpy(entity_.row(y0 + y) + usize(x0) * 4,
+                    page + usize(y) * texture::kSkinPageWidth * 4,
+                    usize(texture::kSkinPageWidth) * 4);
+    }
+    entity_.flushRows(y0, texture::kSkinPageHeight);
 }
 
 bool Renderer::setArtSheet(const std::vector<u8>& artRgba)

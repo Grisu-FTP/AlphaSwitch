@@ -159,6 +159,27 @@ else()
 	endif()
 endif()
 
+# libjpeg-turbo, for one thing: the picture of a Switch user, which the system
+# hands out as a JPEG (platform/switch/profile_picture). Its own decoder service
+# has a single session, and the system holds it.
+#
+# **Optional too**: without it the Controllers screen draws a placeholder. Only
+# the console's build has any use for it.
+set(MC_HAVE_JPEG 0)
+if(NINTENDO_SWITCH)
+	if(NOT TURBOJPEG_LIB)
+		unset(TURBOJPEG_LIB CACHE)
+	endif()
+	find_library(TURBOJPEG_LIB turbojpeg HINTS "$ENV{DEVKITPRO}/portlibs/switch/lib")
+	if(TURBOJPEG_LIB)
+		set(MC_HAVE_JPEG 1)
+	else()
+		message(WARNING
+			"libturbojpeg not found -- profile pictures will be placeholders. Install it with:\n"
+			"    sudo dkp-pacman -S switch-libjpeg-turbo")
+	endif()
+endif()
+
 # Core is a library so the host test binary can link it without dragging in a
 # platform layer or a main(). The target keeps 3DAlpha's name on purpose: the
 # shared sources and docs refer to it, and a rename would make every future
@@ -178,7 +199,12 @@ endif()
 target_compile_definitions(3dalpha_core PUBLIC
 	MC_APP_VERSION="${PROJECT_VERSION}"
 	MC_HAVE_VORBIS=${MC_HAVE_VORBIS}
-	MC_VORBIS_TREMOR=${MC_VORBIS_TREMOR})
+	MC_VORBIS_TREMOR=${MC_VORBIS_TREMOR}
+	MC_HAVE_JPEG=${MC_HAVE_JPEG})
+if(MC_HAVE_JPEG)
+	target_include_directories(3dalpha_core PUBLIC "$ENV{DEVKITPRO}/portlibs/switch/include")
+	target_link_libraries(3dalpha_core PUBLIC ${TURBOJPEG_LIB})
+endif()
 if(MC_HAVE_VORBIS)
 	if(NINTENDO_SWITCH)
 		target_include_directories(3dalpha_core PUBLIC "$ENV{DEVKITPRO}/portlibs/switch/include")

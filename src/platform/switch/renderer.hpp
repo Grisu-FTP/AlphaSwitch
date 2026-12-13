@@ -218,6 +218,12 @@ public:
     // what the eye is inside, which replaces the ordinary linear fog with the
     // medium's own flat colour and an exponential falloff. See
     // core/world/view_fog.hpp. A caller that never asks stays in ordinary air.
+    // **The player's own page of the entity sheet** (`net::kSkinPageBytes`), for a
+    // console that draws somebody else as itself. Until the next `setEntitySheet`.
+    void setPlayerPage(const u8* page);
+    // Between two worlds: the next one counts its skins from the start again, and
+    // would be taken to have sent the ones that are still here.
+    void forgetPlayerSkins();
     void setWorldTime(i64 timeTicks, float partialTicks,
                       world::FogMedium medium = world::FogMedium::Air,
                       float fogBrightness = 1.0f);

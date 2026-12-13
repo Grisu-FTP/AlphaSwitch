@@ -17,7 +17,7 @@ namespace {
 constexpr int kUnits = render::kHudUnitsPerPixel;
 // Every quad on both screens in one frame: a full menu with its tiled
 // background is a few hundred; text is a quad a glyph.
-constexpr int kMaxVertices = 16384;
+constexpr int kMaxVertices = 20480;
 
 void setColour(mesh::DetailVertex* v, u32 argb)
 {

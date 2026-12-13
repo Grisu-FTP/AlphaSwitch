@@ -12,6 +12,7 @@
 #include "core/texture/atlas_image.hpp"
 #include "core/util/seed_text.hpp"
 #include "core/world/level_data.hpp"
+#include "platform/switch/menu_palette.hpp"
 #include "platform/switch/network.hpp"
 #include "platform/switch/perf.hpp"
 #include "version_slots.hpp"
@@ -27,17 +28,6 @@
 namespace mc::nx {
 
 namespace {
-
-// 3DAlpha's palette, from platform/ctr/menu.cpp. Ours, not Mojang's.
-constexpr u32 kInk = 0xFFF0F0F0u;
-constexpr u32 kInkDim = 0xFFA0A0A0u;
-constexpr u32 kInkWarn = 0xFFFFA860u;
-constexpr u32 kOutline = 0xFF141414u;
-constexpr u32 kFill = 0xFF6A6A6Au;
-constexpr u32 kFillSelected = 0xFF7A85A3u;
-constexpr u32 kFillDisabled = 0xFF4A4A4Au;
-constexpr u32 kBevelLight = 0x30FFFFFFu;
-constexpr u32 kBevelDark = 0x40000000u;
 
 // The name on the title screen and the Info page: the Switch 2 build calls
 // itself by the name of its NRO.
@@ -142,6 +132,7 @@ enum : int {
     kGfxShadows,
     kGfxClouds,
     kGfxVignette,
+    kGfxGamepadDistance,
     kGfxBack,
 
     kDebugCoords = 750,
@@ -262,6 +253,18 @@ int clampDistance(int chunks)
     const int value = chunks > 0 ? chunks : 8;  // 8 is what "not chosen yet" plays as
     return value < kMinDistance ? kMinDistance : (value > kMaxDistance ? kMaxDistance : value);
 }
+
+}  // namespace
+
+int gamepadDistance(const settings::GameSettings& settings)
+{
+    constexpr int kDefault = 6;
+    const int value = settings.gamepadDistance > 0 ? settings.gamepadDistance : kDefault;
+    return std::min(std::max(value, kMinDistance),
+                    std::min(kMaxDistance, net::WorldServer::kMaxViewerDistance));
+}
+
+namespace {
 
 int clampPercent(int value)
 {
@@ -502,6 +505,11 @@ std::string Menu::skinLabel() const
 
 void Menu::open(Screen screen)
 {
+    if (screen == Screen::Loading) {
+        // Nothing is picked over a world being opened or saved. Over any other
+        // screen the overlay stays: what changed is under it.
+        closeControllers();
+    }
     // The lobby and its list of players are one session: nothing about the
     // login or the radio changes between them.
     const bool withinSession = arrangingSession(screen_) && arrangingSession(screen);
@@ -548,9 +556,7 @@ void Menu::open(Screen screen)
     if (withinSession) {
         // Not even `startOnline`, which restarts a login that has failed and
         // would take the link out from under the guests who are here.
-    } else if (screen == Screen::Profile || screen == Screen::Multiplayer
-               || screen == Screen::NetMode || (screen == Screen::Session && !sessionLocal_)
-               || screen == Screen::Transfer) {
+    } else if (wantsLogin(screen) && !padsHoldRadio()) {
         startOnline(screen == Screen::Session && hostWanted_);
     } else {
         stopOnline();
@@ -563,8 +569,11 @@ void Menu::open(Screen screen)
     } else if (!arrangingSession(screen) && !sessionLive_) {
         local_.reset();
     }
+    if (screen == Screen::Multiplayer && padsHoldRadio()) {
+        message_ = "Switches are paired: only a Local session can be hosted.";
+    }
     std::vector<Row> list;
-    rows(427, 240, &list);
+    rows(screen, &list);
     cursor_ = 0;
     for (const Row& row : list) {
         if (row.enabled) {
@@ -579,6 +588,13 @@ void Menu::setWorld(settings::WorldSettings* world, const std::string& dir, cons
     live_ = world;
     liveDir_ = dir;
     liveName_ = name;
+}
+
+bool Menu::wantsLogin(Screen screen) const
+{
+    return screen == Screen::Profile || screen == Screen::Multiplayer
+           || screen == Screen::NetMode || (screen == Screen::Session && !sessionLocal_)
+           || screen == Screen::Transfer;
 }
 
 // Which world the World Settings and Extra Settings screens are editing: the
@@ -612,11 +628,9 @@ void Menu::saveSettings()
     }
 }
 
-// The rows of the current screen, in the groups they are drawn in.
-void Menu::rows(int width, int height, std::vector<Row>* out) const
+// The rows of a screen, in the groups they are drawn in.
+void Menu::rows(Screen screen, std::vector<Row>* out) const
 {
-    (void)width;
-    (void)height;
     out->clear();
     const auto button = [&](int id, const char* name, bool enabled = true, u8 group = 0) {
         out->push_back(Row{id, name, std::string(), enabled, group, false});
@@ -626,7 +640,17 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         out->push_back(Row{id, name, std::move(text), enabled, group, !enabled});
     };
 
-    switch (screen_) {
+    switch (screen) {
+    case Screen::Controllers:
+        break;  // squares, not rows
+    case Screen::ControllerUser:
+        userRows(out);
+        break;
+    case Screen::PairConsoles:
+    case Screen::ConnectGamepad:
+        pairingRows(screen, out);
+        break;
+
     case Screen::Title:
         button(kTitleSingle, "Singleplayer");
         button(kTitleMulti, "Multiplayer");
@@ -639,7 +663,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         // **Not while picking a world to host.** Getting a world from the
         // internet is a thing to do on the way into single player, and the
         // others in a session are waiting on a world that already exists.
-        button(kWorldImport, "+ Import World...", !pickingHost_);
+        button(kWorldImport, "+ Import World...", !pickingHost_ && !padsHoldRadio());
         for (usize i = 0; i < worlds_.size(); ++i) {
             Row row{kWorldFirst + int(i), worlds_[i].name, whenLabel(worlds_[i].lastPlayed), true,
                     1, true};
@@ -691,7 +715,8 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         value(kWsStorage, "Storage Type", known ? (packed ? "Packed" : "Folder") : "-", false, 1);
         button(kWsConvert, packed ? "Convert to Folder..." : "Convert to Packed...", known, 1);
         button(kWsExtra, "Extra Settings...", have, 2);
-        button(kWsExport, "Export over the Internet...", have && !editingLive_, 2);
+        button(kWsExport, "Export over the Internet...",
+               have && !editingLive_ && !padsHoldRadio(), 2);
         // **Not the world that is streaming.** A world being played cannot be
         // deleted from under itself, which is 3DAlpha's rule as well, and the
         // same reason Export reads this world off the card on a worker rather
@@ -741,7 +766,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
                   : std::to_string(settings_->autosaveSeconds < 0 ? 30 : settings_->autosaveSeconds)
                         + "s",
               true, 4);
-        value(kOptProfile, "Profile", profileAccountText(), true, 4);
+        value(kOptProfile, "Profile", profileAccountText(), !padsHoldRadio(), 4);
         button(kOptInfo, "Info", true, 4);
         button(kOptMisc, "Misc. Settings", true, 4);
         button(kOptBack, "Back", true, 5);
@@ -750,6 +775,8 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
     case Screen::Graphics:
         value(kOptDistance, "Render distance",
               std::to_string(clampDistance(settings_->renderDistance)) + " chunks");
+        value(kGfxGamepadDistance, "Gamepad render distance",
+              std::to_string(gamepadDistance(*settings_)) + " chunks");
         value(kOptTvRenderHeight, "Docked 3D resolution", tvRenderHeightLabel());
 #ifdef __SWITCH2__
         value(kOptFpsLimit, "Docked FPS limit", fpsLimitLabel());
@@ -842,7 +869,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
         // **There is no name row.** The name is not the player's to choose --
         // see `username()` -- so there is nothing here to show them about it.
         out->push_back(Row{kMpHost, "Host Game", std::string(), true, 0, false, true});
-        button(kMpJoin, "Join", true, 0);
+        button(kMpJoin, "Join", !padsHoldRadio(), 0);
         button(kMpFriends, "Friends  (incomplete)", false, 0);
         // Below it: the Java servers on the card, which have nothing to do
         // with any of the above.
@@ -856,7 +883,8 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
             if (entry.port != net::kDefaultPort) {
                 address += ":" + std::to_string(unsigned(entry.port));
             }
-            out->push_back(Row{kMpFirst + int(i), entry.name, address, true, 1, true});
+            out->push_back(
+                Row{kMpFirst + int(i), entry.name, address, !padsHoldRadio(), 1, true});
         }
         button(kMpBack, "Back", true, 2);
         break;
@@ -878,7 +906,7 @@ void Menu::rows(int width, int height, std::vector<Row>* out) const
     case Screen::NetMode:
         // One choice with two answers, side by side as Host Game and Join are.
         out->push_back(Row{kNetLocal, "Local", std::string(), true, 0, false, true});
-        button(kNetInternet, "Internet", true, 0);
+        button(kNetInternet, "Internet", !padsHoldRadio(), 0);
         button(kNetBack, "Back", true, 1);
         break;
 
@@ -1106,6 +1134,9 @@ std::string Menu::explainRow(int id) const
     case kOptDistance:
         return "How far you can see, in chunks.\n\xC2\xA7\x37"
                "2 to 32. Higher values can lower the frame rate.";
+    case kGfxGamepadDistance:
+        return "How far you can see while this console is a gamepad.\n\xC2\xA7\x37"
+               "No further than the other console's render distance.";
     case kOptSensitivity:
     case kCtlMouseSensitivity: {
         char text[112];
@@ -1836,7 +1867,7 @@ void Menu::stopOnline()
 void Menu::searchLocal()
 {
     if (local_ == nullptr) {
-        local_ = std::make_unique<LocalLink>();
+        local_ = std::make_unique<LocalLink>(*radio_);
     }
     localAnswered_ = false;
     local_->search();
@@ -1947,6 +1978,13 @@ void Menu::pumpLocal(u32 nowMs)
 void Menu::pumpOnline(u32 nowMs)
 {
     pumpLocal(nowMs);
+    // **The last paired console has gone and the Wi-Fi is on its way back**, and
+    // the screen that is up would have had a login.
+    if (radioWasHeld_ && !padsHoldRadio() && wantsLogin(screen_) && online_ == nullptr) {
+        message_.clear();
+        startOnline(screen_ == Screen::Session && hostWanted_);
+    }
+    radioWasHeld_ = padsHoldRadio();
     if (online_ == nullptr) {
         return;
     }
@@ -2181,6 +2219,14 @@ void Menu::playLeverOff()
 MenuResult Menu::activate(int id, int step)
 {
     playClick();
+    if (shown() == Screen::PairConsoles || shown() == Screen::ConnectGamepad) {
+        activatePairing(id);
+        return MenuResult::None;
+    }
+    if (shown() == Screen::ControllerUser) {
+        chooseUserRow(id);
+        return MenuResult::None;
+    }
     const int forward = step == 0 ? 1 : step;
     switch (id) {
     case kTitleSingle:
@@ -2345,6 +2391,14 @@ MenuResult Menu::activate(int id, int step)
         settings_->renderDistance = clampDistance(clampDistance(settings_->renderDistance) + forward);
         saveSettings();
         return MenuResult::SettingsChanged;
+    case kGfxGamepadDistance: {
+        // Asked for when this console connects, so nothing here changes now.
+        settings::GameSettings wanted = *settings_;
+        wanted.gamepadDistance = gamepadDistance(*settings_) + forward;
+        settings_->gamepadDistance = gamepadDistance(wanted);
+        saveSettings();
+        return MenuResult::None;
+    }
     case kOptAudio:
         // **The next launch, not this frame.** AX comes up once at boot, and a
         // player turning audio back on mid-session would be asking for the
@@ -2843,7 +2897,7 @@ MenuResult Menu::activate(int id, int step)
                 hostWanted_ = true;
                 open(Screen::Session);
                 if (sessionLocal_) {
-                    local_ = std::make_unique<LocalLink>();
+                    local_ = std::make_unique<LocalLink>(*radio_);
                     local_->host(hostWorldName_, username());
                 }
                 return MenuResult::None;
@@ -2857,21 +2911,21 @@ MenuResult Menu::activate(int id, int step)
 void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* top, int* pitch,
                       int* gap, int* first, int* visible) const
 {
-    const bool buttons = screen_ == Screen::Title || screen_ == Screen::Pause
-                         || screen_ == Screen::GameOver || screen_ == Screen::ConfirmDelete
-                         || screen_ == Screen::ConfirmConvert || screen_ == Screen::Info
-                         || screen_ == Screen::Disconnected || screen_ == Screen::NetMode;
+    const bool buttons = shown() == Screen::Title || shown() == Screen::Pause
+                         || shown() == Screen::GameOver || shown() == Screen::ConfirmDelete
+                         || shown() == Screen::ConfirmConvert || shown() == Screen::Info
+                         || shown() == Screen::Disconnected || shown() == Screen::NetMode;
     *pitch = buttons ? kMenuButtonHeight + 6 : kRowPitch;
-    *gap = screen_ == Screen::NetMode ? kNetCaptionRoom : buttons ? 0 : kGroupGap;
+    *gap = shown() == Screen::NetMode ? kNetCaptionRoom : buttons ? 0 : kGroupGap;
     // 3DAlpha's own tops: the title's buttons at 100 and the pause menu's at
     // 80, both absolute on its 240-high screen; the two small screens centre.
     // **The disconnect screen's button sits at the foot** rather than in the
     // middle, because the middle is where the server's reason is written and a
     // long one would run under it.
-    *top = screen_ == Screen::Title        ? 100
-           : screen_ == Screen::Pause      ? 80
-           : screen_ == Screen::NetMode    ? 64
-           : screen_ == Screen::Disconnected ? height - 56
+    *top = shown() == Screen::Title        ? 100
+           : shown() == Screen::Pause      ? 80
+           : shown() == Screen::NetMode    ? 64
+           : shown() == Screen::Disconnected ? height - 56
            : buttons                       ? height / 2 - int(list.size()) * *pitch / 2
                                            : kRowsTop;
     (void)width;
@@ -2901,7 +2955,7 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
         }
         return fits < 1 ? 1 : fits;
     };
-    int start = scroll_ < 0 ? 0 : (scroll_ > total - 1 ? total - 1 : scroll_);
+    int start = shownScroll() < 0 ? 0 : (shownScroll() > total - 1 ? total - 1 : shownScroll());
     if (start < 0) {
         start = 0;
     }
@@ -2948,7 +3002,7 @@ int Menu::rowAt(int x, int y, const std::vector<Row>& list, int width, int heigh
 int Menu::cursorIndex(const std::vector<Row>& list) const
 {
     for (usize i = 0; i < list.size(); ++i) {
-        if (list[i].id == cursor_) {
+        if (list[i].id == shownCursor()) {
             return int(i);
         }
     }
@@ -2960,7 +3014,7 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
     playMoveClick();
     int index = 0;
     for (usize i = 0; i < list.size(); ++i) {
-        index = list[i].id == cursor_ ? int(i) : index;
+        index = list[i].id == shownCursor() ? int(i) : index;
     }
     for (int step = 0; step < int(list.size()); ++step) {
         index += delta;
@@ -2979,14 +3033,14 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
             }
         }
         if (list[usize(index)].enabled) {
-            cursor_ = list[usize(index)].id;
+            shownCursor() = list[usize(index)].id;
             // Keep the cursor in the window.
             int top = 0, pitch = 0, gap = 0, first = 0, visible = 0;
             layoutRows(list, listWidth_, listHeight_, &top, &pitch, &gap, &first, &visible);
             if (index < first) {
-                scroll_ = index;
+                shownScroll() = index;
             } else if (index >= first + visible) {
-                scroll_ = index - visible + 1;
+                shownScroll() = index - visible + 1;
                 // The window's size depends on where it starts, so step on
                 // until the row really is inside it.
                 for (int guard = 0; guard < int(list.size()); ++guard) {
@@ -2995,7 +3049,7 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
                     if (index < first + visible) {
                         break;
                     }
-                    ++scroll_;
+                    ++shownScroll();
                 }
             }
             return;
@@ -3006,15 +3060,36 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
 MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int originX,
                         int originY)
 {
+    if (input.controllers && controllersOffered()) {
+        playClick();
+        openControllers();
+        return MenuResult::None;
+    }
+    if (updateControllersIcons(input, scale, h, originX, originY)) {
+        return MenuResult::None;
+    }
+    if (shown() == Screen::Controllers) {
+        updateControllers(input, scale, w, h, originX, originY);
+        return MenuResult::None;
+    }
+    if (shown() == Screen::ControllerUser && !updateUserPicker()) {
+        return MenuResult::None;
+    }
+    if (shown() == Screen::PairConsoles || shown() == Screen::ConnectGamepad) {
+        updatePairing();
+        if (pairingShortcut(input)) {
+            return MenuResult::None;
+        }
+    }
     std::vector<Row> list;
-    rows(w, h, &list);
+    rows(shown(), &list);
 
     // The player under the cursor left on their own.
-    if (screen_ == Screen::SessionPlayers && cursorIndex(list) < 0) {
-        cursor_ = kPlyBack;
+    if (shown() == Screen::SessionPlayers && cursorIndex(list) < 0) {
+        shownCursor() = kPlyBack;
     }
 
-    if (screen_ == Screen::Info) {
+    if (shown() == Screen::Info) {
         // The notices scroll rather than move a cursor.
         infoScroll_ += (input.down ? 1 : 0) - (input.up ? 1 : 0);
         infoScroll_ = infoScroll_ > infoScrollMax_ ? infoScrollMax_ : infoScroll_;
@@ -3030,8 +3105,8 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
 
     // X on a world row opens that world's own screen, as the 3DS build does;
     // A plays it.
-    if (input.settings && screen_ == Screen::Worlds && cursor_ >= kWorldFirst) {
-        const usize index = usize(cursor_ - kWorldFirst);
+    if (input.settings && shown() == Screen::Worlds && shownCursor() >= kWorldFirst) {
+        const usize index = usize(shownCursor() - kWorldFirst);
         if (index < worlds_.size()) {
             editingLive_ = false;
             creating_ = false;
@@ -3048,8 +3123,8 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
     }
 
     // X on a server row opens its own screen, as it does on a world row.
-    if (input.settings && screen_ == Screen::Multiplayer && cursor_ >= kMpFirst) {
-        const usize index = usize(cursor_ - kMpFirst);
+    if (input.settings && shown() == Screen::Multiplayer && shownCursor() >= kMpFirst) {
+        const usize index = usize(shownCursor() - kMpFirst);
         if (index < servers_.size()) {
             editingServer_ = int(index);
             editing_ = servers_[index];
@@ -3066,7 +3141,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
                              (input.pointerY - originY) / scale, list, w, h);
         for (const Row& row : list) {
             if (row.id == id && row.enabled) {
-                cursor_ = id;
+                shownCursor() = id;
                 break;
             }
         }
@@ -3086,7 +3161,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         }
         if (input.touchHeld) {
             if (hit >= 0 && hit != pressedRow_) {
-                cursor_ = hit;
+                shownCursor() = hit;
             }
             pressedRow_ = hit;
             return MenuResult::None;
@@ -3094,7 +3169,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
         const int entered = pressedRow_;
         pressedRow_ = -1;
         if (entered >= 0 && entered == hit) {
-            cursor_ = entered;
+            shownCursor() = entered;
             return activate(entered, 0);
         }
         return MenuResult::None;
@@ -3112,32 +3187,40 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             const bool onRightHalf = index > 0 && list[usize(index - 1)].half;
             if (onLeftHalf && input.right && index + 1 < int(list.size())
                 && list[usize(index + 1)].enabled) {
-                cursor_ = list[usize(index + 1)].id;
+                shownCursor() = list[usize(index + 1)].id;
                 playMoveClick();
                 return MenuResult::None;
             }
             if (onRightHalf && input.left && list[usize(index - 1)].enabled) {
-                cursor_ = list[usize(index - 1)].id;
+                shownCursor() = list[usize(index - 1)].id;
                 playMoveClick();
                 return MenuResult::None;
             }
         }
         for (const Row& row : list) {
-            if (row.id == cursor_ && row.enabled && !row.value.empty()) {
-                return activate(cursor_, input.right ? 1 : -1);
+            if (row.id == shownCursor() && row.enabled && !row.value.empty()) {
+                return activate(shownCursor(), input.right ? 1 : -1);
             }
         }
     }
     if (input.accept) {
         for (const Row& row : list) {
-            if (row.id == cursor_ && row.enabled) {
-                return activate(cursor_, 0);
+            if (row.id == shownCursor() && row.enabled) {
+                return activate(shownCursor(), 0);
             }
         }
     }
     if (input.back) {
         playLeverOff();
-        switch (screen_) {
+        switch (shown()) {
+        case Screen::ControllerUser:
+            overlay_ = Overlay::Controllers;
+            break;
+        case Screen::PairConsoles:
+        case Screen::ConnectGamepad:
+            leavePairingScreens();
+            overlay_ = Overlay::Controllers;
+            break;
         case Screen::Worlds:
             if (pickingHost_) {
                 pickingHost_ = false;
@@ -3200,7 +3283,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             break;
         case Screen::SessionPlayers:
             open(Screen::Session);
-            cursor_ = kSessPlayers;
+            shownCursor() = kSessPlayers;
             break;
         case Screen::ImportWorld:
             open(Screen::Worlds);
@@ -3215,7 +3298,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             return MenuResult::Resume;
         case Screen::DebugSpawn:
             open(Screen::Debug);
-            cursor_ = kDebugSpawn;
+            shownCursor() = kDebugSpawn;
             break;
         default:
             break;
@@ -3254,7 +3337,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // itself off. See `List::bleedX`.
     const int bx = list->bleedX(), by = list->bleedY();
     const int fullW = w + 2 * bx, fullH = h + 2 * by;
-    if (screen_ == Screen::GameOver) {
+    if (shown() == Screen::GameOver) {
         gui.gradient(list, -bx, -by, fullW, fullH, 0x60500000u, 0xA0803030u);
     } else if (inGame) {
         gui.gradient(list, -bx, -by, fullW, fullH, 0xC0101010u, 0xD0101010u);
@@ -3262,7 +3345,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         drawBackdrop(gui, list, sheets);
     }
 
-    if (screen_ == Screen::Loading) {
+    if (shown() == Screen::Loading) {
         gui.centredText(list, w / 2, h / 2 - 20, loadingTitle_, kInk);
         gui.centredText(list, w / 2, h / 2 + 4, loadingStage_, kInkDim);
         if (loadingPercent_ >= 0) {
@@ -3273,8 +3356,23 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     }
 
 
+    if (shown() == Screen::Controllers) {
+        buildControllers(gui, list, sheets);
+        return;
+    }
+    if (controllersOffered()) {
+        buildControllersIcons(gui, list, sheets);
+    }
+
     // Headings, 3DAlpha's for each screen.
-    switch (screen_) {
+    switch (shown()) {
+    case Screen::ControllerUser:
+        gui.centredText(list, w / 2, 16, "Who plays on this controller?", kInk);
+        break;
+    case Screen::PairConsoles:
+    case Screen::ConnectGamepad:
+        buildPairingText(gui, list);
+        break;
     case Screen::Title: {
         gui.centredText(list, w / 2, 30, kAppName, kInk, true, 3);
         // **Top left, where a1.1.2 puts it**: under the logo the splash's
@@ -3454,10 +3552,11 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         break;
     case Screen::Info:
     case Screen::Loading:
+    case Screen::Controllers:
         break;
     }
 
-    if (screen_ == Screen::Info) {
+    if (shown() == Screen::Info) {
         // The licences, scrolled a line at a time.
         std::vector<std::string> lines;
         const int wrapWidth = w - 40;
@@ -3491,11 +3590,14 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // The Profile screen's own line -- the server's words for a refusal, or
     // this build's for a failure that never reached it -- where every other
     // screen's message goes.
-    const bool onlineScreen = screen_ == Screen::Profile || screen_ == Screen::Multiplayer
-                              || screen_ == Screen::NetMode
-                              || (arrangingSession(screen_) && !sessionLocal_);
+    const bool onlineScreen = shown() == Screen::Profile || shown() == Screen::Multiplayer
+                              || shown() == Screen::NetMode
+                              || (arrangingSession(shown()) && !sessionLocal_);
     std::string note = onlineScreen && message_.empty() ? onlineMessage_ : message_;
-    if (screen_ == Screen::LocalJoin && note.empty() && local_ != nullptr) {
+    if (overlay_ != Overlay::None) {
+        note.clear();  // said to the screen underneath
+    }
+    if (shown() == Screen::LocalJoin && note.empty() && local_ != nullptr) {
         // What the scan is doing, or what it came back with.
         if (local_->state() == LocalLink::State::Searching) {
             note = "Searching for sessions nearby...";
@@ -3535,24 +3637,24 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     }
 
     std::vector<Row> rowList;
-    rows(w, h, &rowList);
+    rows(shown(), &rowList);
     listWidth_ = w;
     listHeight_ = h;
     int top = 0, pitch = 0, gap = 0, first = 0, visible = 0;
     layoutRows(rowList, w, h, &top, &pitch, &gap, &first, &visible);
 
-    const bool buttons = screen_ == Screen::Title || screen_ == Screen::Pause
-                         || screen_ == Screen::GameOver || screen_ == Screen::ConfirmDelete
-                         || screen_ == Screen::ConfirmConvert || screen_ == Screen::NetMode;
+    const bool buttons = shown() == Screen::Title || shown() == Screen::Pause
+                         || shown() == Screen::GameOver || shown() == Screen::ConfirmDelete
+                         || shown() == Screen::ConfirmConvert || shown() == Screen::NetMode;
     // The question's two halves carry a caption each, so they get the wider row.
-    const int rowWidth = buttons && screen_ != Screen::NetMode ? kButtonWidth : kSettingsWidth;
+    const int rowWidth = buttons && shown() != Screen::NetMode ? kButtonWidth : kSettingsWidth;
     const int rowHeight = buttons ? kMenuButtonHeight : kRowHeight;
     const int x = (w - rowWidth) / 2;
 
     // One button: 3DAlpha's outline, fill and two bevels, at whatever width
     // the line gives it. Pulled out of the loop so a paired line can draw two.
     const auto drawRow = [&](const Row& row, int bx, int bw, int by) {
-        const bool selected = row.id == cursor_;
+        const bool selected = row.id == shownCursor();
         gui.fill(list, bx - 2, by - 2, bw + 4, rowHeight + 4, kOutline);
         gui.fill(list, bx, by, bw, rowHeight,
                  !row.enabled ? kFillDisabled : (selected ? kFillSelected : kFill));
@@ -3575,7 +3677,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             // everything below is an address to go to. The gap before Back is
             // just a gap -- a second line there would be separating a button
             // from the list it belongs to. A bevelled pair, like its buttons.
-            if (screen_ == Screen::Multiplayer && row.group == 1) {
+            if (shown() == Screen::Multiplayer && row.group == 1) {
                 gui.fill(list, x - 2, y + gap / 2 - 1, rowWidth + 4, 1, kBevelDark);
                 gui.fill(list, x - 2, y + gap / 2, rowWidth + 4, 1, kBevelLight);
             }
@@ -3584,7 +3686,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         // **A paired line: two buttons with a gap between them**, splitting the
         // same width one row would have had.
         if (row.half && i + 1 < int(rowList.size())) {
-            const bool question = screen_ == Screen::NetMode;
+            const bool question = shown() == Screen::NetMode;
             const int halfGap = question ? kNetHalfGap : 8;
             const int halfWidth = (rowWidth - halfGap) / 2;
             const int rightX = x + rowWidth - halfWidth;
@@ -3610,7 +3712,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             y += pitch;
             continue;
         }
-        const bool selected = row.id == cursor_;
+        const bool selected = row.id == shownCursor();
         // 3DAlpha's button: an outline, a fill, and two bevels.
         gui.fill(list, x - 2, y - 2, rowWidth + 4, rowHeight + 4, kOutline);
         gui.fill(list, x, y, rowWidth, rowHeight,
@@ -3656,7 +3758,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // The GamePad's panel: what the selected row does. 3DAlpha writes this on
     // the bottom screen, which is what the GamePad is here.
     if (explain) {
-        const std::string text = explainRow(cursor_);
+        const std::string text = explainRow(shownCursor());
         if (!text.empty()) {
             std::vector<std::string> lines;
             gui.wrap(text, w - 24, &lines);

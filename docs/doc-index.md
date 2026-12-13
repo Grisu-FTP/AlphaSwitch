@@ -94,22 +94,24 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-201 lines, ~3,367 tokens.
+263 lines, ~4,410 tokens.
 
 - **6-16** State
-- **17-26** A guest's save follows their account (2026-12-12)
-- **27-38** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **39-55** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **56-64** AlphaCore `8d1862f`, not run on hardware
-- **65-83** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **84-94** Debug Menu commands (2026-12-10), not on hardware
-- **95-101** Creative reach and tower (2026-12-10), not on hardware
-- **102-113** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **114-139** Controls screen and the mouse (2026-12-11)
-- **140-157** Local multiplayer over LDN (2026-12-11)
-- **158-165** Title override and the per-user files (2026-12-11), not on hardware
-- **166-187** Not checked on hardware: console-to-console play
-- **188-201** Not done
+- **17-55** Switches as gamepads (2026-12-13), being tried on hardware
+- **56-78** The Controllers screen (2026-12-13), not on hardware
+- **79-88** A guest's save follows their account (2026-12-12)
+- **89-100** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **101-117** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **118-126** AlphaCore `8d1862f`, not run on hardware
+- **127-145** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **146-156** Debug Menu commands (2026-12-10), not on hardware
+- **157-163** Creative reach and tower (2026-12-10), not on hardware
+- **164-175** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **176-201** Controls screen and the mouse (2026-12-11)
+- **202-219** Local multiplayer over LDN (2026-12-11)
+- **220-227** Title override and the per-user files (2026-12-11), not on hardware
+- **228-249** Not checked on hardware: console-to-console play
+- **250-263** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -126,16 +128,17 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/licences.md`
 
-191 lines, ~2,860 tokens.
+230 lines, ~3,413 tokens.
 
 - **24-44** 3DAlpha's own licence
 - **45-68** zlib
 - **69-87** fdlibm
 - **88-130** libvorbisidec (Tremor) and libogg
-- **131-139** libctru's console font — AlphaU, settled
-- **140-156** libctru and citro3d — open
-- **157-178** Where the notice lives in a shipped binary — decided
-- **179-191** libnx and Mesa — AlphaSwitch
+- **131-169** libjpeg-turbo — AlphaSwitch
+- **170-178** libctru's console font — AlphaU, settled
+- **179-195** libctru and citro3d — open
+- **196-217** Where the notice lives in a shipped binary — decided
+- **218-230** libnx and Mesa — AlphaSwitch
 
 ## `docs/mobs-a1.1.2.md`
 
@@ -317,15 +320,17 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-103 lines, ~1,787 tokens.
+191 lines, ~3,666 tokens.
 
 - **10-22** Hardware, against the Wii U
-- **23-45** Module map: `platform/cafe` → `platform/switch`
-- **46-53** The one-display arrangement
-- **54-63** Switch 2 display (found on hardware, 2026-11-21)
-- **64-73** Per-player options
-- **74-94** Local wireless
-- **95-103** Not done / not verified
+- **23-47** Module map: `platform/cafe` → `platform/switch`
+- **48-56** The one-display arrangement
+- **57-66** Switch 2 display (found on hardware, 2026-11-21)
+- **67-76** Per-player options
+- **77-107** Controllers and players
+- **108-131** Local wireless
+- **132-181** Consoles as gamepads
+- **182-191** Not done / not verified
 
 ## `docs/task-map.md`
 
@@ -359,15 +364,15 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/toolchain-setup.md`
 
-105 lines, ~1,338 tokens.
+107 lines, ~1,373 tokens.
 
 - **13-35** The Switch 2 devkit (libounce)
-- **36-57** devkitPro for the Switch
-- **58-62** Shaders
-- **63-68** The NRO
-- **69-76** The NSP
-- **77-100** GitHub builds
-- **101-105** Seeing the log
+- **36-59** devkitPro for the Switch
+- **60-64** Shaders
+- **65-70** The NRO
+- **71-78** The NSP
+- **79-102** GitHub builds
+- **103-107** Seeing the log
 
 ## `docs/world-format.md`
 

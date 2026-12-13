@@ -58,6 +58,9 @@ bool Texture::create(int width, int height, Tiling)
     }
     width_ = width;
     height_ = height;
+    static u32 made = 0;  // textures are the main thread's
+    serial_ = ++made;
+    version_ = 0;
     glGenTextures(1, &id_);
     glBindTexture(GL_TEXTURE_2D, id_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels_);
@@ -102,6 +105,7 @@ void Texture::flushRows(int y, int rows)
     if (last <= first) {
         return;
     }
+    ++version_;
     glBindTexture(GL_TEXTURE_2D, id_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first, width_, last - first, GL_RGBA, GL_UNSIGNED_BYTE,

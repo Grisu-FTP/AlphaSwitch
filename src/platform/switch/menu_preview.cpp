@@ -1301,7 +1301,11 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
     if (ex <= sx || ey <= sy) {
         return;
     }
-    gfx::scissor(sx, sy, ex - sx, ey - sy, view.deviceHeight);
+    const int ww = view.windowWidth > 0 ? view.windowWidth : view.deviceWidth;
+    const int wh = view.windowHeight > 0 ? view.windowHeight : view.deviceHeight;
+    const int left = sx * ww / view.deviceWidth, top = sy * wh / view.deviceHeight;
+    gfx::scissor(left, top, ex * ww / view.deviceWidth - left,
+                 ey * wh / view.deviceHeight - top, wh);
     setView(view, yaw, pitch, pixelsPerBlock, footX, footY, 0.0f, 0.0f, 0.0f, 2.0f,
             float(mesh::kDetailUnitsPerBlock));
     drawVertices(playerVertices_, u32(playerParity_ * perParity), u32(count), sheet);

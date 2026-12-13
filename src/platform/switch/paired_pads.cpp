@@ -1,0 +1,382 @@
+// The consoles connected as gamepads. See paired_pads.hpp.
+
+#include "platform/switch/paired_pads.hpp"
+
+#include "core/net/terrain_share.hpp"
+#include "platform/switch/clock.hpp"
+#include "platform/switch/log.hpp"
+
+#include <switch.h>
+
+#include <algorithm>
+
+namespace mc::nx {
+
+namespace {
+
+constexpr LdnRadio::Use kUse = LdnRadio::Use::Gamepads;
+constexpr u32 kReportActiveMs = 5000;
+// The least a gamepad draws, as its settings row has it.
+constexpr int kMinDistance = 2;
+
+float axis(i16 raw)
+{
+    const float v = float(raw) / 32767.0f;
+    return v < -1.0f ? -1.0f : v;
+}
+
+PadStatus statusOf(const net::pad::InputFold::Frame& frame)
+{
+    PadStatus out;
+    out.hold = frame.hold;
+    out.trigger = frame.trigger;
+    out.release = frame.release;
+    out.leftStick = {axis(frame.now.leftX), axis(frame.now.leftY)};
+    out.rightStick = {axis(frame.now.rightX), axis(frame.now.rightY)};
+    out.touched = frame.now.touched;
+    out.touchX = int(frame.now.touchX);
+    out.touchY = int(frame.now.touchY);
+    return out;
+}
+
+play::PadInfo padInfoOf(const net::pad::Hello& hello)
+{
+    play::PadInfo info;
+    info.kind = u8(hello.model == net::pad::Model::Switch2 ? PadKind::Switch2 : PadKind::Switch1);
+    info.colour[0] = hello.colour[0];
+    info.colour[1] = hello.colour[1];
+    return info;
+}
+
+}  // namespace
+
+std::string gamepadBuild()
+{
+    return std::string(MC_APP_VERSION) + "/" + net::link::generatorVersion();
+}
+
+void PairedPads::openScreen(const std::string& hostName)
+{
+    screenOpen_ = true;
+    message_.clear();
+    if (holding_ && radio_.state() != LdnRadio::State::Failed && !radio_.lost()) {
+        host_->setOpen(true);
+        radio_.setPairing(true);
+        return;
+    }
+    if (host_ == nullptr) {
+        host_ = std::make_unique<net::pad::PadHost>();
+    }
+    host_->reset();
+    host_->setStyles(kStyles);
+    // The game and the build: the blocks have to be the same ones, and so has
+    // everything that is drawn from them.
+    host_->setVersion(gamepadBuild());
+    host_->setOpen(true);
+    holding_ = true;
+    wasUp_ = false;
+    radio_.setPairing(true);
+    radio_.host(kUse, hostName);
+}
+
+void PairedPads::closeScreen()
+{
+    if (!screenOpen_) {
+        return;
+    }
+    screenOpen_ = false;
+    message_.clear();
+    radio_.setPairing(false);
+    if (host_ != nullptr) {
+        host_->setOpen(false);
+    }
+    // The radio goes with the next `pump`, if nobody came.
+}
+
+void PairedPads::letGo()
+{
+    for (int i = 0; i < kMax; ++i) {
+        endScreen(i);
+        inputSetPaired(i, nullptr, PadStatus{});
+    }
+    feed_.reset();
+    screens_.reset();
+    if (holding_) {
+        holding_ = false;
+        radio_.setPairing(false);
+        radio_.release(kUse);
+    }
+    // A quarter of a megabyte a console of windows nobody writes to.
+    host_.reset();
+    wasUp_ = false;
+}
+
+void PairedPads::pump(u32 nowMs)
+{
+    if (!holding_) {
+        return;
+    }
+    const LdnRadio::State state = radio_.state();
+    if (state == LdnRadio::State::Failed || radio_.lost() || (wasUp_ && !radio_.usedBy(kUse))) {
+        // Sleep takes the network down too; the consoles find it again by hand.
+        message_ = state == LdnRadio::State::Failed ? radio_.message()
+                                                    : std::string("The local network was lost.");
+        logPrintf("pads: %s", message_.c_str());
+        letGo();
+        return;
+    }
+    if (state == LdnRadio::State::Up) {
+        wasUp_ = true;
+        host_->pump(nowMs, radio_.port(kUse));
+        bool used = false;
+        for (int i = 0; i < kMax; ++i) {
+            if (!host_->connected(i)) {
+                inputSetPaired(i, nullptr, PadStatus{});
+                continue;
+            }
+            const play::PadInfo info = padInfoOf(host_->info(i));
+            const PadStatus status = statusOf(host_->takeInput(i, nowMs));
+            used = used || status.hold != 0 || status.touched;
+            inputSetPaired(i, &info, status);
+        }
+        // **Nobody touches this console while they play on another**, and it
+        // would dim and then sleep under them.
+        if (used && u32(nowMs - activeMs_) >= kReportActiveMs) {
+            activeMs_ = nowMs;
+            appletReportUserIsActive();
+        }
+    }
+    if (!screenOpen_ && !host_->needed(nowMs)) {
+        logPrintf("pads: no console left, letting the radio go");
+        letGo();
+    }
+}
+
+void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, const std::string& pack)
+{
+    if (!ready()) {
+        return;
+    }
+    const bool startOver = feed_ != nullptr && feed_->worn();
+    if (startOver) {
+        for (int i = 0; i < kMax; ++i) {
+            endScreen(i);
+        }
+        feed_.reset();
+        screens_.reset();
+    }
+    for (int i = 0; i < kMax; ++i) {
+        if (!host_->connected(i)) {
+            endScreen(i);
+            continue;
+        }
+        const play::PadPlace place = slots.placeOf(kPadPaired + i);
+        host_->setPlace(i, place.player ? place.index : -1, menuUp);
+        Watch& watch = watch_[i];
+        if (!place.player || (kStyles & net::pad::styleBit(host_->style(i))) == 0) {
+            endScreen(i);
+        } else if (watch.screen == 0 || watch.arrivals != host_->arrivals(i)) {
+            beginScreen(i);
+        }
+        if (watch.screen != 0) {
+            // A menu is on both, whatever the style.
+            watch.picture = menuUp || host_->style(i) != net::pad::Style::DualScreen ? kTelevision
+                            : place.index == 0                                       ? kSecondScreen
+                                                                                     : kMapOnly;
+            screens_->setPicture(i, watch.picture);
+        }
+        host_->setScreen(i, watch.screen, watch.world, u8(watch.distance), pack);
+    }
+}
+
+void PairedPads::beginScreen(int index)
+{
+    endScreen(index);
+    if (screens_ == nullptr) {
+        screens_ = std::make_unique<net::pad::ScreenHost>();
+        feed_ = std::make_unique<GuiFeed>();
+    }
+    Watch& watch = watch_[index];
+    watch.screen = screens_->begin(index, host_->node(index));
+    watch.arrivals = host_->arrivals(index);
+}
+
+void PairedPads::endScreen(int index)
+{
+    leaveWorld(index);
+    if (watch_[index].screen != 0) {
+        screens_->end(index);
+        watch_[index] = Watch{};
+    }
+}
+
+void PairedPads::leaveWorld(int index)
+{
+    Watch& watch = watch_[index];
+    if (watch.world != 0) {
+        world_->removeViewer(index);
+        watch.world = 0;
+        watch.distance = 0;
+    }
+}
+
+bool PairedPads::watched() const
+{
+    for (const Watch& watch : watch_) {
+        if (watch.screen != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool PairedPads::sendWorld(void* self, int viewer, const u8* data, usize size)
+{
+    auto& screens = static_cast<PairedPads*>(self)->screens_;
+    return screens != nullptr && screens->sendWorld(viewer, data, size);
+}
+
+void PairedPads::serveWorld(play::HostPlay* world, int distance)
+{
+    if (world != world_) {
+        for (int i = 0; i < kMax; ++i) {
+            leaveWorld(i);
+        }
+        if (world_ != nullptr) {
+            world_->setViewerSend(nullptr, nullptr);
+        }
+        world_ = world;
+        if (world_ != nullptr) {
+            world_->setViewerSend(&PairedPads::sendWorld, this);
+        }
+        if (screens_ != nullptr) {
+            screens_->clearView();
+        }
+    }
+    for (int i = 0; world_ != nullptr && i < kMax; ++i) {
+        Watch& watch = watch_[i];
+        if (watch.screen == 0) {
+            continue;
+        }
+        // **No further than there is ground here**, which is not made for them.
+        const int wanted = std::max(
+            kMinDistance, std::min({int(host_->info(i).distance), distance,
+                                    net::WorldServer::kMaxViewerDistance}));
+        if (watch.world != 0 && watch.distance == wanted) {
+            continue;
+        }
+        // Another distance is another world to the console that draws it: its
+        // grid is made for one.
+        leaveWorld(i);
+        watch.world = screens_->beginWorld(i);
+        watch.distance = wanted;
+        world_->addViewer(i, wanted);
+        logPrintf("pads: gamepad %d is sent the world, %d chunks far", i, wanted);
+    }
+}
+
+void PairedPads::serveMaps(render::WorldStreamer& world)
+{
+    if (world_ != nullptr && screens_ != nullptr && ready()) {
+        maps_.pump(world, *screens_);
+    }
+}
+
+void PairedPads::show(const net::ViewState& view, u32 nowMs)
+{
+    if (screens_ != nullptr && ready()) {
+        screens_->setView(view);
+        screens_->pump(nowMs, radio_.screenPort());
+        pumpedMs_ = nowMs;
+    }
+}
+
+bool PairedPads::shows(Picture picture) const
+{
+    for (const Watch& watch : watch_) {
+        if (watch.screen != 0 && watch.picture == picture) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void PairedPads::show(const GuiDraw& gui, const GuiPicture* pictures, u32 nowMs)
+{
+    if (screens_ == nullptr || !ready() || !watched()) {
+        return;
+    }
+    feed_->offer(gui, pictures);
+    feed_->deliver(*screens_, nowMs);
+    // The bulk has gone out with the view, if there was one in this frame.
+    const bool again = u32(nowMs - pumpedMs_) < 8;
+    screens_->pump(nowMs, radio_.screenPort(), again ? 0 : net::pad::kBulkPerPump);
+    if (!again) {
+        pumpedMs_ = nowMs;
+    }
+}
+
+bool PairedPads::leavesScreen(int pad) const
+{
+    const int index = pad - kPadPaired;
+    return index >= 0 && index < kMax && connected(index) && watch_[index].screen != 0
+           && host_->style(index) == net::pad::Style::GamepadOnly;
+}
+
+bool PairedPads::hasSecondScreen(int pad) const
+{
+    const int index = pad - kPadPaired;
+    return index >= 0 && index < kMax && connected(index) && watch_[index].screen != 0
+           && watch_[index].picture == kSecondScreen;
+}
+
+void PairedPads::keepAlive(u32 nowMs)
+{
+    if (ready() && !radio_.lost()) {
+        host_->pump(nowMs, radio_.port(kUse));
+        for (int i = 0; i < kMax; ++i) {
+            // Pressed while nothing could answer it: not a press for what comes
+            // after.
+            host_->takeInput(i, nowMs);
+        }
+    }
+}
+
+void PairedPads::announceAway(u32 nowMs, u32 ms)
+{
+    if (ready()) {
+        host_->announceAway(nowMs, ms, radio_.port(kUse));
+    }
+}
+
+void PairedPads::cycleStyle(int index)
+{
+    if (connected(index)) {
+        host_->cycleStyle(index);
+    }
+}
+
+void PairedPads::disconnect(int index, u32 nowMs)
+{
+    if (ready()) {
+        host_->dismiss(index, "The other console disconnected this one.", nowMs, radio_.port(kUse));
+    }
+}
+
+void PairedPads::disconnectAll(u32 nowMs)
+{
+    if (ready()) {
+        host_->dismissAll("The other console disconnected this one.", nowMs, radio_.port(kUse));
+    }
+}
+
+void PairedPads::shutdown()
+{
+    if (ready()) {
+        host_->dismissAll("The game was closed on the other console.",
+                          u32(monotonicNanos() / 1000000), radio_.port(kUse));
+    }
+    letGo();
+}
+
+}  // namespace mc::nx

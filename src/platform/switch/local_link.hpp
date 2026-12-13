@@ -1,29 +1,20 @@
 #pragma once
 
-// The console's half of a local session: the Switch's own local wireless (LDN),
-// the beacon a host puts on the air, and the frames the link layer talks through.
+// A local session's share of the radio (ldn_radio.hpp): the world's beacon, the
+// list of them in the room, and the frames the link layer talks through.
 //
-// This is 3DAlpha's `LocalLink` over a different radio. There it is UDS; here a
-// host makes an LDN network, everybody else connects to it, and LDN hands each
-// console an IPv4 address on it -- so the frames are plain UDP on one port.
-// Unordered, unacknowledged and never retried, which is what core/net/link.hpp
-// is written against. The two radios cannot hear each other: local play is
-// Switch to Switch, 1 and 2 mixed, and a 3DS is reached over the internet.
+// This is 3DAlpha's `LocalLink` over a different radio. There it is UDS; here it
+// is LDN. The two cannot hear each other: local play is Switch to Switch, 1 and
+// 2 mixed, and a 3DS is reached over the internet.
 //
-// **The radio has one job at a time.** While it is up the console is off its
-// access point, so there is no AlphaComputer login and no Java server. The menu
-// drops its login before it makes one of these, and destroying this hands the
-// wireless back.
-//
-// **LDN's calls block** -- a scan for about a second, a connection for longer --
-// so each one runs on a worker and `service` collects it. Everything here is
-// called from the main thread.
+// Destroying this lets go of the radio, which goes with it unless consoles are
+// connected as gamepads. Everything here is called from the main thread.
 
 #include "core/net/local_beacon.hpp"
 #include "core/play/session_link.hpp"
 #include "core/util/types.hpp"
+#include "platform/switch/ldn_radio.hpp"
 
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -31,16 +22,9 @@ namespace mc::nx {
 
 class LocalLink : public play::SessionLink {
 public:
-    enum class State {
-        Off,
-        Searching,  // a scan is running
-        Found,      // it finished; `sessions` is the answer, which may be nobody
-        Opening,    // a network is being made or joined
-        Up,         // frames can cross: `active`
-        Failed,     // `message` says why
-    };
+    using State = LdnRadio::State;
 
-    LocalLink();
+    explicit LocalLink(LdnRadio& radio) : radio_(radio) {}
     ~LocalLink() override;
 
     LocalLink(const LocalLink&) = delete;
@@ -56,7 +40,10 @@ public:
     // Joins one of `sessions`, by its index.
     void join(int index, const std::string& playerName);
 
+    // `Off` when the radio is up for somebody else alone.
     State state() const;
+    // Whether the network is this console's own.
+    bool hosting() const { return radio_.hosting(); }
     // In words a player can act on; empty unless `Failed`.
     const std::string& message() const;
 
@@ -75,9 +62,14 @@ public:
     bool receive(u8* buffer, usize capacity, usize* size, u16* node) override;
 
 private:
-    // libnx's types stay out of the menu's headers.
-    struct Radio;
-    std::unique_ptr<Radio> radio_;
+    bool ours() const { return radio_.usedBy(LdnRadio::Use::Session); }
+
+    LdnRadio& radio_;
+    // The radio's answer with the worlds picked out of it, and where each is in
+    // that.
+    mutable std::vector<net::LocalBeacon> sessions_;
+    mutable std::vector<int> at_;
+    mutable u32 serial_ = 0;
 };
 
 }  // namespace mc::nx

@@ -64,6 +64,11 @@ bool startNetwork(std::string* error, u32 waitMs)
         SocketInitConfig config = *socketGetDefaultInitConfig();
         config.tcp_rx_buf_size = 0x20000;
         config.tcp_rx_buf_max_size = 0x40000;
+        // **A picture for a gamepad is a burst of fifty datagrams**, and the
+        // stock 9 KB out and 42 KB in hold seven of them and thirty. See
+        // core/net/frame_stream.hpp.
+        config.udp_tx_buf_size = 0x10000;
+        config.udp_rx_buf_size = 0x20000;
         gSockets = R_SUCCEEDED(socketInitialize(&config));
         if (!gSockets) {
             if (error != nullptr) {
@@ -147,7 +152,11 @@ std::string accountName()
 
 std::string identityName()
 {
-    const User& user = currentUser();
+    return identityNameOf(currentUser());
+}
+
+std::string identityNameOf(const User& user)
+{
     if (!user.valid) {
         return std::string();
     }

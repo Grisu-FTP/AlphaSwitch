@@ -41,8 +41,9 @@ if neither is available, say so rather than guess what the file holds.
   commit), then commit the moved submodule pointer here; 3DAlpha and AlphaU take it by moving
   theirs. A value that differs per console is `extern` in core and defined in
   `src/platform/port/`.
-- **One display.** Do not reintroduce the GamePad's second-screen features (map, bottom screen,
-  menu previews, swap); the menus are rows, windows are centred.
+- **One display.** The menus are rows, windows are centred; no menu previews, no swap. The map and
+  the second screen's tabs exist only on a paired Switch in Dual Screen (`bottom_screen.*`,
+  `map_screen.*`), and nothing may be reachable only there.
 - **AArch64 has FMA.** `-ffp-contract=off` stays; never add `-ffast-math`/`-Ofast`. Seed-exact
   worldgen depends on it; `core/diag/self_check` is the on-console proof.
 - GL is main-thread only. Everything in a field of another original class that is not `GlVboAllocator::allocate/release`

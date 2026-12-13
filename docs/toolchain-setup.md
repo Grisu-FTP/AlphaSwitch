@@ -39,6 +39,8 @@ known that the Switch 1 keys and hacBrewPack apply), so its releases carry the N
 sudo dkp-pacman -S --needed switch-dev switch-mesa switch-zlib
 # optional: audio decoding (without them the build is silent, never broken)
 sudo dkp-pacman -S --needed switch-libvorbisidec switch-libogg
+# optional: the Switch users' pictures on the Controllers screen (without it, placeholders)
+sudo dkp-pacman -S --needed switch-libjpeg-turbo
 ```
 
 - `switch-dev` — devkitA64, libnx, `switch-tools` (`elf2nro`, `nacptool`, `npdmtool`,

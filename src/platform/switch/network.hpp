@@ -25,6 +25,8 @@ class OnlinePlatform;
 
 namespace mc::nx {
 
+struct User;
+
 // Starts the socket service and waits for the connection, up to a few seconds,
 // and returns. **It does not refuse**: an address that never turns up is logged
 // rather than made into a failure, because `nifm` can say "not yet" on a console
@@ -76,6 +78,8 @@ std::string accountName();
 // for the network service account id it comes from. See docs/switch-identity.md,
 // which is the contract AlphaComputer implements.
 std::string identityName();
+// The same for any account: a player beside the first has their own.
+std::string identityNameOf(const User& user);
 
 // **Which build this is, as AlphaComputer files it**: AlphaSwitch or
 // AlphaSwitch². Both send a `switch:` `identityName()`, so the server tells them

@@ -76,10 +76,20 @@ public:
     int width() const { return width_; }
     int height() const { return height_; }
 
+    // **Who this is and how often it has changed**, for whoever keeps a copy of
+    // it somewhere else (gui_feed.hpp): `serial` is never given out twice, not
+    // even to the same object created again, and `version` goes up with each
+    // flush. `pixels` is what was flushed last, tightly packed.
+    u32 serial() const { return serial_; }
+    u32 version() const { return version_; }
+    const u8* pixels() const { return pixels_; }
+
 private:
     GLuint id_ = 0;
     int width_ = 0;
     int height_ = 0;
+    u32 serial_ = 0;
+    u32 version_ = 0;
     u8* pixels_ = nullptr;
 };
 

@@ -79,7 +79,18 @@ constexpr int kAppletMaxDistance = 6;
 constexpr usize kAppletHeapPercent = 60;
 
 constexpr double kTickSeconds = 0.05;  // 20 ticks a second
+// Where the figure in the inventory stands, from the window's corner.
+constexpr int kDollFootX = 51, kDollFootY = 75;
+// The screen of a console in the hand, which a paired one is played on.
+constexpr int kPadWidth = 1280, kPadHeight = 720;
 constexpr int kMaxTicksPerFrame = 5;   // a hitch is slowness, not a jump
+
+// **How many can play at once**: a split television has room for four, the
+// console's own screen for two.
+constexpr int kPlayersDocked = 4;
+constexpr int kPlayersHandheld = 2;
+// How long Player 1 may be without a controller before they are asked for one.
+constexpr float kPlayerOneGrace = 1.0f;
 
 // A held direction in a menu repeats after this long, then this often.
 constexpr float kRepeatDelay = 0.35f;
@@ -149,6 +160,9 @@ world::ChunkCache::Config App::cacheConfigFor(const MemoryPlan& plan)
 
 int App::meshDistance() const
 {
+    if (watchedDistance_ > 0) {
+        return watchedDistance_;  // a gamepad: see `openWatched`
+    }
     if (isAppletMode()) {
         const int wanted =
             settings_.renderDistance > 0 ? settings_.renderDistance : kAppletDefaultDistance;
@@ -191,6 +205,7 @@ bool App::init()
     gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
                           settings_.handheldFpsLimit);
     inputInit();
+    players_.init(fs_);
 
     tvWidth_ = gfx::width();
     tvHeight_ = gfx::height();
@@ -285,6 +300,8 @@ bool App::init()
     menu_->init(fs_, std::string(kRoot) + "/saves", &settings_, settingsPath_);
     menu_->setSound(sound_.get());
     menu_->setDebugOptions(&debugOptions_);
+    menu_->setPlayers(&players_);
+    menu_->setPairing(&radio_, &pairedPads_, &gamepad_);
     // **After the menu, not before it**: the pack is what the menu's preview
     // paints its diorama and its Default skin with, and a pack applied to
     // nothing would have to be applied again the moment the menu appeared.
@@ -756,6 +773,7 @@ void App::drawSaving(const char* stage, u32 done, u32 total)
     // nothing gets. See Menu::setLoading.
     menu_->setLoading("Saving the world", line,
                       total == 0 ? -1 : int((u64(done) * 100) / total));
+    pairedPads_.keepAlive(u32(monotonicNanos() / 1000000));
     draw();
     ++frame_;
 }
@@ -772,6 +790,7 @@ void App::onConvertProgress(void* context, const char* stage, u32 done, u32 tota
     }
     self->menu_->setLoading("Converting the world", line,
                             total == 0 ? -1 : int((u64(done) * 100) / total));
+    self->pairedPads_.keepAlive(u32(monotonicNanos() / 1000000));
     self->draw();
     ++self->frame_;
 }
@@ -781,6 +800,22 @@ void App::closeWorld()
     if (streamer_ == nullptr) {
         return;
     }
+    if (watch_ != nullptr) {
+        closeWatched();
+        return;
+    }
+    // The consoles that draw this world let go of it first, and of the server
+    // they had it from.
+    pairedPads_.serveWorld(nullptr, 0);
+    if (viewers_ != nullptr) {
+        viewersServed_ = false;
+        streamer_->setBlockWatcher(nullptr, nullptr);
+        if (game_ != nullptr) {
+            game_->setHost(nullptr);
+        }
+        viewers_->close(std::string());
+        viewers_.reset();
+    }
     // **The entities go before the session that owns them.** Every pointer in
     // the scene is into `Game`'s pools, and all three paths below reset it;
     // leaving them behind would let a frame drawn during the save read a pool
@@ -788,6 +823,7 @@ void App::closeWorld()
     // taken down wants anyway.
     if (renderer_ != nullptr) {
         renderer_->setScene(play::EntityScene{}, 0.0, 0.0, 0.0, 0.0f, 0.0f);
+        renderer_->forgetPlayerSkins();
     }
     // ...and the sign the editor was up for went with the world.
     closeSignEditor();
@@ -884,6 +920,7 @@ void App::closeWorld()
     drawSaving(render::WorldStreamer::kSaveStageCollecting, 0, 0);
     const i64 savingFrom = monotonicNanos();
     streamer_->close(nowMillis(), this, &App::onSaveProgress);
+    pairedPads_.worldClosed();
     logPrintf("world: saved in %.1f s", secondsSince(savingFrom));
     if (const u32 lost = streamer_->saveFailures()) {
         // **Said where it can be read.** The card refused these columns and
@@ -1063,6 +1100,9 @@ void App::applyPack(const std::string& name)
     if (!net::copyPlayerPage(entitySheet, ownSkinPage_.data())) {
         ownSkinPage_.clear();
     }
+    if (viewers_ != nullptr) {
+        viewers_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
+    }
 
     renderer_->setAtlas(terrain);
     // Whether a snow layer hides what is under it depends on the pack's snow.
@@ -1107,6 +1147,7 @@ void App::applyPack(const std::string& name)
     gui_->setFont(font);
     hud_->setSheets(terrain, items);
     container_->setSheets(terrain, items);
+    map_.setPalette(atlas);
     if (creative_ != nullptr) {
         creative_->setSheets(terrain, items);
     }
@@ -1162,8 +1203,8 @@ void App::readTouch(const PadStatus& pad)
         // The touch screen is 1280 x 720 whatever the window is: docked there is
         // no touch to read, but a window that is 1920 wide in the hand never
         // happens, so this is a straight scale and not a calibration.
-        touchX_ = pad.touchX * tvWidth_ / kTouchWidth;
-        touchY_ = pad.touchY * tvHeight_ / kTouchHeight;
+        touchX_ = pad.touchX * (secondUp_ ? kPadWidth : guiWidth()) / kTouchWidth;
+        touchY_ = pad.touchY * (secondUp_ ? kPadHeight : guiHeight()) / kTouchHeight;
     } else if (fromMouse || (touchUp_ && mouseBefore)) {
         // Where the button is, or where it came up: the release is the click.
         touchX_ = mouseX_;
@@ -1174,7 +1215,14 @@ void App::readTouch(const PadStatus& pad)
 
 void App::readMouse(PadStatus* pad)
 {
-    mouseEnable(settings_.mouseMode);
+    // **Player 1's Joy-Con, or none**: with another player holding the only one of
+    // that side, the pointer would be moved by them.
+    const int firstPad = players_.slots().menuPad();
+    const bool ownJoyCon =
+        firstPad >= 0
+        && padHasJoyCon(players_.slots().pad(firstPad),
+                        settings_.mouseMode == settings::MouseMode::Right);
+    mouseEnable(ownJoyCon ? settings_.mouseMode : settings::MouseMode::Off);
     mouseRead(&mouse_);
     mouseMoved_ = false;
     if (!mouse_.present) {
@@ -1191,8 +1239,8 @@ void App::readMouse(PadStatus* pad)
     }
     mouseStdPressed_ = mouse_.mouseButtons & ~mouseStdBefore_;
     mouseStdBefore_ = mouse_.mouseButtons;
-    mouseX_ = std::min(tvWidth_ - 1, std::max(0, int(mouse_.x * float(tvWidth_))));
-    mouseY_ = std::min(tvHeight_ - 1, std::max(0, int(mouse_.y * float(tvHeight_))));
+    mouseX_ = std::min(guiWidth() - 1, std::max(0, int(mouse_.x * float(guiWidth()))));
+    mouseY_ = std::min(guiHeight() - 1, std::max(0, int(mouse_.y * float(guiHeight()))));
     // **Moved by the hand**, not by `mouseCentre`: the sensor's own movement.
     mouseMoved_ = mouse_.dx != 0.0f || mouse_.dy != 0.0f;
     if (mouseMoved_) {
@@ -1227,8 +1275,8 @@ void App::readMouse(PadStatus* pad)
         // or been put away by the d-pad is brought back where it can be seen.
         if ((pad->trigger & centreButton) != 0) {
             mouseSkipDelta_ = mouseCentre();
-            mouseX_ = tvWidth_ / 2;
-            mouseY_ = tvHeight_ / 2;
+            mouseX_ = guiWidth() / 2;
+            mouseY_ = guiHeight() / 2;
             mouseMoved_ = true;
             mouseCursor_ = true;
         }
@@ -1259,7 +1307,8 @@ bool App::pointerScreenUp() const
 {
     // Not the loading screen: it has nothing to point at.
     return mode_ == Mode::Menu || mode_ == Mode::Paused || mode_ == Mode::Dead
-           || (mode_ == Mode::Playing && uiTakesButtons());
+           || (mode_ == Mode::Playing && uiTakesButtons()
+               && (!secondUp_ || signEditor_.isOpen()));  // it points at the television
 }
 
 bool App::mouseOwnsScreen() const
@@ -1279,6 +1328,10 @@ MenuInput App::menuInput(const PadStatus& pad, float dt)
     in.accept = (trigger & PAD_BUTTON_A) != 0;
     in.back = (trigger & PAD_BUTTON_B) != 0;
     in.settings = (trigger & PAD_BUTTON_X) != 0;
+    in.controllers = (trigger & PAD_BUTTON_MINUS) != 0;
+    in.pair = (trigger & PAD_BUTTON_L) != 0;
+    in.connect = (trigger & PAD_BUTTON_R) != 0;
+    in.style = (trigger & PAD_BUTTON_Y) != 0;
 
     // The d-pad, or the left stick read as one, with a held direction
     // repeating -- 1 up, 2 down, 3 left, 4 right.
@@ -1363,8 +1416,10 @@ play::GameInput App::gameInput(const PadStatus& pad) const
     // that is not looking at the world.
     // **So does the sign editor**: the left stick picks its line, and the
     // world behind it is the board's backdrop, not somewhere to walk or look.
-    if ((container_ != nullptr && container_->isOpen())
-        || (creative_ != nullptr && creative_->isOpen()) || signEditor_.isOpen()) {
+    // **And so does the second screen while it has the buttons**: its player looks
+    // down at it. A window open there without them is worked with a finger, and the
+    // player walks on.
+    if (uiTakesButtons()) {
         input.moveX = input.moveY = 0.0f;
         input.lookX = input.lookY = 0.0f;
         input.mouseTurnX = input.mouseTurnY = 0.0f;
@@ -1448,6 +1503,7 @@ play::GameInput App::gameInput(const PadStatus& pad) const
         // The sneak toggle too: the stick click is not the screen's, and a
         // crouch latched behind a window is not one the player chose.
         input.sneakPressed = false;
+        input.viewPressed = input.viewPressed && !secondUp_;
     }
     // ...and for as long as the B that closed one is still down. See
     // `jumpLocked_`.
@@ -1467,7 +1523,7 @@ play::GameInput App::gameInput(const PadStatus& pad) const
 // slot every 20. Only with no window up -- inside one, the touch is the window's.
 int App::hotbarTouch()
 {
-    if (!touchNew_ || touchTaken_ || uiTakesButtons() || game_ == nullptr
+    if (!touchNew_ || touchTaken_ || secondUp_ || uiTakesButtons() || game_ == nullptr
         || worldSettings_.gamemode == settings::Gamemode::Spectator || game_->dead()) {
         return -1;
     }
@@ -1499,6 +1555,7 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
     // it is the dig, which this screen has taken anyway, and it is where a
     // hand already is.
     const bool buttons = uiTakesButtons();
+    in.fingerOnly = !buttons;
     // Less whatever has already been spent this frame -- see `triggerTaken_`.
     const u32 trigger = buttons ? (pad.trigger & ~triggerTaken_) : 0u;
     in.close = (trigger & PAD_BUTTON_B) != 0;
@@ -1514,9 +1571,11 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
                - ((trigger & PAD_BUTTON_UP) != 0 ? 1 : 0);
     // **The left stick is the pointer**, whichever stick the Controls row has
     // walking: the window takes it from the player (see `gameInput`).
-    in.pointerX = stickDeadzone(pad.leftStick.x);
-    in.pointerY = -stickDeadzone(pad.leftStick.y);
-    in.scrollY = -stickDeadzone(pad.rightStick.y);
+    if (buttons) {
+        in.pointerX = stickDeadzone(pad.leftStick.x);
+        in.pointerY = -stickDeadzone(pad.leftStick.y);
+        in.scrollY = -stickDeadzone(pad.rightStick.y);
+    }
     if (in.pointerX != 0.0f || in.pointerY != 0.0f || in.stepX != 0 || in.stepY != 0) {
         mouseCursor_ = false;
     }
@@ -1538,8 +1597,9 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
         int originX = 0, originY = 0;
         containerOrigin(&originX, &originY);
         in.touchHeld = true;
-        in.heldX = (touchX_ - list_.originX) / list_.scale - originX;
-        in.heldY = (touchY_ - list_.originY) / list_.scale - originY;
+        const GuiDraw::List& list = windowList();
+        in.heldX = (touchX_ - list.originX) / list.scale - originX;
+        in.heldY = (touchY_ - list.originY) / list.scale - originY;
     }
     in.dt = dt;
     if (touchNew_ && !touchTaken_) {
@@ -1548,9 +1608,10 @@ ContainerInput App::containerInput(const PadStatus& pad, float dt)
         // origin the window was drawn at.
         int originX = 0, originY = 0;
         containerOrigin(&originX, &originY);
+        const GuiDraw::List& list = windowList();
         in.touched = true;
-        in.touchX = (touchX_ - list_.originX) / list_.scale - originX;
-        in.touchY = (touchY_ - list_.originY) / list_.scale - originY;
+        in.touchX = (touchX_ - list.originX) / list.scale - originX;
+        in.touchY = (touchY_ - list.originY) / list.scale - originY;
     }
     return in;
 }
@@ -1562,6 +1623,7 @@ CreativeInput App::creativeInput(const PadStatus& pad, float dt)
 {
     CreativeInput in;
     const bool buttons = uiTakesButtons();
+    in.fingerOnly = !buttons;
     const u32 trigger = buttons ? (pad.trigger & ~triggerTaken_) : 0u;
     // **B backs out, and Y does too**, which the container window does not
     // offer: Y is what opened this one, so the thumb that wants it shut is
@@ -1573,11 +1635,16 @@ CreativeInput App::creativeInput(const PadStatus& pad, float dt)
     // ZL and ZR page.
     in.pageStep = ((trigger & PAD_BUTTON_ZR) != 0 ? 1 : 0)
                   - ((trigger & PAD_BUTTON_ZL) != 0 ? 1 : 0);
-    // L and R pick the hand slot, as they walk the hotbar in the world.
-    in.handStep = ((trigger & PAD_BUTTON_R) != 0 ? 1 : 0)
-                  - ((trigger & PAD_BUTTON_L) != 0 ? 1 : 0);
-    in.pointerX = stickDeadzone(pad.leftStick.x);
-    in.pointerY = -stickDeadzone(pad.leftStick.y);
+    // L and R pick the hand slot, as they walk the hotbar in the world. On the
+    // second screen they are the tabs'.
+    if (!secondUp_) {
+        in.handStep = ((trigger & PAD_BUTTON_R) != 0 ? 1 : 0)
+                      - ((trigger & PAD_BUTTON_L) != 0 ? 1 : 0);
+    }
+    if (buttons) {
+        in.pointerX = stickDeadzone(pad.leftStick.x);
+        in.pointerY = -stickDeadzone(pad.leftStick.y);
+    }
     in.dt = dt;
     in.stepX = ((trigger & PAD_BUTTON_RIGHT) != 0 ? 1 : 0)
                - ((trigger & PAD_BUTTON_LEFT) != 0 ? 1 : 0);
@@ -1600,9 +1667,10 @@ CreativeInput App::creativeInput(const PadStatus& pad, float dt)
         touchTaken_ = true;
         int originX = 0, originY = 0;
         creativeOrigin(&originX, &originY);
+        const GuiDraw::List& list = windowList();
         in.touched = true;
-        in.touchX = (touchX_ - list_.originX) / list_.scale - originX;
-        in.touchY = (touchY_ - list_.originY) / list_.scale - originY;
+        in.touchX = (touchX_ - list.originX) / list.scale - originX;
+        in.touchY = (touchY_ - list.originY) / list.scale - originY;
     }
     return in;
 }
@@ -1614,6 +1682,11 @@ void App::containerOrigin(int* x, int* y) const
     *x = 0;
     *y = 0;
     if (container_ == nullptr) {
+        return;
+    }
+    if (secondUp_) {
+        const gui::ContainerArt& art = container_->art();
+        BottomScreen::origin(secondList_, art.width, art.height, x, y);
         return;
     }
     // **Centred in the list rather than in the window**, because with a
@@ -1634,13 +1707,21 @@ void App::creativeOrigin(int* x, int* y) const
     if (creative_ == nullptr) {
         return;
     }
+    if (secondUp_) {
+        BottomScreen::origin(secondList_, creative_->width(), creative_->height(), x, y);
+        return;
+    }
     creative_->centredOrigin(list_.width, list_.height, x, y);
 }
 
 // **Whether the pad's buttons are a screen's**: an open container window, the
-// Creative palette or the sign editor.
+// Creative palette or the sign editor. On the second screen it is the focus that
+// takes them, whatever is open there.
 bool App::uiTakesButtons() const
 {
+    if (secondUp_ && !signEditor_.isOpen()) {
+        return second_.focused();
+    }
     return (container_ != nullptr && container_->isOpen())
            || (creative_ != nullptr && creative_->isOpen()) || signEditor_.isOpen();
 }
@@ -1660,6 +1741,7 @@ void App::openInventory()
     // one hotbar with nothing saying which the buttons belong to.
     closeCreative();
     container_->openInventory();
+    second_.setPage(BottomScreen::Page::Inventory);
 }
 
 bool App::creativeOpen() const
@@ -1681,6 +1763,7 @@ void App::openCreative()
     }
     closeInventory();
     creative_->open();
+    second_.setPage(BottomScreen::Page::Creative);
     creativeSerial_ = creative_->serial();
 }
 
@@ -1689,6 +1772,7 @@ void App::closeCreative()
     if (creative_ == nullptr || !creative_->isOpen()) {
         return;
     }
+    second_.setPage(BottomScreen::Page::Map);
     // **Nothing to spill.** The catalogue holds no stack and there is no cursor
     // carrying one, which is the whole difference between this screen and
     // `ContainerScreen::close`.
@@ -1777,6 +1861,8 @@ void App::openBlockScreen(const play::ContainerRequest& request)
         return;
     }
     containerSerial_ = container_->serial();
+    second_.setPage(BottomScreen::Page::Inventory);
+    second_.setFocused(secondUp_);
 }
 
 // **A chest minecart's 27 slots.** The same window a chest opens, on an entity
@@ -1827,6 +1913,8 @@ void App::openCartScreen(u32 cart)
         return;
     }
     containerSerial_ = container_->serial();
+    second_.setPage(BottomScreen::Page::Inventory);
+    second_.setFocused(secondUp_);
 }
 
 // **A sign was just placed and wants to be written on.** `ItemSign.onItemUse`
@@ -1875,7 +1963,7 @@ void App::updateSignEditor(const PadStatus& pad, float dt)
     if (mouseOwnsScreen() && (mousePressed_ & MOUSE_BUTTON_RIGHT) != 0) {
         in.back = true;
     }
-    if (touchNew_ && !touchTaken_) {
+    if (touchNew_ && !touchTaken_ && !secondUp_) {
         touchTaken_ = true;
         in.touched = true;
         in.touchX = (touchX_ - list_.originX) / list_.scale;
@@ -1971,6 +2059,7 @@ void App::closeInventory()
     if (container_ == nullptr || !container_->isOpen()) {
         return;
     }
+    second_.setPage(BottomScreen::Page::Map);
     // The host stops watching what this screen was on.
     if (net_ != nullptr
         && (container_->session().kind() == item::ScreenKind::Chest
@@ -1987,6 +2076,38 @@ void App::closeInventory()
     }
 }
 
+// **Player 1's controller went**: ask for another, over whatever is up, since
+// nothing else on the console can move a menu. Not at once -- docking and
+// undocking takes the controller away and gives it back -- and not while a world
+// is being opened or saved, which is over by itself. Asked once; somebody who
+// sends the question away with a finger has the touch screen.
+void App::watchPlayerOne(float dt)
+{
+    if (!players_.slots().playerOneLost()) {
+        playerOneLostFor_ = 0.0f;
+        playerOneAsked_ = false;
+        return;
+    }
+    playerOneLostFor_ += dt;
+    if (mode_ == Mode::Loading) {
+        playerOneAsked_ = false;  // the loading screen took the question down
+        return;
+    }
+    if (playerOneLostFor_ < kPlayerOneGrace || playerOneAsked_) {
+        return;
+    }
+    playerOneAsked_ = true;
+    if (mode_ == Mode::Playing) {
+        // As + does, so that going back goes to the pause menu.
+        closeInventory();
+        closeCreative();
+        closeSignEditor();
+        mode_ = Mode::Paused;
+        menu_->open(Menu::Screen::Pause);
+    }
+    menu_->openControllers();
+}
+
 void App::frame(float dt)
 {
     ++frame_;
@@ -1998,8 +2119,26 @@ void App::frame(float dt)
     if ((frame_ % 1800) == 0) {
         userCommit();
     }
+    // **Everything below is Player 1's**: the menus and the world answer to one
+    // controller, and which one that is settles here.
+    inputPoll();
+    const u32 nowMs = u32(monotonicNanos() / 1000000);
+    radio_.service();
+    gamepad_.service(nowMs);
+    // Before the players: a paired console is a controller among the others.
+    pairedPads_.pump(nowMs);
+    players_.update(gfx::docked() ? kPlayersDocked : kPlayersHandheld);
+    if (menu_->controllersOpen()) {
+        players_.takeOverOnCombo();
+    }
+    pairedPads_.tell(players_.slots(), mode_ != Mode::Playing, packApplied_);
+    layGuiOut();
     PadStatus pad;
-    inputRead(&pad);
+    inputRead(players_.activePad(), &pad);
+    if (gamepad_.stage() == GamepadMode::Stage::Here || mode_ == Mode::Gamepad) {
+        gamepadFrame(pad, dt);
+        return;
+    }
     readMouse(&pad);
     pad_ = pad;
     triggerTaken_ = 0;
@@ -2024,6 +2163,7 @@ void App::frame(float dt)
         if (guest_ != nullptr) {
             guest_->announceAway(net::link::kAppletAwayMs);
         }
+        pairedPads_.announceAway(nowMs, net::link::kAppletAwayMs);
         std::string typed;
         const Keyboard::Result result = keyboard_->update(&pad_, &typed);
         // **A sign owns the keyboard when its editor opened it**, and the
@@ -2071,6 +2211,8 @@ void App::frame(float dt)
         return;
     }
 
+    watchPlayerOne(dt);
+
     if (sound_ != nullptr) {
         MC_SECTION("app.soundUpdate");
         sound_->update();
@@ -2090,7 +2232,7 @@ void App::frame(float dt)
     // sent two keep-alives a frame -- and an answer read across a switch failed
     // it with "Lost the connection to the server".
     if (game_ == nullptr) {
-        menu_->pumpOnline(u32(monotonicNanos() / 1000000));
+        menu_->pumpOnline(nowMs);
     }
     // **The host's Login has arrived**, which is the moment a guest has a world
     // to be in. Polled rather than returned from `update`, because it lands on
@@ -2176,7 +2318,7 @@ void App::frame(float dt)
             break;
         case MenuResult::SettingsChanged:
             applyLook();
-            hud_->setIconScale(gui::guiScaleFor(tvWidth_, tvHeight_, settings_.guiScale));
+            hud_->setIconScale(gui::guiScaleFor(guiWidth(), guiHeight(), settings_.guiScale));
             gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
                           settings_.handheldFpsLimit);
             if (sound_ != nullptr) {
@@ -2283,6 +2425,7 @@ void App::frame(float dt)
                     game_->editableFallingBlocks(), game_->editablePrimedTnt(), chat_,
                     gui_->fontWidths());
     }
+    serveGamepads();
 
     // **Everything the session delivered, before anything reads the world.**
     // This is where a method of another original class polls its handler in a1.1.2: the columns, the
@@ -2319,12 +2462,18 @@ void App::frame(float dt)
         creative_->warm(2);
     }
 
+    if (mode_ != Mode::Playing) {
+        minus_.cancel();  // `-` is the menus' there
+    }
     if (mode_ == Mode::Playing) {
         // **- and Y together open the debug menu**: a pause screen over the
         // world with the overlay's switches. Either button may land last.
         constexpr u32 kDebugCombo = PAD_BUTTON_MINUS | PAD_BUTTON_Y;
-        if ((pad.hold & kDebugCombo) == kDebugCombo && (pad.trigger & kDebugCombo) != 0
-            && (pad.trigger & ~triggerTaken_ & kDebugCombo) != 0) {
+        const u32 landed = pad.trigger & ~triggerTaken_;
+        const gui::HoldChord::Event minus =
+            minus_.step((pad.hold & PAD_BUTTON_MINUS) != 0, (landed & PAD_BUTTON_MINUS) != 0,
+                        (pad.hold & PAD_BUTTON_Y) != 0, (landed & PAD_BUTTON_Y) != 0);
+        if (minus == gui::HoldChord::Event::Chord) {
             closeInventory();
             closeCreative();
             closeSignEditor();
@@ -2346,6 +2495,9 @@ void App::frame(float dt)
             // gates -- with the buttons already a screen's, Y is that screen's
             // own (`creativeInput` closes with it, and the container window
             // right-clicks with it).
+            if (secondUp_ && !signEditor_.isOpen()) {
+                secondScreenInput(pad, minus == gui::HoldChord::Event::Tap);
+            }
             if (worldSettings_.gamemode == settings::Gamemode::Creative
                 && !uiTakesButtons()
                 && (pad.trigger & ~triggerTaken_ & PAD_BUTTON_Y) != 0) {
@@ -2353,6 +2505,7 @@ void App::frame(float dt)
                     closeCreative();
                 } else {
                     openCreative();
+                    second_.setFocused(secondUp_ && creativeOpen());
                     // The press that opened it is not also the first press
                     // *in* it: the window has the buttons from this point on,
                     // and Y inside it is the way out.
@@ -2372,6 +2525,7 @@ void App::frame(float dt)
                 if (creative_->update(creativeInput(pad, dt), game_->editableInventory())) {
                     const bool closedWithB = (pad.hold & PAD_BUTTON_B) != 0;
                     closeCreative();
+                    second_.setFocused(false);
                     if (closedWithB) {
                         // ...and B is the jump, still held. See `jumpLocked_`.
                         jumpLocked_ = true;
@@ -2393,6 +2547,7 @@ void App::frame(float dt)
                 }
                 if (wantsClose) {
                     closeInventory();
+                    second_.setFocused(false);
                     // The B that closed it is still held, and B is the jump.
                     jumpLocked_ = true;
                 } else if (container_->serial() != containerSerial_) {
@@ -2414,7 +2569,7 @@ void App::frame(float dt)
                         net_->sendCartEdits(game_->minecarts(), session.minecartChest());
                     }
                 }
-            } else if ((pad.trigger & PAD_BUTTON_X) != 0) {
+            } else if (!secondUp_ && (pad.trigger & PAD_BUTTON_X) != 0) {
                 openInventory();
                 containerSerial_ = container_->serial();
             }
@@ -2480,6 +2635,243 @@ void App::frame(float dt)
         chat_.tick(ticks);
     }
 
+    if (ticks > 0) {
+        double px = 0.0, py = 0.0, pz = 0.0;
+        game_->feet(&px, &py, &pz);
+        animateTiles(ticks, px, pz, game_->yaw());
+    }
+
+    if (mode_ == Mode::Loading && net_ != nullptr && (pad.trigger & PAD_BUTTON_PLUS) != 0) {
+        // **A way out of a download that is going nowhere.** There is no pause
+        // menu here -- the world is not up yet -- so this is the only button
+        // this screen reads, and 3DAlpha's progress screen says so too.
+        closeWorld();
+        mode_ = Mode::Menu;
+        return;
+    }
+    if (mode_ == Mode::Loading && net_ != nullptr) {
+        // **a1.1.2's Downloading Terrain screen, which waits for a position
+        // and not for terrain**: a method of another original class is what closes it. Until then the
+        // screen says which stage the session reached and how much has arrived,
+        // because a download that does not finish is the one failure whose
+        // cause is invisible from the outside -- "connecting" with nothing in
+        // is a network or an address, "playing" with bytes but no columns is
+        // the server, and columns climbing is simply a slow link.
+        char line[96];
+        std::snprintf(line, sizeof(line), "%s -- %lu KB, %d chunks", net_->stage(),
+                      (unsigned long)(net_->bytesIn() / 1024), net_->columns());
+        menu_->setLoading("Downloading terrain", line, -1);
+        // **And then the ground under them**, because a player dropped into a
+        // column that has not arrived falls through the world for as long as
+        // it takes. Bounded: past `kGroundGraceFrames` the world is entered
+        // anyway, since a server that will not send that one column is a
+        // failure the disconnect screen cannot describe and standing in the
+        // air at least says something.
+        const tick::TickWorld* ground = streamer_->worldTick();
+        const bool standing =
+            ground != nullptr
+            && ground->chunkResident(chunkOf(game_->body().x), chunkOf(game_->body().z));
+        placedFrames_ = net_->placed() ? placedFrames_ + 1 : 0;
+        if (++loadingFrames_ > 30 && net_->placed()
+            && (standing || placedFrames_ > kGroundGraceFrames) && !soundsLoading()) {
+            mode_ = Mode::Playing;
+        }
+    } else if (mode_ == Mode::Loading) {
+        const int side = 2 * meshDistance() + 1;
+        const int percent = streamer_->stats().columnsResident * 100 / (side * side);
+        menu_->setLoading("Loading level", "Building terrain", percent > 100 ? 100 : percent);
+        // At least a few frames of the screen, so it is seen rather than
+        // flashed, and then as soon as the player is standing somewhere.
+        if (++loadingFrames_ > 30 && game_->ready() && !soundsLoading()) {
+            mode_ = Mode::Playing;
+        }
+    }
+    if (mode_ == Mode::Playing && game_->dead()) {
+        // A dead player has no inventory to arrange, and the screen would
+        // otherwise still be drawn under the game-over menu with nothing
+        // feeding it input.
+        second_.setFocused(false);
+        closeInventory();
+        closeCreative();
+        closeSignEditor();
+    }
+    if (mode_ == Mode::Playing && game_->dead()
+        && game_->vitals().deathTime >= entity::kPlayerDeathTicks) {
+        mode_ = Mode::Dead;
+        menu_->setScore(game_->score());
+        menu_->open(Menu::Screen::GameOver);
+    }
+
+    game_->syncSelfBody(partial_);
+    net::ViewState view;
+    describeView(&view);
+    // Where the ears are: a1.1.2 sets this from the render view entity every
+    // frame, and `playSoundAt` is attenuated against it.
+    sound_->setListener(view.camera.x, view.camera.y, view.camera.z);
+    sound_->setListenerYaw(view.camera.yaw);
+    // **Before this console draws it**: the others draw it too, and are behind by
+    // the way there already. Not from behind a loading screen.
+    if (pairedPads_.watched() && mode_ != Mode::Loading) {
+        describeDoll(&view);
+        pairedPads_.show(view, nowMs);
+    }
+    showView(view, view.camera, game_->scene(), mode_ == Mode::Playing, dt);
+    // **The Autosave option's timer, which nothing here ever ticked.** The
+    // interval was set at world open and the menu row changed it, but without
+    // this call every edit of a session waited for Exit World, which is the
+    // long "Saving the world" freeze. The streamer queues the writes for the
+    // I/O thread; a no-op when the timer is off or the world is a remote one.
+    {
+        MC_SECTION("app.tickSaves");
+        streamer_->tickSaves(nowMillis());
+    }
+
+}
+
+// **What this frame looks like, as values**: everything `showView` draws the world
+// with that is not in the world itself. What a gamepad is sent, and what this
+// console draws from as well, so that the two cannot differ.
+void App::describeView(net::ViewState* out) const
+{
+    net::ViewState& v = *out;
+    const tick::TickWorld* tick = streamer_->worldTick();
+    const bool body = !game_->spectating();
+    v.stampUs = u32(monotonicNanos() / 1000);
+    v.camera = game_->viewCamera(partial_);
+    v.thirdPerson = game_->thirdPerson();
+    v.paused = mode_ == Mode::Paused;
+    v.worldTime = tick != nullptr ? tick->time() : streamer_->level().time;
+    v.partial = partial_;
+    v.fogMedium = u8(game_->fogMedium());
+    v.fogBrightness = game_->fogBrightness(partial_);
+    game_->feet(&v.feetX, &v.feetY, &v.feetZ);
+    if (body) {
+        // Between the ticks, where the body is drawn.
+        const entity::PlayerBody& b = game_->body();
+        const double prevY = b.prevEyeY - (b.posY - b.y);
+        v.feetX = b.prevX + (b.x - b.prevX) * double(partial_);
+        v.feetY = prevY + (b.y - prevY) * double(partial_);
+        v.feetZ = b.prevZ + (b.z - b.prevZ) * double(partial_);
+    }
+    // **What is in the hand.** Not an empty hand for a camera with no body, but no
+    // hand: an empty one draws the player's own arm.
+    v.handShown = body && !v.thirdPerson;
+    const render::HeldItemState& hand = game_->hand();
+    v.handItem = i32(hand.item());
+    v.handEquipped = hand.equippedProgress(partial_);
+    v.handSwing = hand.swingProgress(partial_);
+    // What the hands are on: the box around the aimed block and the cracks of
+    // the one being dug, both from the tick world.
+    const entity::RayHit& aim = game_->outlineAim();
+    // **An entity under the crosshair takes the block's place**, so there is no
+    // box: `objectMouseOver` is the entity, and `RenderGlobal.drawSelectionBox`
+    // only ever runs for a `TILE`. See `Game::entityAimed`.
+    v.selected = tick != nullptr && aim.hit && !game_->entityAimed() && mode_ == Mode::Playing;
+    if (v.selected) {
+        v.selection = block::selectionBox(tick->blockAt(aim.x, aim.y, aim.z),
+                                          tick->dataAt(aim.x, aim.y, aim.z))
+                          .offset(double(aim.x), double(aim.y), double(aim.z));
+    }
+    const item::BlockBreaker& breaker = game_->breaker();
+    v.crack = breaker.crackStage(partial_);
+    v.crackX = breaker.x();
+    v.crackY = breaker.y();
+    v.crackZ = breaker.z();
+    // **The flames over the view** while the fire counter runs -- `ItemRenderer`'s method
+    // asks nothing else. Spectator has no body to be alight, and no head to put
+    // inside a block or under water.
+    v.burning = body && game_->vitals().fire > 0;
+    v.insideTile = body ? game_->insideBlockTile() : -1;
+    v.underwater = body && game_->eyeInWater();
+    v.waterLight = v.underwater ? game_->waterOverlayLight() : u8(0xFF);
+}
+
+// **One frame of the world that is open here**, through `camera`: the meshes it
+// wants, and everything the renderer is told before it draws. `playing` is whether
+// somebody is watching already, or still a loading screen.
+void App::showView(const net::ViewState& view, const play::Camera& camera,
+                   const play::EntityScene& scene, bool playing, float dt)
+{
+    const tick::TickWorld* tick = streamer_->worldTick();
+    renderer_->setWorldTime(view.worldTime, view.partial, world::FogMedium(view.fogMedium),
+                            view.fogBrightness);
+    renderer_->setCamera(camera, tvAspect_);
+    const i32 cx = chunkOf(camera.x), cz = chunkOf(camera.z);
+    int sectionY = int(std::floor(camera.y / 16.0));
+    // Not clamped here: `buildVisibleSet` clamps for its start and, when the
+    // camera is outside the world's height, uses the raw value to seed every
+    // column instead of dying in the one section nearest the eye.
+    // **The eye is what turns the horizon culler on.** Without it
+    // `buildVisibleSet` falls back to the frustum and the air-connectivity
+    // masks, and over open ground the masks reach every section behind a hill
+    // through the sky above it. Measured from the camera chunk's corner on x
+    // and z and in absolute blocks on y, which is the frustum's own space.
+    const Vec3 eye{float(camera.x - double(cx) * 16.0), float(camera.y),
+                   float(camera.z - double(cz) * 16.0)};
+    chunks_->beginFrame(frame_, renderer_->frustum(), cx, sectionY, cz, &eye);
+    render::WorldStreamer::Budget budget;
+    budget.columnsPerFrame = 4;
+    budget.generatedPerFrame = 2;
+    budget.meshesPerFrame = 16;
+    // **While playing, meshing also stops after 4 ms**, so a burst of new ground
+    // is spread over frames instead of making one of them long. Loading still
+    // takes the whole count: nobody is watching a frame there.
+    if (playing) {
+        budget.meshNanos = 4000000;
+        budget.clockNanos = &monotonicNanos;
+    }
+    streamer_->update(*chunks_, cx, cz, budget);
+    // A guest's fog ends where the ground it has been sent does:
+    // core/render/guest_fog.hpp.
+    if (streamer_->remote()) {
+        const int limit = std::min(meshDistance(), streamer_->serverViewRadius());
+        renderer_->setFogChunks(guestFog_.step(limit, streamer_->completeRadius(limit), dt));
+    } else {
+        guestFog_.reset();
+        renderer_->setFogChunks(0.0f);
+    }
+    renderer_->setSelection(view.selected ? &view.selection : nullptr);
+    if (tick != nullptr && view.crack >= 0) {
+        renderer_->setBreak(tick->blockAt(view.crackX, view.crackY, view.crackZ),
+                            tick->dataAt(view.crackX, view.crackY, view.crackZ), view.crack,
+                            view.crackX, view.crackY, view.crackZ);
+    } else {
+        renderer_->setBreak(block::BlockId(0), 0, -1, 0, 0, 0);
+    }
+    // **Everything alive in the world**, relative to the eye the camera is at
+    // this frame: the animals, the pictures, the boats, the flames and the
+    // dropped items, plus the other people when a session is up. See
+    // `EntityScene` and Renderer::prepareEntities.
+    renderer_->setScene(scene, camera.x, camera.y, camera.z, camera.yaw, partial_, camera.pitch);
+    if (view.handShown) {
+        // Lit at the cell the player is standing in -- `glColor4f(brightness,
+        // brightness, brightness, 1)`, which this pass expresses as a lightmap
+        // coordinate like everything else in the world. A hair above the feet,
+        // which between two ticks can be one below the floor they stand on.
+        u8 light = 0;
+        if (tick != nullptr) {
+            const i32 bx = MathHelper::floorDouble(view.feetX);
+            const int by = int(MathHelper::floorDouble(view.feetY + 0.01));
+            const i32 bz = MathHelper::floorDouble(view.feetZ);
+            light = u8((tick->skyLightAt(bx, by, bz) << 4) | tick->blockLightAt(bx, by, bz));
+        }
+        renderer_->setHeldItem(item::ItemId(view.handItem), view.handEquipped, view.handSwing,
+                               light);
+    } else {
+        renderer_->clearHeldItem();
+    }
+    renderer_->setBurning(view.burning && !view.thirdPerson);
+    // **The block over the view** while the eye is inside an opaque one, and the
+    // water over it while the head is under.
+    renderer_->setInsideBlock(view.insideTile);
+    renderer_->setUnderwater(view.underwater, camera.yaw, camera.pitch, view.waterLight);
+    renderer_->prepareFrame();
+}
+
+// What is drawn from a tile that moves, `ticks` further on. `x`, `z` and `yaw` are
+// the player's, for the needle of a compass.
+void App::animateTiles(int ticks, double x, double z, float yaw)
+{
     // **The fire tiles, on the world's clock and ahead of the draw.**
     //
     // `RenderEngine.updateDynamicTextures` steps every registered `TextureFX`
@@ -2535,12 +2927,10 @@ void App::frame(float dt)
     // one said.
     if (ticks > 0 && compassTile_ >= 0 && compass_ != nullptr && streamer_ != nullptr) {
         MC_SECTION("app.fxCompass");
-        double px = 0.0, py = 0.0, pz = 0.0;
-        game_->feet(&px, &py, &pz);
         const world::LevelData& level = streamer_->level();
         bool moved = false;
         for (int i = 0; i < ticks; ++i) {
-            moved = compass_->tick(level.spawnX, level.spawnZ, px, pz, game_->yaw()) || moved;
+            moved = compass_->tick(level.spawnX, level.spawnZ, x, z, yaw) || moved;
         }
         if (moved) {
             // **Four consumers, because the tile is read four ways**: a compass
@@ -2556,186 +2946,185 @@ void App::frame(float dt)
             }
         }
     }
+}
 
-    if (mode_ == Mode::Loading && net_ != nullptr && (pad.trigger & PAD_BUTTON_PLUS) != 0) {
-        // **A way out of a download that is going nowhere.** There is no pause
-        // menu here -- the world is not up yet -- so this is the only button
-        // this screen reads, and 3DAlpha's progress screen says so too.
-        closeWorld();
-        mode_ = Mode::Menu;
+// **The consoles that draw this world beside this one.** A hosted world has the
+// server they are sent it by; one of this console's own gets one with nobody else
+// on it, once there is somebody to watch. It stays until the world closes: what is
+// alive here carries the ids that server gave it.
+void App::serveGamepads()
+{
+    const bool wanted = pairedPads_.watched() && mode_ != Mode::Loading && net_ == nullptr;
+    if (host_ != nullptr) {
+        pairedPads_.serveWorld(wanted ? host_.get() : nullptr, meshDistance());
+        pairedPads_.serveMaps(*streamer_);
         return;
     }
-    if (mode_ == Mode::Loading && net_ != nullptr) {
-        // **a1.1.2's Downloading Terrain screen, which waits for a position
-        // and not for terrain**: a method of another original class is what closes it. Until then the
-        // screen says which stage the session reached and how much has arrived,
-        // because a download that does not finish is the one failure whose
-        // cause is invisible from the outside -- "connecting" with nothing in
-        // is a network or an address, "playing" with bytes but no columns is
-        // the server, and columns climbing is simply a slow link.
-        char line[96];
-        std::snprintf(line, sizeof(line), "%s -- %lu KB, %d chunks", net_->stage(),
-                      (unsigned long)(net_->bytesIn() / 1024), net_->columns());
-        menu_->setLoading("Downloading terrain", line, -1);
-        // **And then the ground under them**, because a player dropped into a
-        // column that has not arrived falls through the world for as long as
-        // it takes. Bounded: past `kGroundGraceFrames` the world is entered
-        // anyway, since a server that will not send that one column is a
-        // failure the disconnect screen cannot describe and standing in the
-        // air at least says something.
-        const tick::TickWorld* ground = streamer_->worldTick();
-        const bool standing =
-            ground != nullptr
-            && ground->chunkResident(chunkOf(game_->body().x), chunkOf(game_->body().z));
-        placedFrames_ = net_->placed() ? placedFrames_ + 1 : 0;
-        if (++loadingFrames_ > 30 && net_->placed()
-            && (standing || placedFrames_ > kGroundGraceFrames) && !soundsLoading()) {
-            mode_ = Mode::Playing;
+    if (!wanted) {
+        if (viewers_ != nullptr && viewersServed_) {
+            viewersServed_ = false;
+            pairedPads_.serveWorld(nullptr, 0);
+            streamer_->setBlockWatcher(nullptr, nullptr);
         }
-    } else if (mode_ == Mode::Loading) {
-        const int side = 2 * meshDistance() + 1;
-        const int percent = streamer_->stats().columnsResident * 100 / (side * side);
-        menu_->setLoading("Loading level", "Building terrain", percent > 100 ? 100 : percent);
-        // At least a few frames of the screen, so it is seen rather than
-        // flashed, and then as soon as the player is standing somewhere.
-        if (++loadingFrames_ > 30 && game_->ready() && !soundsLoading()) {
-            mode_ = Mode::Playing;
+        return;
+    }
+    if (viewers_ == nullptr) {
+        viewers_ = std::make_unique<play::HostPlay>();
+        viewers_->openForViewers(currentUser().name);
+        viewers_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
+        game_->setHost(viewers_.get());
+    }
+    if (!viewersServed_) {
+        viewersServed_ = true;
+        streamer_->setBlockWatcher(&play::HostPlay::blockWatcher, viewers_.get());
+    }
+    viewers_->reportPose(game_->body(), game_->camera(1.0f));
+    pairedPads_.serveWorld(viewers_.get(), meshDistance());
+    pairedPads_.serveMaps(*streamer_);
+    const item::Effects effects = game_->effects();
+    viewers_->pump(*streamer_, *chunks_, effects, game_->editableDrops(),
+                   game_->editableFallingBlocks(), game_->editablePrimedTnt(), chat_,
+                   gui_->fontWidths());
+}
+
+// **What the GUI is laid out for.** The window, but for a player who left it to the
+// others and plays on a gamepad: then it is the gamepad's screen, and nothing here
+// shows it. Not while a menu is up, which is on both.
+void App::layGuiOut()
+{
+    const bool second = mode_ == Mode::Playing && game_ != nullptr
+                        && pairedPads_.hasSecondScreen(players_.slots().padFor(0));
+    if (second != secondUp_) {
+        // **What is open belongs to the screen it was opened on.** With a menu up
+        // it has been closed already.
+        if (game_ != nullptr) {
+            closeInventory();
+            closeCreative();
+        }
+        second_.reset();
+        secondUp_ = second;
+        if (second) {
+            gui_->open(&secondList_, kPadWidth, kPadHeight);  // measured in before it is drawn
         }
     }
-    if (mode_ == Mode::Playing && game_->dead()) {
-        // A dead player has no inventory to arrange, and the screen would
-        // otherwise still be drawn under the game-over menu with nothing
-        // feeding it input.
+    if (secondUp_) {
+        second_.setGamemode(worldSettings_.gamemode);
+    }
+    const bool forPad =
+        mode_ == Mode::Playing && pairedPads_.leavesScreen(players_.slots().padFor(0));
+    if (forPad != guiForPad_) {
+        guiForPad_ = forPad;
+        hud_->setIconScale(gui::guiScaleFor(guiWidth(), guiHeight(), settings_.guiScale));
+        openGui(&list_);  // which everything measures in before it is next drawn
+    }
+}
+
+// **X takes the buttons and B gives them back**, and what is open stays open: a
+// player who wants their hands for a moment comes back to the same window. A tab is
+// touched at any time, and walked to with L and R while the buttons are here.
+//
+// **`-` does both and opens nothing**: whatever page is up has the buttons, the map
+// too.
+void App::secondScreenInput(const PadStatus& pad, bool minus)
+{
+    const u32 trigger = pad.trigger & ~triggerTaken_;
+    if (minus) {
+        second_.setFocused(!second_.focused());
+    } else if (second_.focused() && (trigger & PAD_BUTTON_B) != 0) {
+        second_.setFocused(false);
+        jumpLocked_ = true;  // B is still held, and is the jump
+        triggerTaken_ |= PAD_BUTTON_B;
+    } else if (!second_.focused() && (trigger & PAD_BUTTON_X) != 0) {
+        // Only with something to use them on: a spectator has no inventory.
+        if (!container_->isOpen() && !creativeOpen()) {
+            openInventory();
+            containerSerial_ = container_->serial();
+        }
+        second_.setFocused(container_->isOpen() || creativeOpen());
+        triggerTaken_ |= PAD_BUTTON_X;  // in the window it moves a stack
+    }
+    if (touchNew_ && !touchTaken_) {
+        const int tab = second_.tabAt((touchX_ - secondList_.originX) / secondList_.scale,
+                                      (touchY_ - secondList_.originY) / secondList_.scale);
+        if (tab >= 0) {
+            touchTaken_ = true;  // not a click in the page as well
+            setSecondPage(BottomScreen::Page(tab));
+        }
+    }
+    const int step = ((trigger & PAD_BUTTON_R) != 0 ? 1 : 0)
+                     - ((trigger & PAD_BUTTON_L) != 0 ? 1 : 0);
+    if (second_.focused() && step != 0) {
+        setSecondPage(second_.pageStep(step));
+    }
+}
+
+void App::setSecondPage(BottomScreen::Page want)
+{
+    if (want == second_.page()) {
+        return;
+    }
+    // Each opener shuts the other window, and a dead player's opens nothing: the
+    // page is then still the map.
+    switch (want) {
+    case BottomScreen::Page::Inventory:
+        openInventory();
+        break;
+    case BottomScreen::Page::Creative:
+        openCreative();
+        break;
+    case BottomScreen::Page::Map:
         closeInventory();
         closeCreative();
-        closeSignEditor();
+        break;
     }
-    if (mode_ == Mode::Playing && game_->dead()
-        && game_->vitals().deathTime >= entity::kPlayerDeathTicks) {
-        mode_ = Mode::Dead;
-        menu_->setScore(game_->score());
-        menu_->open(Menu::Screen::GameOver);
-    }
+    containerSerial_ = container_->serial();
+    creativeSerial_ = creative_->serial();
+}
 
-    const tick::TickWorld* tick = streamer_->worldTick();
-    renderer_->setWorldTime(tick != nullptr ? tick->time() : streamer_->level().time, partial_,
-                            game_->fogMedium(), game_->fogBrightness(partial_));
-    const play::Camera camera = game_->viewCamera(partial_);
-    // Where the ears are: a1.1.2 sets this from the render view entity every
-    // frame, and `playSoundAt` is attenuated against it.
-    sound_->setListener(camera.x, camera.y, camera.z);
-    sound_->setListenerYaw(camera.yaw);
-    renderer_->setCamera(camera, tvAspect_);
-    const i32 cx = chunkOf(camera.x), cz = chunkOf(camera.z);
-    int sectionY = int(std::floor(camera.y / 16.0));
-    // Not clamped here: `buildVisibleSet` clamps for its start and, when the
-    // camera is outside the world's height, uses the raw value to seed every
-    // column instead of dying in the one section nearest the eye.
-    // **The eye is what turns the horizon culler on.** Without it
-    // `buildVisibleSet` falls back to the frustum and the air-connectivity
-    // masks, and over open ground the masks reach every section behind a hill
-    // through the sky above it. Measured from the camera chunk's corner on x
-    // and z and in absolute blocks on y, which is the frustum's own space.
-    const Vec3 eye{float(camera.x - double(cx) * 16.0), float(camera.y),
-                   float(camera.z - double(cz) * 16.0)};
-    chunks_->beginFrame(frame_, renderer_->frustum(), cx, sectionY, cz, &eye);
-    render::WorldStreamer::Budget budget;
-    budget.columnsPerFrame = 4;
-    budget.generatedPerFrame = 2;
-    budget.meshesPerFrame = 16;
-    // **While playing, meshing also stops after 4 ms**, so a burst of new ground
-    // is spread over frames instead of making one of them long. Loading still
-    // takes the whole count: nobody is watching a frame there.
-    if (mode_ == Mode::Playing) {
-        budget.meshNanos = 4000000;
-        budget.clockNanos = &monotonicNanos;
-    }
-    streamer_->update(*chunks_, cx, cz, budget);
-    // A guest's fog ends where the ground it has been sent does:
-    // core/render/guest_fog.hpp.
-    if (streamer_->remote()) {
-        const int limit = std::min(meshDistance(), streamer_->serverViewRadius());
-        renderer_->setFogChunks(guestFog_.step(limit, streamer_->completeRadius(limit), dt));
-    } else {
-        guestFog_.reset();
-        renderer_->setFogChunks(0.0f);
-    }
-    // **The Autosave option's timer, which nothing here ever ticked.** The
-    // interval was set at world open and the menu row changed it, but without
-    // this call every edit of a session waited for Exit World, which is the
-    // long "Saving the world" freeze. The streamer queues the writes for the
-    // I/O thread; a no-op when the timer is off or the world is a remote one.
-    {
-        MC_SECTION("app.tickSaves");
-        streamer_->tickSaves(nowMillis());
-    }
-
-    // What the hands are on: the box around the aimed block and the cracks of
-    // the one being dug, both from the tick world.
-    const entity::RayHit& aim = game_->outlineAim();
-    // **An entity under the crosshair takes the block's place**, so there is no
-    // box: `objectMouseOver` is the entity, and `RenderGlobal.drawSelectionBox`
-    // only ever runs for a `TILE`. See `Game::entityAimed`.
-    if (tick != nullptr && aim.hit && !game_->entityAimed() && mode_ == Mode::Playing) {
-        const AABB box = block::selectionBox(tick->blockAt(aim.x, aim.y, aim.z),
-                                             tick->dataAt(aim.x, aim.y, aim.z))
-                             .offset(double(aim.x), double(aim.y), double(aim.z));
-        renderer_->setSelection(&box);
-    } else {
-        renderer_->setSelection(nullptr);
-    }
-    const item::BlockBreaker& breaker = game_->breaker();
-    const int crack = breaker.crackStage(partial_);
-    if (tick != nullptr && crack >= 0) {
-        renderer_->setBreak(tick->blockAt(breaker.x(), breaker.y(), breaker.z()),
-                            tick->dataAt(breaker.x(), breaker.y(), breaker.z()), crack,
-                            breaker.x(), breaker.y(), breaker.z());
-    } else {
-        renderer_->setBreak(block::BlockId(0), 0, -1, 0, 0, 0);
-    }
-    // **Everything alive in the world**, relative to the eye the camera is at
-    // this frame: the animals, the pictures, the boats, the flames and the
-    // dropped items, plus the other people when a session is up. See
-    // `EntityScene` and Renderer::prepareEntities.
-    game_->syncSelfBody(partial_);
-    renderer_->setScene(game_->scene(), camera.x, camera.y, camera.z, camera.yaw, partial_,
-                         camera.pitch);
-    // **What is in the hand**, lit at the cell the player is standing in --
-    // `glColor4f(brightness, brightness, brightness, 1)`, which this pass
-    // expresses as a lightmap coordinate like everything else in the world.
-    if (game_->spectating() || game_->thirdPerson()) {
-        // **Not an empty hand -- no hand.** An empty one draws the player's own
-        // arm, which is exactly what a camera with no body should not have.
-        renderer_->clearHeldItem();
-    } else {
-        u8 handLight = 0;
-        if (tick != nullptr) {
-            double hx = 0.0, hy = 0.0, hz = 0.0;
-            game_->feet(&hx, &hy, &hz);
-            const i32 bx = MathHelper::floorDouble(hx);
-            const int by = int(MathHelper::floorDouble(hy));
-            const i32 bz = MathHelper::floorDouble(hz);
-            handLight = u8((tick->skyLightAt(bx, by, bz) << 4) | tick->blockLightAt(bx, by, bz));
+// What Player 1's second screen shows, and another player's.
+void App::buildSecondScreen()
+{
+    if (secondUp_) {
+        gui_->open(&secondList_, kPadWidth, kPadHeight);
+        second_.build(*gui_, &secondList_);
+        int originX = 0, originY = 0;
+        if (container_->isOpen()) {
+            containerOrigin(&originX, &originY);
+            container_->build(*gui_, &secondList_, *sheets_, game_->inventory(), false, originX,
+                              originY);
+            gui_->open(&cursorList_, kPadWidth, kPadHeight);
+            container_->buildCursor(*gui_, &cursorList_, originX, originY);
+        } else if (creativeOpen()) {
+            creativeOrigin(&originX, &originY);
+            creative_->build(*gui_, &secondList_, *sheets_, game_->inventory(),
+                             game_->inventorySerial(), false, originX, originY);
         }
-        const render::HeldItemState& hand = game_->hand();
-        renderer_->setHeldItem(hand.item(), hand.equippedProgress(partial_),
-                               hand.swingProgress(partial_), handLight);
     }
-    // **The flames over the view** while the fire counter runs -- `ItemRenderer`'s method
-    // asks nothing else. Spectator has no body to be alight.
-    renderer_->setBurning(!game_->spectating() && !game_->thirdPerson()
-                          && game_->vitals().fire > 0);
-    // **The block over the view** while the eye is inside an opaque one.
-    renderer_->setInsideBlock(game_->spectating() ? -1 : game_->insideBlockTile());
-    // **The water over the view** while the head is under -- the same question
-    // the fog above just asked. Spectator has no head to put under, as it has
-    // no body to set alight either.
-    {
-        const bool underwater = !game_->spectating() && game_->eyeInWater();
-        const u8 waterLight = underwater ? game_->waterOverlayLight() : 0xFF;
-        renderer_->setUnderwater(underwater, camera.yaw, camera.pitch, waterLight);
+    if (pairedPads_.shows(PairedPads::kMapOnly)) {
+        BottomScreen only;
+        only.setGamemode(settings::Gamemode::Spectator);
+        only.setTouchOnly(true);
+        gui_->open(&mapOnlyList_, kPadWidth, kPadHeight);
+        only.build(*gui_, &mapOnlyList_);
     }
-    renderer_->prepareFrame();
+}
+
+int App::guiWidth() const
+{
+    return guiForPad_ ? kPadWidth : tvWidth_;
+}
+
+int App::guiHeight() const
+{
+    return guiForPad_ ? kPadHeight : tvHeight_;
+}
+
+// **The border is the player's call**: a television crops, and a handheld does not
+// -- the row defaults to off.
+void App::openGui(GuiDraw::List* list)
+{
+    gui_->open(list, guiWidth(), guiHeight(), guiForPad_ ? 0 : settings_.tvBorder,
+               settings_.guiScale);
 }
 
 Renderer::Display App::display() const
@@ -2762,7 +3151,7 @@ void App::refreshDisplay()
     tvWidth_ = gfx::width();
     tvHeight_ = gfx::height();
     tvAspect_ = float(tvWidth_) / float(tvHeight_);
-    hud_->setIconScale(gui::guiScaleFor(tvWidth_, tvHeight_, settings_.guiScale));
+    hud_->setIconScale(gui::guiScaleFor(guiWidth(), guiHeight(), settings_.guiScale));
     if (renderer_ != nullptr) {
         renderer_->setViewportHeight(tvHeight_);
     }
@@ -2771,60 +3160,80 @@ void App::refreshDisplay()
 
 // **a1.1.2's `lo`**: `RenderPlayer` at (51, 75) of the window, thirty pixels to
 // the block, inside the 52 x 70 black square `inventory.png` leaves for it --
-// (26, 8) of the window, read off the art. Drawn after the screen's GUI list, so
-// it is clipped to that square rather than trusted to stay in it.
-void App::drawInventoryPlayer()
+// (26, 8) of the window, read off the art. This is the pose and the place; false
+// when the window is not showing the inventory.
+bool App::describeDoll(net::ViewState* out) const
 {
-    constexpr int kFootX = 51;
-    constexpr int kFootY = 75;
-    constexpr int kBoxX = 26;
-    constexpr int kBoxY = 8;
-    constexpr int kBoxW = 52;
-    constexpr int kBoxH = 70;
-    constexpr float kPixelsPerBlock = 30.0f;
-
-    if (container_ == nullptr || !container_->isOpen() || menu_ == nullptr || !renderer_
-        || !renderer_->hasEntitySheet()
+    if (container_ == nullptr || !container_->isOpen()
         || container_->session().kind() != item::ScreenKind::Inventory) {
-        return;
+        return false;
     }
     int originX = 0, originY = 0;
     containerOrigin(&originX, &originY);
-
-    int pageX = 0, pageY = 0;
-    texture::skinOrigin(texture::EntitySkin::Player, &pageX, &pageY);
-    MenuPreview::PlayerPose pose;
-    pose.ageTicks = float(tickCount_) + partial_;
+    out->doll = true;
+    out->dollX = i16(originX);
+    out->dollY = i16(originY);
     // **`lo`'s mouse-follow**, with the pointer, the last touch or the selected
     // slot as the mouse, measured from (51, 25) -- the head. See `gui::poseTowards`.
     int slotX = 0, slotY = 0;
     if (container_->lookTarget(&slotX, &slotY)) {
         const gui::DollPose towards =
-            gui::poseTowards(float(slotX - kFootX), float(slotY - (kFootY - 50)));
-        pose.bodyYaw = towards.bodyYaw;
-        pose.headYaw = towards.headYaw;
-        pose.headPitch = towards.headPitch;
-        pose.tilt = towards.tilt;
+            gui::poseTowards(float(slotX - kDollFootX), float(slotY - (kDollFootY - 50)));
+        out->dollBodyYaw = towards.bodyYaw;
+        out->dollHeadYaw = towards.headYaw;
+        out->dollHeadPitch = towards.headPitch;
+        out->dollTilt = towards.tilt;
     }
     // **What the player is wearing**, helmet first: `armorInventory[3 - slot]`.
     if (game_ != nullptr) {
         const item::Inventory& worn = game_->inventory();
         for (int slot = 0; slot < 4; ++slot) {
             const item::ItemStack& piece = worn.armour[3 - slot];
-            pose.armour[slot] = piece.empty() ? -1 : render::armourMaterialOf(piece.id);
+            out->dollArmour[slot] =
+                piece.empty() ? i8(-1) : i8(render::armourMaterialOf(piece.id));
         }
     }
+    return true;
+}
+
+// ...and the figure itself, drawn after the GUI of `list`, so it is clipped to its
+// square rather than trusted to stay in it.
+void App::drawDoll(const net::ViewState& doll, const GuiDraw::List& list)
+{
+    constexpr int kBoxX = 26;
+    constexpr int kBoxY = 8;
+    constexpr int kBoxW = 52;
+    constexpr int kBoxH = 70;
+    constexpr float kPixelsPerBlock = 30.0f;
+
+    if (!doll.doll || menu_ == nullptr || !renderer_ || !renderer_->hasEntitySheet()) {
+        return;
+    }
+    int pageX = 0, pageY = 0;
+    texture::skinOrigin(texture::EntitySkin::Player, &pageX, &pageY);
+    MenuPreview::PlayerPose pose;
+    pose.ageTicks = float(tickCount_) + partial_;
+    pose.bodyYaw = doll.dollBodyYaw;
+    pose.headYaw = doll.dollHeadYaw;
+    pose.headPitch = doll.dollHeadPitch;
+    pose.tilt = doll.dollTilt;
+    for (int slot = 0; slot < 4; ++slot) {
+        pose.armour[slot] = doll.dollArmour[slot];
+    }
     PreviewView view;
-    view.width = list_.width;
-    view.height = list_.height;
-    view.scale = list_.scale;
-    view.originX = list_.originX;
-    view.originY = list_.originY;
-    view.deviceWidth = list_.deviceWidth;
-    view.deviceHeight = list_.deviceHeight;
+    view.width = list.width;
+    view.height = list.height;
+    view.scale = list.scale;
+    view.originX = list.originX;
+    view.originY = list.originY;
+    view.deviceWidth = list.deviceWidth;
+    view.deviceHeight = list.deviceHeight;
+    view.windowWidth = tvWidth_;
+    view.windowHeight = tvHeight_;
+    const int originX = doll.dollX, originY = doll.dollY;
     menu_->drawPlayer(view, renderer_->entityTexture(),
                       renderer_->armourTexture(), pageX, pageY,
-                      float(originX + kFootX), float(originY + kFootY), kPixelsPerBlock,
+                      float(originX + kDollFootX), float(originY + kDollFootY), kPixelsPerBlock,
                       originX + kBoxX, originY + kBoxY, kBoxW, kBoxH, pose);
 }
 
@@ -2885,15 +3294,286 @@ void App::buildDebugRows(GuiDraw::List* list, int top)
     }
 }
 
+// **Everything here is the other console's**: the buttons go out as they are, the
+// world and the GUI come in, and the menus, the mouse and the pack of this one rest
+// until it is over.
+void App::gamepadFrame(const PadStatus& pad, float dt)
+{
+    refreshDisplay();
+    if (mode_ != Mode::Gamepad) {
+        logPrintf("app: a gamepad now");
+        mode_ = Mode::Gamepad;
+    }
+    if (sound_ != nullptr) {
+        sound_->update();
+    }
+    gamepad_.frame(pad, u32(monotonicNanos() / 1000000), dt, list_);
+    if (gamepad_.stage() != GamepadMode::Stage::Here) {
+        // Back to the screen it was connected from, which says why.
+        logPrintf("app: no longer a gamepad");
+        closeWatched();
+        map_.reset();
+        map_.shutdown();
+        if (ownPageGone_ || packApplied_ != settings_.texturePack) {
+            ownPageGone_ = false;
+            applyPack(settings_.texturePack);
+        }
+        mode_ = Mode::Menu;
+        touchedBefore_ = pad.touched;
+        return;
+    }
+    watchFrame(dt);
+    mapInput(pad, dt);
+}
+
+// **The map answers here**, in the hand it is in: which way it looks is nothing the
+// other console has to know. The sticks and the d-pad only while the page says they
+// are the map's, and a finger on its rows always.
+void App::mapInput(const PadStatus& pad, float dt)
+{
+    const net::UiKind kind = gamepad_.guiKind();
+    const bool shown = kind == net::UiKind::Map || kind == net::UiKind::MapFocused;
+    if (shown && pad.touched && !mapTouched_) {
+        const net::UiFrame& ui = gamepad_.screen()->ui();
+        map_.tap((pad.touchX * ui.deviceWidth / kTouchWidth - ui.originX) / ui.scale,
+                 (pad.touchY * ui.deviceHeight / kTouchHeight - ui.originY) / ui.scale);
+    }
+    mapTouched_ = pad.touched;
+    if (kind != net::UiKind::MapFocused) {
+        map_.clearPan();  // or it would show somewhere else and not say why
+        return;
+    }
+    map_.cycleGrid(((pad.trigger & PAD_BUTTON_RIGHT) != 0 ? 1 : 0)
+                   - ((pad.trigger & PAD_BUTTON_LEFT) != 0 ? 1 : 0));
+    map_.cycleZoom(((pad.trigger & PAD_BUTTON_UP) != 0 ? 1 : 0)
+                   - ((pad.trigger & PAD_BUTTON_DOWN) != 0 ? 1 : 0));
+    map_.scroll(stickDeadzone(pad.leftStick.x), stickDeadzone(pad.leftStick.y), dt);
+}
+
+// **The other console's world, drawn here.** The same renderer, the same streamer
+// and the same meshes as a world of this console's own, with `WatchPlay` where the
+// game would be. Opened when the other console has one and is sending it, and again
+// when it is another one or reaches another distance.
+void App::watchFrame(float dt)
+{
+    watchShown_ = false;
+    const net::pad::State* state = gamepad_.state();
+    net::pad::ScreenClient* screen = gamepad_.screen();
+    const u16 wantedScreen = state != nullptr && screen != nullptr ? state->screen : u16(0);
+    const u8 wanted = wantedScreen != 0 ? state->world : u8(0);
+    if (wanted != watchWorld_ || (wanted != 0 && wantedScreen != watchScreen_)) {
+        closeWatched();
+        if (wanted != 0) {
+            openWatched(*state);
+            // Tried once: a world there is no room for is not asked for again
+            // every frame.
+            watchWorld_ = wanted;
+            watchScreen_ = wantedScreen;
+        }
+    }
+    if (watch_ == nullptr || screen == nullptr) {
+        return;
+    }
+    watch_->feed(&screen->worldBytes());
+    watch_->pump(gui_->fontWidths());
+    if (watch_->closed()) {
+        logPrintf("gamepad: the world could not be read");
+        closeWatched(wanted);
+        return;
+    }
+    // The host's player, as the host draws them.
+    if (watch_->hostSkin() != nullptr && watch_->hostSkinRevision() != watchSkin_) {
+        watchSkin_ = watch_->hostSkinRevision();
+        renderer_->setPlayerPage(watch_->hostSkin());
+        ownPageGone_ = true;
+    }
+    if (!screen->view().any()) {
+        return;
+    }
+    const net::ViewState& view = screen->view().newest();
+    int ticks = 0;
+    if (!view.paused) {
+        tickDebt_ += double(dt);
+        while (tickDebt_ >= kTickSeconds && ticks < kMaxTicksPerFrame) {
+            tickDebt_ -= kTickSeconds;
+            ++ticks;
+        }
+        if (tickDebt_ > kTickSeconds) {
+            tickDebt_ = 0.0;
+        }
+    }
+    partial_ = float(tickDebt_ / kTickSeconds);
+    if (ticks > 0) {
+        watch_->tick(view, ticks);
+        tickCount_ += ticks;
+        renderer_->advanceCloudTicks(ticks);
+        animateTiles(ticks, view.feetX, view.feetZ, view.camera.yaw);
+    }
+    const play::Camera camera = screen->view().camera(u32(monotonicNanos() / 1000));
+    const tick::TickWorld* ground = streamer_->worldTick();
+    if (!watchReady_) {
+        watchReady_ = watch_->placed() && ground != nullptr
+                      && ground->chunkResident(chunkOf(view.feetX), chunkOf(view.feetZ));
+    }
+    showView(view, camera, watch_->scene(view, camera), watchReady_, dt);
+    watchShown_ = watchReady_;
+
+    // **The map follows the world whatever is on the screen**, or it would have a
+    // hole for every minute spent elsewhere; the picture is made when it is seen.
+    const net::UiFrame& ui = screen->ui();
+    if (gamepad_.guiKind() == net::UiKind::Map || gamepad_.guiKind() == net::UiKind::MapFocused) {
+        map_.configure(ui.width, ui.height);
+    }
+    // The player, where the camera may be behind them.
+    mapAt_ = camera;
+    mapAt_.x = view.feetX;
+    mapAt_.y = view.feetY;
+    mapAt_.z = view.feetZ;
+    map_.update(*streamer_, mapAt_);
+    if (state->style == net::pad::Style::DualScreen) {
+        map_.fetch(*screen, *streamer_, mapAt_, watchedDistance_,
+                   u32(monotonicNanos() / 1000000));
+    }
+}
+
+void App::openWatched(const net::pad::State& state)
+{
+    // **The pack of the other console, when there is one of that name here.** It
+    // is a name and never a path, whatever came over the air.
+    const bool plain = state.pack.find('/') == std::string::npos
+                       && state.pack.find('\\') == std::string::npos;
+    const std::string pack = plain ? state.pack : std::string();
+    if (pack != packApplied_) {
+        applyPack(pack);
+    }
+    watchSkin_ = 0;
+    const int sent = state.distance > 0 ? int(state.distance) : 1;
+    watchedDistance_ = isAppletMode() ? std::min(sent, kAppletMaxDistance) : sent;
+    const MemoryPlan plan = memoryPlan(0);
+    allocator_.resize(plan.meshArenaBytes);
+    chunks_ = std::make_unique<render::ChunkRenderer>();
+    render::ChunkRendererConfig chunkConfig;
+    chunkConfig.meshDistance = meshDistance();
+    chunkConfig.budget = {0, plan.meshBudgetBytes};
+    chunkConfig.meshBudgetPerFrame = 16;
+    chunks_->reset(&allocator_, chunkConfig);
+    renderer_->setMeshDistance(meshDistance());
+
+    streamer_ = std::make_unique<render::WorldStreamer>();
+    streamer_->setSnowHidesFloor(snowHidesFloor_, *chunks_);
+    streamer_->setMemoryBudget(plan.columnBudgetBytes);
+    streamer_->setGenerateMissing(false);
+    streamer_->setAutosaveSeconds(0);
+    streamer_->setServerViewRadius(sent);
+    if (streamer_->openRemote(meshDistance())) {
+        watch_ = std::make_unique<play::WatchPlay>(*streamer_, *chunks_);
+        if (watch_->begin()) {
+            renderer_->setEffects(settings_.entityShadows, settings_.clouds);
+            guestFog_.reset();
+            map_.reset();
+            {
+                // The size the other console lays its page out for.
+                GuiDraw::List page;
+                gui_->open(&page, kPadWidth, kPadHeight);
+                map_.configure(page.width, page.height);
+            }
+            tickDebt_ = 0.0;
+            logPrintf("gamepad: drawing the other console's world, %d chunks far",
+                      meshDistance());
+            return;
+        }
+    }
+    logPrintf("gamepad: no room for the other console's world");
+    closeWatched();
+}
+
+// `keep` is the world not to be opened again.
+void App::closeWatched(u8 keep)
+{
+    watchShown_ = false;
+    watchReady_ = false;
+    watchWorld_ = keep;
+    if (watchedDistance_ == 0) {
+        return;
+    }
+    renderer_->setScene(play::EntityScene{}, 0.0, 0.0, 0.0, 0.0f, 0.0f);
+    renderer_->forgetPlayerSkins();
+    watch_.reset();
+    if (streamer_ != nullptr) {
+        streamer_->close(nowMillis(), nullptr, nullptr);
+        streamer_.reset();
+    }
+    if (chunks_ != nullptr) {
+        chunks_->shutdown();
+        chunks_.reset();
+    }
+    watchedDistance_ = 0;
+}
+
+void App::drawGamepad()
+{
+    gui_->begin();
+    // This console's own words, and what stands behind them while there is no
+    // world to stand there.
+    const net::pad::State* state = gamepad_.state();
+    const net::UiKind kind = gamepad_.guiKind();
+    const bool page = kind != net::UiKind::Overlay;
+    const bool mapShown = watch_ != nullptr
+                          && (kind == net::UiKind::Map || kind == net::UiKind::MapFocused);
+    const bool waiting = watchWorld_ != 0 && watch_ != nullptr && !watchShown_ && !page;
+    gui_->open(&noticeList_, tvWidth_, tvHeight_, 0, settings_.guiScale);
+    if (!gamepad_.hasGui() || waiting) {
+        menu_->drawBackdrop(*gui_, &noticeList_, *sheets_);
+    }
+    gamepad_.buildReceived(*gui_, &receivedList_, &cursorList_);
+    if (mapShown) {
+        map_.refresh(mapAt_, false);
+        mapList_ = receivedList_;  // laid out as the page is
+        mapList_.batches.clear();
+        map_.build(*gui_, &mapList_, mapAt_, kind == net::UiKind::MapFocused);
+    }
+    gui_->open(&list_, tvWidth_, tvHeight_, 0, settings_.guiScale);
+    gamepad_.build(*gui_, &list_,
+                   waiting && state != nullptr && !state->menuUp ? "Receiving world" : "");
+    gui_->end();
+
+    renderer_->resetFrameStats();
+    if (watchShown_ && !page) {
+        renderer_->drawWorld(*chunks_, display());
+    } else {
+        gfx::bindWindow();
+        gfx::clear(0.0f, 0.0f, 0.0f, 1.0f);
+        gui_->draw(noticeList_);
+    }
+    gui_->draw(receivedList_);
+    if ((watchShown_ || page) && gamepad_.screen()->ui().dollBefore > 0) {
+        drawDoll(gamepad_.screen()->view().newest(), receivedList_);
+    }
+    gui_->draw(cursorList_);
+    if (mapShown) {
+        gui_->draw(mapList_);  // over the page, which has nothing there
+    }
+    gui_->draw(list_);
+    gfx::swap();
+    perf_.endFrame();
+}
+
 void App::draw()
 {
+    if (mode_ == Mode::Gamepad) {
+        drawGamepad();
+        return;
+    }
     perf_.stage(FrameProfiler::Stage::Build);
     const bool worldShown = game_ != nullptr && mode_ != Mode::Loading;
     // **A container window is a1.1.2's own centred window over the darkened
     // world**, and so is the palette; the two are never up together -- every
     // opener shuts the other.
-    const bool screenShown = worldShown && container_ != nullptr && container_->isOpen();
-    const bool paletteShown = worldShown && creative_ != nullptr && creative_->isOpen();
+    // With a second screen they are there, and the television shows the game.
+    const bool screenShown =
+        worldShown && !secondUp_ && container_ != nullptr && container_->isOpen();
+    const bool paletteShown =
+        worldShown && !secondUp_ && creative_ != nullptr && creative_->isOpen();
     // The sign editor: over the world, undarkened, as the console editions
     // draw it.
     const bool signShown = worldShown && signEditor_.isOpen();
@@ -2937,9 +3617,7 @@ void App::draw()
     }
 
     gui_->begin();
-    // **The border is the player's call**: a television crops, and a handheld
-    // does not -- the row defaults to off.
-    gui_->open(&list_, tvWidth_, tvHeight_, settings_.tvBorder, settings_.guiScale);
+    openGui(&list_);
     GuiDraw::List* list = &list_;
     if (hudShown) {
         hud_->build(*gui_, list, hudState);
@@ -2970,7 +3648,7 @@ void App::draw()
         int originX = 0, originY = 0;
         containerOrigin(&originX, &originY);
         container_->build(*gui_, list, *sheets_, game_->inventory(), true, originX, originY);
-        gui_->open(&cursorList_, tvWidth_, tvHeight_, settings_.tvBorder, settings_.guiScale);
+        openGui(&cursorList_);
         container_->buildCursor(*gui_, &cursorList_, originX, originY);
     }
     if (paletteShown) {
@@ -2985,6 +3663,9 @@ void App::draw()
     if (signShown) {
         drawSignEditor(list);
     }
+    if (secondUp_ && second_.focused() && !signShown && mode_ == Mode::Playing) {
+        drawGamepadHint(*gui_, list);
+    }
     if (mode_ != Mode::Playing) {
         // The rows alone: the explanation panel and the preview picture were the
         // Wii U's second screen, and there is no second screen.
@@ -2996,20 +3677,61 @@ void App::draw()
         drawMouseCursor(*gui_, list, (mouseX_ - list_.originX) / list_.scale,
                         (mouseY_ - list_.originY) / list_.scale);
     }
+    // **Player 1 left the television to the others**, who are nobody yet: there is
+    // no split screen. Not while a menu is up, which somebody else may need.
+    const bool leftAlone = guiForPad_;
+    if (leftAlone) {
+        gui_->open(&noticeList_, tvWidth_, tvHeight_, settings_.tvBorder, settings_.guiScale);
+        menu_->drawBackdrop(*gui_, &noticeList_, *sheets_);
+        gui_->centredText(&noticeList_, noticeList_.width / 2, noticeList_.height / 2 - 4,
+                          "Player 1 is playing on the gamepad", 0xFFA0A0A0u);
+    }
+    if (worldShown) {
+        buildSecondScreen();
+    }
     gui_->end();
+    if (pairedPads_.watched()) {
+        GuiPicture pictures[GuiFeed::kPictures];
+        if (pairedPads_.shows(PairedPads::kTelevision)) {
+            pictures[PairedPads::kTelevision] = {
+                {&list_, &cursorList_}, screenShown ? 2 : 1, net::UiKind::Overlay};
+        }
+        if (worldShown && secondUp_) {
+            const bool window = container_->isOpen();
+            pictures[PairedPads::kSecondScreen] = {
+                {&secondList_, &cursorList_}, window ? 2 : 1,
+                window || creativeOpen() ? net::UiKind::Page
+                : second_.focused()      ? net::UiKind::MapFocused
+                                         : net::UiKind::Map};
+        }
+        if (worldShown && pairedPads_.shows(PairedPads::kMapOnly)) {
+            // Its buttons have nothing else to do.
+            pictures[PairedPads::kMapOnly] = {
+                {&mapOnlyList_, nullptr}, 1, net::UiKind::MapFocused};
+        }
+        pairedPads_.show(*gui_, pictures, u32(monotonicNanos() / 1000000));
+    }
 
     renderer_->resetFrameStats();
     perf_.stage(FrameProfiler::Stage::Draw);
-    if (worldShown) {
+    if (leftAlone) {
+        gfx::bindWindow();
+        gfx::clear(0.0f, 0.0f, 0.0f, 1.0f);
+        gui_->draw(noticeList_);
+    } else if (worldShown) {
         renderer_->drawWorld(*chunks_, display());
     } else {
         gfx::bindWindow();
         gfx::clear(0.0f, 0.0f, 0.0f, 1.0f);
     }
-    gui_->draw(list_);
-    if (screenShown) {
-        drawInventoryPlayer();
-        gui_->draw(cursorList_);
+    if (!leftAlone) {
+        gui_->draw(list_);
+        if (screenShown) {
+            net::ViewState doll;
+            describeDoll(&doll);
+            drawDoll(doll, list_);
+            gui_->draw(cursorList_);
+        }
     }
 
     perf_.stage(FrameProfiler::Stage::Swap);
@@ -3028,6 +3750,11 @@ void App::shutdown()
         // A lobby that never became a world: its goodbye needs the sockets.
         menu_->endSession();
     }
+    // Their goodbyes need the sockets too.
+    gamepad_.stop();
+    closeWatched();
+    map_.shutdown();
+    pairedPads_.shutdown();
     stopNetwork();
     logPrintf("exit: audio");
     if (game_ != nullptr) {
@@ -3037,6 +3764,7 @@ void App::shutdown()
     audioBackend_.reset();
     logPrintf("exit: screens");
     menu_.reset();
+    players_.shutdown();
     keyboard_.reset();
     creative_.reset();
     container_.reset();

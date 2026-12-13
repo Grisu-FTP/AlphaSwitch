@@ -7,6 +7,7 @@
 //   $DEVKITPRO/portlibs/3ds/licenses/3ds-zlib/LICENSE
 //   $DEVKITPRO/portlibs/3ds/licenses/3ds-libvorbisidec/COPYING
 //   $DEVKITPRO/portlibs/3ds/licenses/3ds-libogg/COPYING
+//   $DEVKITPRO/portlibs/switch/licenses/switch-libjpeg-turbo/LICENSE.md
 //
 // That is not pedantry. Checked on 2026-09-18, two of them differed from what
 // docs/licences.md had recorded -- zlib's first restriction carries a sentence
@@ -41,6 +42,13 @@ constexpr Credit kCredits[] = {
     {"the Xiph.Org Foundation",
      "libvorbisidec and libogg, which decode the music and sounds you supply",
      "BSD 3-clause"},
+#endif
+#if MC_HAVE_JPEG
+    // The first sentence is the one the IJG licence asks a program to say.
+    {"the Independent JPEG Group and the libjpeg-turbo Project",
+     "this software is based in part on the work of the Independent JPEG Group. libjpeg-turbo "
+     "decodes the Switch users' pictures",
+     "IJG and BSD 3-clause"},
 #endif
     // Shipped as data (data/fonts), so this one is a notice and not only a
     // courtesy: the text was checked against upstream's own README.
@@ -176,6 +184,38 @@ constexpr const char* kNotices[] = {
     "FOUNDATION OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, "
     "EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF "
     "SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) "
+    "HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR "
+    "TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS "
+    "SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+#endif
+
+#if MC_HAVE_JPEG
+    // The Modified BSD text covers the TurboJPEG API, and the IJG licence asks
+    // for its sentence: section 2 of the LICENSE.md's own summary.
+    "libjpeg-turbo\n"
+    "This software is based in part on the work of the Independent JPEG Group.\n"
+    "\n"
+    "Copyright (C)2009-2021 D. R. Commander.  All Rights Reserved.\n"
+    "Copyright (C)2015 Viktor Szathm\xC3\xA1ry.  All Rights Reserved.\n"
+    "\n"
+    "Redistribution and use in source and binary forms, with or without modification, are "
+    "permitted provided that the following conditions are met:\n"
+    "\n"
+    "- Redistributions of source code must retain the above copyright notice, this list of "
+    "conditions and the following disclaimer.\n"
+    "- Redistributions in binary form must reproduce the above copyright notice, this list of "
+    "conditions and the following disclaimer in the documentation and/or other materials "
+    "provided with the distribution.\n"
+    "- Neither the name of the libjpeg-turbo Project nor the names of its contributors may be "
+    "used to endorse or promote products derived from this software without specific prior "
+    "written permission.\n"
+    "\n"
+    "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\", AND ANY "
+    "EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF "
+    "MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL "
+    "THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, "
+    "SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT "
+    "OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) "
     "HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR "
     "TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS "
     "SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",

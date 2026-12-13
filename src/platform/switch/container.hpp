@@ -72,6 +72,9 @@ struct ContainerInput {
     // **The right stick scrolls an oversized chest**, +1 is down, dead zone
     // already applied. Held, it scrolls at a speed that follows the tilt.
     float scrollY = 0.0f;
+    // **Nobody has the buttons here**: the window is worked with a finger alone,
+    // and then no slot is marked but the one a finger was on last.
+    bool fingerOnly = false;
     bool touched = false;      // a new touch this frame
     // Where it landed, in the window's own pixels -- so the caller, which is
     // the only thing that knows where it drew the window, does the subtraction
@@ -182,6 +185,9 @@ private:
     void rebuildArt();
     void redrawIcons(const item::Inventory& inventory);
     int armourTypeOfSlot(int index) const;
+    // Marks the cursor's slot again, or not, for a window that has just opened.
+    void resetMark();
+    bool showsAnimatedTile(const item::Inventory& inventory) const;
     // The window with no pack art behind it: a1.1.2's panel and its sockets,
     // drawn as fills over the rectangles `art_` already names.
     void drawPanel(GuiDraw& gui, GuiDraw::List* list, int originX, int originY);
@@ -225,7 +231,14 @@ private:
     // Y held drops one item in every slot the cursor enters; A held shares the
     // cursor's stack out over the slots it crosses.
     gui::StackDrag drag_;
-    bool fingerOff_ = false;  // the finger is down over no slot
+    // **Whether a slot is marked while the pointer is away.** A finger that came
+    // down or went off every slot marks none, and none stays marked when it lifts;
+    // the next press of the pad brings the mark back.
+    bool marked_ = true;
+    bool fingerOnly_ = false;  // `ContainerInput::fingerOnly` of the last frame
+    // Where the finger that is down landed, and whether it has gone somewhere.
+    float landedX_ = 0.0f, landedY_ = 0.0f;
+    bool carried_ = false;
     // Whether the crosshair is out: from the first stick movement until a
     // touch or the d-pad.
     bool pointerShown_ = false;
@@ -241,6 +254,8 @@ private:
     gui::SmoothScroll scroll_;
     u32 serial_ = 1;
     u32 drawnSerial_ = 0;
+    int animatedTile_ = -1;  // the last `setAnimatedItemsTile`, not drawn yet if due
+    bool animatedDue_ = false;
     std::vector<u8> terrain_, items_;
     // The icon sheet is rasterised into this and then converted into the
     // texture; it is held so a redraw allocates nothing. See redrawIcons.

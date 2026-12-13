@@ -15,7 +15,7 @@ submodule at `AlphaCore/`.
 | FP | paired-single + fmadd — `-ffp-contract=off` is load-bearing | AArch64 has fmadd too — the flag stays |
 | GPU | Latte, GX2, shaders compiled offline by CafeGLSL | Maxwell, OpenGL ES 3 through Mesa/nouveau, shaders compiled by the driver |
 | Screens | TV + GamePad | one display: 1920×1080 docked, 1280×720 handheld, touch in the hand |
-| Input | VPAD / KPAD | libnx `PadState` (handheld + player 1) and the touch screen |
+| Input | VPAD / KPAD | libnx `PadState`, one per controller (handheld + No. 1-8), and the touch screen; see *Controllers and players* |
 | Audio | AX voices | `audout` with a software mixer |
 | Net | nsysnet | `bsd` + `nifm` |
 | Identity | NNID / account UUID | local `AccountUid` — see [switch-identity.md](switch-identity.md) |
@@ -31,17 +31,19 @@ submodule at `AlphaCore/`.
 | `gui_draw.*`, `hud.*`, `container.*`, `creative.*` | same | GUI batches go through `gfx::draw` |
 | `menu.*` | same | rows only: no swap icon, no explanation panel, no preview screens |
 | `menu_preview.*` | same | used for the inventory's picture of the player; the diorama/skins/pack screens are switched off, kept for a planned GamePad-style second-screen mode |
-| `bottom_screen.*`, `map_screen.*` | — | second-screen only; dropped |
+| `bottom_screen.*`, `map_screen.*` | same | only on a paired Switch in Dual Screen; the map is drawn by that console |
 | `capture.*` | — | Cemu scripting tool; dropped |
 | `audio.*` | `audio.*` | AX voices → mixer thread + `audout` |
 | `keyboard.*` | `keyboard.*` | `nn::swkbd` → libnx's modal swkbd applet |
-| — | `local_link.*` | local wireless (LDN); see below |
+| — | `ldn_radio.*`, `local_link.*` | local wireless (LDN); see below |
+| — | `paired_pads.*`, `gamepad_mode.*`, `gui_feed.*` | Switches as gamepads; see below |
 | `network.*`, `online.*` | same | `bsd`/`nifm`; account from `user.*` |
 | `atomic64.cpp` | — | AArch64 has 64-bit atomics |
 | `perf.*` | `perf.*` | CPU-side stage timing; no GX2 timestamps |
 | `worker.*` | `worker.*` | libnx threads via the core's seam |
 | — | `user.*` | account selection, per-user save data |
 | — | `input.*`, `log.*`, `clock.*` | libnx wrappers |
+| — | `players.*`, `menu_controllers.cpp`, `controller_art.*`, `profile_picture.*` | the Controllers screen; see *Controllers and players* |
 
 ## The one-display arrangement
 
@@ -49,7 +51,8 @@ The Wii U build has three ways to use the GamePad: as a bottom screen with a map
 mirror of the TV ("swapped"), and as the menu's second screen. The Switch has one display, and this
 build is the **mirror** arrangement: the game is always drawn, the menus are their rows, the
 inventory and the Creative palette are a1.1.2's centred windows (`containerOrigin`/`creativeOrigin`),
-and `-` is no longer a swap or a focus. AlphaU's `Todo.txt` items about the bottom screen do not apply.
+and `-` is no longer a swap or a focus. A second screen exists only on a paired Switch (*Consoles as
+gamepads*, Dual Screen).
 
 ## Switch 2 display (found on hardware, 2026-11-21)
 
@@ -71,14 +74,47 @@ and mounting by it would open that game's save. Builds before 2026-12-11 did tha
 lacks either file on the card copies it from the host's save, mounted read-only. `settings.ini` and `identity.key` use these paths, and the
 app commits the save (`fsdevCommitDevice`) when options change, every half minute, and at exit.
 
+## Controllers and players
+
+`-` on the title screen and the pause menu (or the icons at their bottom left) opens **Controllers**:
+the player slots, 4 docked and 2 in the hand (`kPlayersDocked`/`kPlayersHandheld` in `app.cpp`, the
+only place with those numbers), over one unassigned slot per connected controller. The rules are the
+core's `play/player_slots`, the layout and the cursor `gui/controller_menu`, both with host tests.
+
+* **The game and its menus read Player 1's controller only** (`Players::activePad`). Other players
+  are kept track of and do nothing yet: split screen is what this is for. `PlayerSlots::join` is
+  there for `+` in a world, and not bound.
+* With the screen open, `+` and `-` together on **any** controller make it Player 1's, changing
+  places with the one that was (`PlayerSlots::takeOver`). Otherwise a pair of Joy-Cons touched by accident would be
+  the only thing that moves the cursor.
+* Slots go by the console's controller number, so *Change Grip/Order* counts at once. The user goes
+  with the controller, matched by type and colours; two identical ones cannot be told apart.
+* **Player 1 is always the user the game was started for**: options, save and login are bound to them
+  by then. Another account's files are opened when it is picked and not before (`openUserFiles`:
+  its own save at `save1:/`, ... in an installed title, its folder on the card in an NRO).
+* The screen is an overlay (`Menu::Overlay`), not a `Screen` that is opened: `Menu::open` ends a
+  lobby when it leaves its screen, and this one comes up by itself when Player 1's controller has
+  been gone for a second (`App::watchPlayerOne`).
+* Joy-Cons come in pairs only (`HidNpadStyleSet_NpadFullCtrl`): one on its side has no second stick.
+* The four lights in a square are the real controller's (`drawPadLights`): a fixed pattern for each of
+  the console's numbers, so they need not match the slot. The attached pair shows none lit.
+* **Joy-Con 2**: libounce has no style or type for it. On a Switch 2 the attached pair is one, and a
+  wireless Joy-Con is one if it has an Nmouse handle (`isJoyCon2`).
+* Pictures: `accountProfileLoadImage` gives a JPEG, decoded by libjpeg-turbo. The system's own
+  decoder (`caps:dc`) has one session, and the system holds it.
+* A Joy-Con of the mouse's side moves the pointer only while it is Player 1's. If two players hold
+  one of that side, both move it: the console merges them.
+
 ## Local wireless
 
 Multiplayer's Host Game and Join ask **Local or Internet**, in 3DAlpha's words. Local is LDN, the
-Switch's own ad-hoc mode, in `local_link.*`: the counterpart of 3DAlpha's UDS `local_link.*` and
-another `play::SessionLink`, so the lobby, `HostPlay` and `GuestPlay` are the internet's own. It
+Switch's own ad-hoc mode, in `ldn_radio.*`, with a session's share of it in `local_link.*`: the
+counterpart of 3DAlpha's UDS `local_link.*` and another `play::SessionLink`, so the lobby, `HostPlay` and `GuestPlay` are the internet's own. It
 cannot reach a 3DS.
 
-* The host makes a network of four (`1 + kMaxGuests`) with a beacon in its advertise data
+* The host makes a network of eight, LDN's most: itself, three guests and four gamepads (below). Who
+  may be what is decided above the radio, and how many play is in the beacon, not LDN's node count.
+  It has a beacon in its advertise data
   (`core/net/local_beacon`, 3DAlpha's layout). Frames are UDP on port 49740 to the addresses LDN
   hands out. `refresh` turns LDN's node list into session node numbers, a fresh one per arrival.
 * **LDN only lets titles meet that share a LocalCommunicationId**, and it must be in the running
@@ -90,13 +126,65 @@ cannot reach a 3DS.
   joiner cannot substitute its own. Scans filter by scene ID, so such a session is still listed.
 * Both consoles use LDN's `NX` protocol (libnx and libounce set it), the one a Switch 1 has.
 * While the radio is up the console is off its access point. The menu stops the AlphaComputer login
-  before making a `LocalLink` and destroys it on the way out.
+  before making a `LocalLink` and destroys it on the way out. The radio goes when its last user lets
+  go: a session, or the paired consoles.
+
+## Consoles as gamepads
+
+L on the Controllers screen is **Pair Switch Consoles**: up to four other Switches, 1 or 2, become
+controllers of this one. R on the other console's, from the title and in the hand (`-` three times lifts
+that), is **Connect as Gamepad**. **The host plays; the gamepad watches and draws for itself.** It sends
+its buttons, sticks and finger, and runs no physics and no rules. No picture is sent.
+
+| UDP port | What | Core |
+|---|---|---|
+| 49741 | who is let in, input that survives lost datagrams, the screen style, which world | `net/pad_link` |
+| 49742 | the screen's four channels: view, GUI, textures, world | `net/pad_screen` |
+
+* **World**: the gamepad is a *viewer* of the server a Local guest is served by (`WorldServer::addViewer`):
+  no body, no name, no save, no say. A hosted world uses its `HostPlay`; in single player `App` makes one
+  with no session (`HostPlay::openForViewers`), so pausing still stops the world. That one stays until the
+  world closes, because items and mobs keep the ids it gave them. At the other end `play/watch_play`
+  stands where the game would.
+* **View** (`net/view_state`): camera, time, hand, aimed block, cracks, what lies over the eye. One small
+  message a frame, newest wins. `App::describeView` fills it and `App::showView` draws from it, **on both
+  consoles**. Anything new that the renderer is told each frame belongs in those two.
+* **GUI** (`net/ui_stream`, `gui_feed.*`): the finished `GuiDraw` lists and the textures they use, packed
+  by a worker, only when they change. A screen needs nothing special to appear on a gamepad, as long as it
+  is drawn through a list. The inventory's figure is a model, so its pose is in the view.
+* `paired_pads.*` is the host's end. A paired console is pad 9 to 12 (`kPadPaired`), and slots and game
+  treat it as any other. New consoles come in only while the screen is open; known ones always may. The
+  radio is let go of when the last one says goodbye, or 5 s after it was lost, unless a local world is
+  hosted on it. While it is up everything that needs the internet is off.
+* `gamepad_mode.*` and `App::Mode::Gamepad` are the other end. `+` and `-` held for two seconds leave.
+* Graphics > **Gamepad render distance** is set on the console used as the gamepad: 2 to 32 chunks, 6
+  unless chosen, never further than the host's own. Another distance starts the world over.
+* The GUI looks as it does on the host. The world uses the host's pack if one of that name is on the
+  gamepad's card, else the built-in textures. Both consoles need the same version, or they are refused.
+* Styles: **Mirror Screen**, and **Gamepad Only**, where the GUI is laid out for 1280 x 720 and the
+  television shows a notice while Player 1 plays (there is no split screen to give the room to). With a
+  menu up both show the television's layout, scaled. The button is at the bottom right of the gamepad while
+  a menu is up, never in the game, or Y on the Controllers screen. A new gamepad starts in Dual Screen.
+* **Dual Screen**: the television keeps the game, the gamepad has the tabs Map, Inventory and Creative
+  (`bottom_screen.*`). Tabs and windows are a second GUI picture, laid out by the host at 1280 x 720 and
+  sent like the first (`PairedPads::Picture`, `ScreenHost::setPicture`); the map is drawn by the gamepad from
+  its own world copy (`map_screen.*`, `App::mapInput`), which the host only leaves room for (`UiKind::Map`).
+  * **The map past the gamepad's render distance** is asked for, a chunk at a time (`map/map_fetch`, the `Map`
+    channel of `net/pad_screen`), and the host answers from its loaded columns or from the card
+    (`play/map_service` over `WorldStreamer::surveyColumn`, behind every read of the world's own).
+  * A finger works it while the player walks. `-` gives the buttons to the page that is up and takes them
+    back (on its release: with Y it is the debug menu). X does it with the inventory, B gives them back too;
+    the page stays. L/R change tabs, Y is the palette in Creative. A chest opens there and takes
+    the buttons. With the buttons on the map: left stick scrolls, d-pad up/down zoom, left/right grid.
+  * With the second screen up (`App::secondUp_`) windows are measured in `windowList()`, not `list_`.
+  * Players 2 to 4 get the map alone. With a menu up everybody gets the television's GUI.
 
 ## Not done / not verified
 
 * The port runs on Switch and Switch 2 hardware; what is still unchecked there is listed in
   [current-work.md](current-work.md) (mostly console-to-console play).
 * Audio decoding needs `switch-libvorbisidec` and `switch-libogg`; without them the build is silent.
+  Profile pictures need `switch-libjpeg-turbo`; without it they are placeholders.
 * The wide-line selection box depends on the driver honouring `glLineWidth`; otherwise it is 1 px.
 * Local wireless (above) is confirmed between a Switch and a Switch 2, as NROs over Minecraft only.
 * `make nsp` needs hacBrewPack and your own keys.

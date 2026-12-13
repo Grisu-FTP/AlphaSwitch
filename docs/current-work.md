@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-12. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-13. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -13,6 +13,68 @@ Last verified: 2026-12-12. A compact handoff, not a substitute for inspecting th
   overshooting their stops).
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## Switches as gamepads (2026-12-13), being tried on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Pairing and input work on the user's consoles. The JPEG picture
+looked compressed and was late, so it is gone: the gamepad draws the world and the GUI itself, and the user
+says that works well. How it works: `switch-port.md`, *Consoles as gamepads*. Host tests pass and both NROs
+build.
+
+**Dual Screen was tried on 2026-12-13, changed after it, and the user says `-`, the map and touch all work
+better now** (below); L, R and Y on the Controllers screen are
+new and not on hardware (`App::menuInput` never passed them on; only the touch buttons worked). Still to decide: whether the gamepad turns its own camera
+ahead of the host.
+
+To check, with a Switch 1 as host and as gamepad (both consoles need this build; the gamepad's log has a
+`gamepad: ... datagrams` line every 5 s):
+
+* Dual Screen, second round (`pad_link` protocol 4). The user reports it better as a whole; the points below were
+  not gone through one by one:
+  * `-` gives the page the buttons and takes them back, on the map too; `-` and Y is still the debug menu.
+    The style button is gone in the game and there on the pause menu.
+  * The map shows ground explored in earlier sessions, also scrolled away from the player and at 1/2, and the
+    host does not stutter while it fills in.
+  * Touch: one tap picks up, one puts down; a stack can be dragged and let go over a slot; a tap beside the
+    window leaves nothing marked; all of it while walking. Three causes were found by reading and the first
+    two by a failing test: a GUI whose texture kept changing was never shown (the compass, while walking); two
+    quick taps became one; the mark came back when a finger lifted.
+  * As before: scrolling, the numbers, X, B, L/R and Y; a chest; dying with a window open; changing the style
+    with one open; a pause and back.
+* L, R and Y on the Controllers screen.
+* Mirror and Gamepad Only: sharpness, delay when turning, frame rate.
+* Dig, build, chests, the inventory and its figure, signs, third person, dying: the gamepad shows the same.
+* Walk and fly far, teleport: the ground follows.
+* Gamepad render distance at 2, 6 and above the host's.
+* Connect in the middle of a game; leave the world and open another.
+* Pause in single player with a gamepad connected: the world stands still.
+* A Local world with a guest and a gamepad at once. Local sessions at all: the radio under them was
+  rewritten.
+* R refused docked, and working after `-` three times. Sleep while walking stops the player; HOME and back
+  reconnects. Wi-Fi comes back after the last one leaves.
+
+## The Controllers screen (2026-12-13), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Host tests pass, both NROs build with and without
+libjpeg-turbo, and the screen was looked at as rendered on a PC. How it works: `switch-port.md`,
+*Controllers and players*. Core gained `play/player_slots`, `play/player_profile`,
+`gui/controller_menu` and `gui/pixel_art`. A second player in a world is not
+there yet: the others' options, skin and identity are loaded and unused.
+
+**To check, on both consoles** (`pad N:` and `players:` lines in the log say what was seen):
+
+* Handheld with a Pro Controller connected: the first to press is Player 1, and only they move the menu.
+* `+` and `-` together on another controller, with the screen open, make it Player 1's at once.
+* The four lights in a square match the ones on the controller.
+* Pictures and dots: Joy-Con 1 and 2 told apart, the dots in the right colours (byte order and the
+  Joy-Con 2 test are from headers).
+* Dock and undock, on the title, in a world and with the screen open: it must not come up by itself.
+  Slots 3 and 4 empty in the hand and fill again docked.
+* Player 1's controller off: on the title, in a world, with the inventory open, and in a lobby, which
+  must survive. Any button on another controller takes over.
+* *Change Grip/Order* from the HOME Menu with the screen open.
+* Profile pictures, and picking a second account: NRO (folder on the card) and NSP (their own save).
+* The Joy-Con mouse still works for Player 1, on a Switch 2.
 
 ## A guest's save follows their account (2026-12-12)
 

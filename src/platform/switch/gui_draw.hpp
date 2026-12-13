@@ -120,6 +120,9 @@ public:
 
     void draw(const List& list);
 
+    // This frame's vertices, which a batch's `first` counts in.
+    const mesh::DetailVertex* vertices() const { return writing_; }
+
     // The font's own advances, for whoever wraps text against them without
     // drawing it here -- `gui::ChatLog` wraps at a1.1.2's 320 GUI pixels.
     const u8* fontWidths() const { return fontWidths_; }

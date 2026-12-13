@@ -65,6 +65,7 @@ struct CreativeInput {
     // the same reason: dead zone applied, +1 is right and *down*, `dt` seconds.
     float pointerX = 0.0f, pointerY = 0.0f;
     float dt = 0.0f;
+    bool fingerOnly = false;  // ContainerInput's
     bool touched = false;  // a new touch this frame
     // Where it landed, in the window's own pixels -- so the caller, which is
     // the only thing that knows where it drew the window, does the subtraction
@@ -185,6 +186,9 @@ private:
     float pointerX_ = 0.0f, pointerY_ = 0.0f;
     bool pointerShown_ = false;
     bool hovering_ = false;
+    // ContainerScreen's: whether a cell is marked while the pointer is away.
+    bool marked_ = true;
+    bool fingerOnly_ = false;
     gui::StickPointer stick_;  // the stick's gesture so far
 };
 

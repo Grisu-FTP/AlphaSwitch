@@ -43,6 +43,8 @@ struct GuiSheets {
     Texture gui;
     Texture icons;
     Texture background;  // one 32 x 32 tile, darkened -- texture::kBackgroundEdge
+    // The controllers and their icons, our own -- controller_art.hpp.
+    Texture controllers;
     texture::FontImage font;
 
     // **A pack's container windows, and nothing when it has none.** Unlike

@@ -4,12 +4,13 @@
 // frame of the buttons, the sticks and the touch screen. What `VPADStatus` was
 // on the Wii U.
 //
-// **Whatever the player is holding is the one pad.** libnx's `PadState` merges
-// player 1 and the handheld controls (`padInitializeDefault`), so a Joy-Con grip,
-// a Pro Controller and the console's own buttons all arrive here as the same
-// layout -- and the layout is Nintendo's own on every one, which is why the Wii
+// **Every controller is read on its own**, and `core/play/player_slots` says which
+// one is whose: the console's eight numbers and the handheld controls are nine
+// pads here. A Joy-Con grip, a Pro Controller and the console's own buttons all
+// arrive as the same layout -- Nintendo's own on every one, which is why the Wii
 // U's A/B/X/Y and ZL/ZR carry over without a table.
 
+#include "core/play/player_slots.hpp"
 #include "core/settings/settings_file.hpp"
 #include "core/util/types.hpp"
 
@@ -57,10 +58,52 @@ struct PadStatus {
 inline constexpr int kTouchWidth = 1280;
 inline constexpr int kTouchHeight = 720;
 
-// Brings up the pad and the touch screen. Cheap, and safe to call once.
+// **The pads' ids**: the handheld controls first, because in the hand they are
+// Player 1's unless somebody says otherwise, then the console's No. 1 to No. 8,
+// then the consoles that are connected as gamepads (paired_pads.hpp).
+inline constexpr int kPadHandheld = 0;
+inline constexpr int kConsolePads = 9;
+inline constexpr int kPadPaired = kConsolePads;
+inline constexpr int kPairedPads = 4;
+inline constexpr int kPadCount = kConsolePads + kPairedPads;
+static_assert(kPadCount <= play::kMaxPads);
+
+// What a pad is, for its picture: `play::PadInfo::kind`.
+enum class PadKind : u8 {
+    JoyConPair,
+    JoyConLeft,  // a pair whose other half is off
+    JoyConRight,
+    JoyCon2Pair,
+    JoyCon2Left,
+    JoyCon2Right,
+    Pro,  // and anything else with a full set of buttons
+    Switch1,  // a whole console, as a gamepad
+    Switch2,
+};
+
+// Whether the pad has a Joy-Con of that side, of either kind.
+bool padHasJoyCon(const play::PadInfo& pad, bool right);
+
+// Brings up the pads and the touch screen. Cheap, and safe to call once.
 void inputInit();
-// Samples both into `*out`.
-void inputRead(PadStatus* out);
+// Reads every pad. Once a frame, before any of the below.
+void inputPoll();
+// **What a paired console holds down this frame**, or null once it is gone.
+// `index` counts them from zero. After `inputPoll`, once a frame.
+void inputSetPaired(int index, const play::PadInfo* info, const PadStatus& status);
+// The pads connected, into `out` (room for `kPadCount`), and how many there are.
+int inputPads(play::PadInfo* out);
+// Whether `pad` pressed any button or pushed a stick this frame.
+bool inputPressed(int pad);
+// Whether `pad` holds all of `buttons`, since this frame: together, whichever
+// came down last.
+bool inputCombo(int pad, u32 buttons);
+// Whether it is still holding one.
+bool inputHeld(int pad);
+// One pad's state into `*out` -- nothing held for -1 -- and the touch screen's,
+// which is the console's and not a pad's, unless the pad is a console and has a
+// finger on its own.
+void inputRead(int pad, PadStatus* out);
 
 // **The mouse**, one frame of it: a USB mouse on either console, whatever the
 // settings say, and on a Switch 2 also a Joy-Con 2 slid along a surface.

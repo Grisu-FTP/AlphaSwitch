@@ -5,8 +5,28 @@
 namespace mc::nx {
 namespace {
 
-PadState gPad;
+PadState gPads[kConsolePads];
+PadStatus gPaired[kPairedPads];
+play::PadInfo gInfo[kPadCount];
+bool gConnected[kPadCount] = {};
 bool gReady = false;
+
+HidNpadIdType npadOf(int pad)
+{
+    return pad == kPadHandheld ? HidNpadIdType_Handheld : HidNpadIdType(HidNpadIdType_No1 + pad - 1);
+}
+
+bool onConsole(int pad)
+{
+    return gReady && pad >= 0 && pad < kConsolePads;
+}
+
+// Null for one that is not a paired console.
+const PadStatus* paired(int pad)
+{
+    return pad >= kPadPaired && pad < kPadCount && gConnected[pad] ? &gPaired[pad - kPadPaired]
+                                                                   : nullptr;
+}
 
 float axis(s32 raw)
 {
@@ -15,33 +35,210 @@ float axis(s32 raw)
     return v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v);
 }
 
+// The console's colours are bytes R, G, B, A in memory; ours 0xRRGGBB.
+u32 rgbOf(u32 colour)
+{
+    return (colour & 0xFFu) << 16 | (colour & 0xFF00u) | ((colour >> 16) & 0xFFu);
+}
+
+// **A Joy-Con 2 says nothing about itself** in what libounce can read: the style
+// and the device type are the first Joy-Con's. What it has and the first has not
+// is the mouse, so a Joy-Con with an Nmouse device is one. On the console itself
+// nothing else fits.
+bool isJoyCon2(int pad)
+{
+#ifdef __SWITCH2__
+    if (pad == kPadHandheld) {
+        return true;
+    }
+    HidNmouseHandle handles[HID_NMOUSE_HANDLES_PER_NPAD] = {};
+    s32 total = 0;
+    return R_SUCCEEDED(hidGetNmouseHandles(handles, HID_NMOUSE_HANDLES_PER_NPAD, npadOf(pad), &total))
+           && total > 0;
+#else
+    (void)pad;
+    return false;
+#endif
+}
+
+// What the pad is and the colours it has, from its style and what is attached.
+play::PadInfo describe(int pad)
+{
+    const HidNpadIdType npad = npadOf(pad);
+    const u32 style = padGetStyleSet(&gPads[pad]);
+    const u32 attributes = padGetAttributes(&gPads[pad]);
+    play::PadInfo info;
+    info.id = u8(pad);
+    bool left = false, right = false;
+    if ((style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual)) != 0) {
+        left = (attributes & HidNpadAttribute_IsLeftConnected) != 0;
+        right = (attributes & HidNpadAttribute_IsRightConnected) != 0;
+        if (!left && !right) {
+            left = right = true;
+        }
+    }
+    HidNpadControllerColor colours[2] = {};
+    if (!left && !right) {
+        info.kind = u8(PadKind::Pro);
+        if (R_SUCCEEDED(hidGetNpadControllerColorSingle(npad, &colours[0]))) {
+            info.colour[0] = info.colour[1] = rgbOf(colours[0].main);
+        }
+        return info;
+    }
+    const bool second = isJoyCon2(pad);
+    info.kind = u8(left && right ? (second ? PadKind::JoyCon2Pair : PadKind::JoyConPair)
+                   : left        ? (second ? PadKind::JoyCon2Left : PadKind::JoyConLeft)
+                                 : (second ? PadKind::JoyCon2Right : PadKind::JoyConRight));
+    if (R_SUCCEEDED(hidGetNpadControllerColorSplit(npad, &colours[0], &colours[1]))) {
+        info.colour[0] = left ? rgbOf(colours[0].main) : 0u;
+        info.colour[1] = right ? rgbOf(colours[1].main) : 0u;
+    }
+    return info;
+}
+
 }  // namespace
+
+bool padHasJoyCon(const play::PadInfo& pad, bool right)
+{
+    switch (PadKind(pad.kind)) {
+    case PadKind::JoyConPair:
+    case PadKind::JoyCon2Pair:
+        return true;
+    case PadKind::JoyConLeft:
+    case PadKind::JoyCon2Left:
+        return !right;
+    case PadKind::JoyConRight:
+    case PadKind::JoyCon2Right:
+        return right;
+    case PadKind::Pro:
+    case PadKind::Switch1:
+    case PadKind::Switch2:
+        break;
+    }
+    return false;
+}
 
 void inputInit()
 {
     if (gReady) {
         return;
     }
-    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-    padInitializeDefault(&gPad);
+    // **All eight, whatever the game has room for**: a controller the console is
+    // not told to expect is one it disconnects, and the Controllers screen could
+    // never show it.
+    //
+    // **Joy-Cons in pairs only**: one on its side has no second stick to look
+    // with, so it is not offered, and the console pairs them itself.
+    padConfigureInput(8, HidNpadStyleSet_NpadFullCtrl);
+    for (int pad = 0; pad < kConsolePads; ++pad) {
+        padInitializeWithMask(&gPads[pad], u64(1) << u32(npadOf(pad)));
+    }
     hidInitializeTouchScreen();
     gReady = true;
 }
 
-void inputRead(PadStatus* out)
+void inputPoll()
+{
+    if (!gReady) {
+        return;
+    }
+    for (int pad = 0; pad < kConsolePads; ++pad) {
+        padUpdate(&gPads[pad]);
+        const bool connected = padIsConnected(&gPads[pad]);
+        if (!connected) {
+            if (gConnected[pad]) {
+                logPrintf("pad %d: gone", pad);
+            }
+            gConnected[pad] = false;
+            continue;
+        }
+        const play::PadInfo now = describe(pad);
+        const play::PadInfo& was = gInfo[pad];
+        if (!gConnected[pad] || now.kind != was.kind || now.colour[0] != was.colour[0]
+            || now.colour[1] != was.colour[1]) {
+            logPrintf("pad %d: style 0x%x attributes 0x%x device 0x%x kind %d colours %06x %06x",
+                      pad, unsigned(padGetStyleSet(&gPads[pad])),
+                      unsigned(padGetAttributes(&gPads[pad])),
+                      unsigned(hidGetNpadDeviceType(npadOf(pad))), int(now.kind),
+                      unsigned(now.colour[0]), unsigned(now.colour[1]));
+        }
+        gInfo[pad] = now;
+        gConnected[pad] = true;
+    }
+}
+
+void inputSetPaired(int index, const play::PadInfo* info, const PadStatus& status)
+{
+    const int pad = kPadPaired + index;
+    if (gConnected[pad] != (info != nullptr)) {
+        logPrintf("pad %d: %s", pad, info != nullptr ? "a paired console" : "gone");
+    }
+    gConnected[pad] = info != nullptr;
+    gPaired[index] = info != nullptr ? status : PadStatus{};
+    if (info != nullptr) {
+        gInfo[pad] = *info;
+        gInfo[pad].id = u8(pad);
+    }
+}
+
+int inputPads(play::PadInfo* out)
+{
+    int count = 0;
+    for (int pad = 0; pad < kPadCount; ++pad) {
+        if (gConnected[pad]) {
+            out[count++] = gInfo[pad];
+        }
+    }
+    return count;
+}
+
+bool inputPressed(int pad)
+{
+    if (const PadStatus* status = paired(pad)) {
+        return status->trigger != 0;
+    }
+    return onConsole(pad) && padGetButtonsDown(&gPads[pad]) != 0;
+}
+
+bool inputCombo(int pad, u32 buttons)
+{
+    if (const PadStatus* status = paired(pad)) {
+        return (status->hold & buttons) == buttons && (status->trigger & buttons) != 0;
+    }
+    return onConsole(pad)
+           && (u32(padGetButtons(&gPads[pad])) & buttons) == buttons
+           && (u32(padGetButtonsDown(&gPads[pad])) & buttons) != 0;
+}
+
+bool inputHeld(int pad)
+{
+    if (const PadStatus* status = paired(pad)) {
+        return status->hold != 0;
+    }
+    return onConsole(pad) && padGetButtons(&gPads[pad]) != 0;
+}
+
+void inputRead(int pad, PadStatus* out)
 {
     *out = PadStatus{};
     if (!gReady) {
         return;
     }
-    padUpdate(&gPad);
-    out->hold = u32(padGetButtons(&gPad));
-    out->trigger = u32(padGetButtonsDown(&gPad));
-    out->release = u32(padGetButtonsUp(&gPad));
-    const HidAnalogStickState left = padGetStickPos(&gPad, 0);
-    const HidAnalogStickState right = padGetStickPos(&gPad, 1);
-    out->leftStick = {axis(left.x), axis(left.y)};
-    out->rightStick = {axis(right.x), axis(right.y)};
+    if (const PadStatus* status = paired(pad)) {
+        *out = *status;
+        if (out->touched) {
+            return;
+        }
+    } else if (onConsole(pad)) {
+        const PadState& state = gPads[pad];
+        out->hold = u32(padGetButtons(&state));
+        out->trigger = u32(padGetButtonsDown(&state));
+        out->release = u32(padGetButtonsUp(&state));
+        const HidAnalogStickState left = padGetStickPos(&state, 0);
+        const HidAnalogStickState right = padGetStickPos(&state, 1);
+        out->leftStick = {axis(left.x), axis(left.y)};
+        out->rightStick = {axis(right.x), axis(right.y)};
+    }
 
     HidTouchScreenState touch = {};
     if (hidGetTouchScreenStates(&touch, 1) > 0 && touch.count > 0) {

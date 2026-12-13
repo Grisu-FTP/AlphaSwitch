@@ -101,6 +101,9 @@ struct PreviewView {
     int scale = 1;
     int originX = 0, originY = 0;  // where GUI pixel 0, 0 lands on the panel
     int deviceWidth = 0, deviceHeight = 0;
+    // The window it is really drawn over, when that is another size: a GUI laid
+    // out on another console. 0 for the same.
+    int windowWidth = 0, windowHeight = 0;
 };
 
 class MenuPreview {

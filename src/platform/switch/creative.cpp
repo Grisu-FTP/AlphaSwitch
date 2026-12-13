@@ -189,6 +189,8 @@ void CreativeScreen::open()
     drawn_ = false;
     pointerShown_ = false;
     stick_.reset();
+    marked_ = true;
+    fingerOnly_ = false;
 }
 
 bool CreativeScreen::goToPage(int page)
@@ -278,14 +280,20 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
         ++serial_;
     }
 
+    if (input.fingerOnly != fingerOnly_) {
+        fingerOnly_ = input.fingerOnly;
+        marked_ = !fingerOnly_;
+    }
     // **The pointer follows the stick, or the finger.** A touch or the d-pad
     // puts it away and works on the cell they name; the stick brings it back.
     if (input.touched) {
         pointerShown_ = false;
         stick_.reset();
+        marked_ = gui::creativeCellAt(input.touchX, input.touchY) >= 0;
     } else if (input.stepX != 0 || input.stepY != 0) {
         pointerShown_ = false;
         stick_.reset();
+        marked_ = true;
     } else if (input.mouseMoved) {
         pointerShown_ = true;
         stick_.reset();
@@ -296,10 +304,15 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
     }
     if (pointerShown_) {
         updateHover();
+        marked_ = true;
     }
     // A press acts on what is under the pointer while it is out, and on
-    // nothing when it is over none.
-    const bool aimed = !pointerShown_ || hovering_;
+    // nothing when it is over none. With nothing marked it only brings the mark
+    // back.
+    const bool aimed = pointerShown_ ? hovering_ : marked_;
+    if (!marked_ && !input.touched && (input.take || input.give)) {
+        marked_ = true;
+    }
 
     // A finger, which works this screen whether or not it has the buttons.
     if (input.touched) {
@@ -549,7 +562,7 @@ void CreativeScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& s
     // `a(mm)` and before the next slot -- so the highlight is on top of the
     // stack it is highlighting. There is no pointer here, so what it marks is
     // where the d-pad is.
-    if (!pointerShown_ || hovering_) {
+    if (pointerShown_ ? hovering_ : marked_) {
         const gui::SlotRect r = gui::creativeCellRect(cursor_.cell);
         gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);
     }

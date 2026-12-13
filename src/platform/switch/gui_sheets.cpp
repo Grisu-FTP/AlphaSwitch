@@ -1,4 +1,5 @@
 #include "platform/switch/gui_sheets.hpp"
+#include "platform/switch/controller_art.hpp"
 
 #include "core/io/posix_file_system.hpp"
 #include "core/item/inventory.hpp"
@@ -182,7 +183,7 @@ bool GuiSheets::init(const std::vector<u8>& terrainRgba)
 
     buildFallbackFont(&fallbackFont_);
     font = fallbackFont_;
-    return !font.empty();
+    return buildControllerArt(&controllers) && !font.empty();
 }
 
 void GuiSheets::setGui(const std::vector<u8>& guiRgba)
@@ -248,6 +249,7 @@ void GuiSheets::shutdown()
     gui.destroy();
     icons.destroy();
     background.destroy();
+    controllers.destroy();
     vignette.destroy();
     hasVignette = false;
     for (int i = 0; i < kWindowSheetCount; ++i) {

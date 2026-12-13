@@ -36,6 +36,7 @@
 // now a readout.
 
 #include "core/audio/sound_engine.hpp"
+#include "core/gui/controller_menu.hpp"
 #include "core/entity/mob.hpp"
 #include "core/io/file_system.hpp"
 #include "core/net/server_list.hpp"
@@ -58,12 +59,17 @@
 #include "core/play/debug_commands.hpp"
 #include "core/play/debug_overlay.hpp"
 #include "platform/switch/menu_preview.hpp"
+#include "platform/switch/players.hpp"
 
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace mc::nx {
+
+class GamepadMode;
+class LdnRadio;
+class PairedPads;
 
 // **The menus' button** -- 3DAlpha's outline, fill and two bevels -- for a
 // screen outside the menus that wants one that looks the same (the sign
@@ -78,6 +84,12 @@ struct MenuInput {
     bool accept = false;
     bool back = false;
     bool settings = false;  // X: the highlighted world's own screen
+    bool controllers = false;  // -: the Controllers screen, where it is offered
+    // On the Controllers screen: the two behind it, and the screen style of the
+    // console under the cursor.
+    bool pair = false;     // L
+    bool connect = false;  // R
+    bool style = false;    // Y
     bool touched = false;   // a new touch this frame, in GamePad pixels
     bool touchHeld = false; // a finger is down: the highlight follows it
     bool touchUp = false;   // the finger lifted this frame, at touchX/touchY
@@ -87,6 +99,10 @@ struct MenuInput {
     bool pointerMoved = false;
     int pointerX = 0, pointerY = 0;
 };
+
+// How many chunks this console wants to see while it is another one's gamepad,
+// within what the row in Graphics offers.
+int gamepadDistance(const settings::GameSettings& settings);
 
 enum class MenuResult {
     None,
@@ -191,6 +207,13 @@ public:
         DebugSpawn,
         GameOver,
         Loading,
+        // **Over any of the above, never `screen()` itself**: the controllers
+        // and their players, and the list of users for one of them. See
+        // `openControllers`.
+        Controllers,
+        ControllerUser,
+        PairConsoles,
+        ConnectGamepad,
     };
 
     void init(io::FileSystem& fs, const std::string& savesDir, settings::GameSettings* settings,
@@ -202,6 +225,22 @@ public:
 
     void open(Screen screen);
     Screen screen() const { return screen_; }
+
+    // ---------------------------------------------------------------------
+    // The Controllers screen (menu_controllers.cpp).
+
+    // The console's people, owned by the caller. Null offers no such screen.
+    void setPlayers(Players* players) { players_ = players; }
+    // **Put over the current screen rather than opened in its place**, because
+    // it can come up by itself in the middle of anything -- Player 1's
+    // controller ran out -- and leaving a lobby's screen ends the lobby. Closing
+    // it shows what was there.
+    void openControllers();
+    void closeControllers();
+    bool controllersOpen() const { return overlay_ != Overlay::None; }
+    // The two screens that make controllers out of consoles (menu_pairing.cpp),
+    // and the radio they share with a local session. All the caller's.
+    void setPairing(LdnRadio* radio, PairedPads* paired, GamepadMode* gamepad);
     // A line under the heading, in the warning colour, until the next screen.
     // What the app says when opening a world failed: the menu never learns that
     // on its own, and a Create World that simply does nothing is a bug report
@@ -348,6 +387,8 @@ public:
     // Stops every preview read of this world and waits for one in flight to
     // notice -- before it is opened, deleted or copied.
     void quiescePreview(const std::string& worldPath);
+    // The dirt behind a menu, covering the border as well as the list.
+    void drawBackdrop(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
     // `inGame` darkens the world behind instead of drawing the backdrop;
     // `explain` adds the selected row's explanation (the GamePad's panel).
     void build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, bool inGame,
@@ -373,6 +414,28 @@ public:
     const NewWorld& newWorld() const { return newWorld_; }
 
 private:
+    enum class Overlay : u8 { None, Controllers, User, Pair, Connect };
+
+    // What is on the screen: the overlay, or the screen under it. The second is
+    // `screen_`, which is what a session being arranged goes by.
+    Screen shown() const
+    {
+        switch (overlay_) {
+        case Overlay::None:        return screen_;
+        case Overlay::Controllers: return Screen::Controllers;
+        case Overlay::User:        return Screen::ControllerUser;
+        case Overlay::Pair:        return Screen::PairConsoles;
+        case Overlay::Connect:     return Screen::ConnectGamepad;
+        }
+        return screen_;
+    }
+    // The list of users has a cursor of its own, so that the screen underneath
+    // can go on moving its.
+    int& shownCursor() { return overlay_ == Overlay::None ? cursor_ : overlayCursor_; }
+    int shownCursor() const { return overlay_ == Overlay::None ? cursor_ : overlayCursor_; }
+    int& shownScroll() { return overlay_ == Overlay::None ? scroll_ : overlayScroll_; }
+    int shownScroll() const { return overlay_ == Overlay::None ? scroll_ : overlayScroll_; }
+
     void pickSplash();
     void renameSelected(const std::string& name);
     struct Row {
@@ -395,9 +458,44 @@ private:
         i8 versionMark = 0;
     };
 
-    void rows(int width, int height, std::vector<Row>* out) const;
-    // The dirt behind a menu, covering the border as well as the list.
-    void drawBackdrop(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
+    void rows(Screen screen, std::vector<Row>* out) const;
+
+    // Whether this screen has the two icons, and - opens the Controllers one.
+    bool controllersOffered() const;
+    void buildControllersIcons(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
+    // True when a finger or a click is on the icons, or just was.
+    bool updateControllersIcons(const MenuInput& input, int scale, int h, int originX,
+                                int originY);
+    void updateControllers(const MenuInput& input, int scale, int w, int h, int originX,
+                           int originY);
+    void buildControllers(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
+    std::string controllersHint(bool sideButtons) const;
+    void userRows(std::vector<Row>* out) const;
+    // False when the controller the list is for is no longer one to choose for.
+    bool updateUserPicker();
+    void chooseUserRow(int id);
+    // The pairing screens. What the Controllers screen offers, why pairing is not
+    // possible now (or empty), and which paired console a controller is (or -1).
+    gui::ControllerMenuOffer controllerOffer() const;
+    std::string pairRefusal() const;
+    int pairedIndexOf(int pad) const;
+    void openPairing();
+    void openConnecting();
+    // Whichever of the two is up is about to go.
+    void leavePairingScreens();
+    void pairingRows(Screen screen, std::vector<Row>* out) const;
+    // Once a frame while one is up: keeps the cursor on a row that is there.
+    void updatePairing();
+    void activatePairing(int id);
+    bool pairingShortcut(const MenuInput& input);
+    void buildPairingText(GuiDraw& gui, GuiDraw::List* list) const;
+    // False when it was too long for the line under the heading and took the foot.
+    bool drawNote(GuiDraw& gui, GuiDraw::List* list, const std::string& text, u32 colour) const;
+    // **Consoles are paired, so there is no internet**: the rows that need it
+    // are off.
+    bool padsHoldRadio() const;
+    // Whether a screen keeps the login up.
+    bool wantsLogin(Screen screen) const;
     // The preview's list for this screen, and where the cursor is in it (-1 for
     // a row that has nothing to show, which leaves the picture where it was).
     std::vector<PreviewRow> previewRows() const;
@@ -491,6 +589,19 @@ private:
     std::string selectedDir_, selectedName_;
     // Which of the two the World Settings screen is editing.
     bool editingLive_ = false;
+
+    Players* players_ = nullptr;
+    Overlay overlay_ = Overlay::None;
+    LdnRadio* radio_ = nullptr;
+    PairedPads* paired_ = nullptr;
+    GamepadMode* gamepad_ = nullptr;
+    bool connectAnswered_ = false;  // the search's answer has moved the cursor
+    bool radioWasHeld_ = false;     // `padsHoldRadio`, a frame ago
+    std::string controllerNote_;    // said on the Controllers screen, until the next press
+    gui::ControllerMenu controllerMenu_;
+    int overlayCursor_ = 0;
+    int overlayScroll_ = 0;
+    bool iconsPressed_ = false;  // the finger went down on the icons
 
     Screen screen_ = Screen::Title;
     Screen optionsBack_ = Screen::Title;

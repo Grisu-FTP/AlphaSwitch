@@ -166,7 +166,7 @@ jobs:
           install -m755 /tmp/hacbrewpack/hacbrewpack /usr/local/bin/hacbrewpack
 
       # A build with no Vorbis decoder still succeeds and the console is simply
-      # silent, so this ends in `test -f`: the assertion is the point. The
+      # silent (and one with no JPEG decoder has no profile pictures), so this ends in `test -f`: the assertion is the point. The
       # install is only a fallback, because the image already has these and
       # pkg.devkitpro.org answers Actions runners with a 403 often enough that
       # an unconditional `dkp-pacman -Sy` fails builds that had everything.
@@ -174,10 +174,10 @@ jobs:
         if: matrix.target == 'switch'
         run: |
           libs="$DEVKITPRO/portlibs/switch/lib"
-          needed="libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a libz.a libvorbisidec.a libogg.a"
+          needed="libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a libz.a libvorbisidec.a libogg.a libturbojpeg.a"
           for lib in $needed; do
             if [ ! -f "$libs/$lib" ]; then
-              dkp-pacman -Sy --noconfirm --needed switch-mesa switch-zlib switch-libvorbisidec
+              dkp-pacman -Sy --noconfirm --needed switch-mesa switch-zlib switch-libvorbisidec switch-libjpeg-turbo
               break
             fi
           done
@@ -197,7 +197,7 @@ jobs:
       # switch-cmake, switch-tools, dkp-toolchain-vars, switch-zlib -- already
       # comes with the image. So the sync uses a pacman.conf that has the
       # image's options and [ounce] and no devkitPro repositories. The Switch 1
-      # portlibs (zlib, Vorbis) are found as a fallback; they are fetched from
+      # portlibs (zlib, Vorbis, libjpeg-turbo) are found as a fallback; they are fetched from
       # devkitPro only if the image somehow lacks them.
       - name: Install the Switch 2 devkit (libounce)
         if: matrix.target == 'switch2'
@@ -210,9 +210,9 @@ jobs:
           dkp-pacman-key --lsign-key DFEAE7FA965D1E6C0D41D4D75DB9FDBFA4A4DE29
           dkp-pacman --config "$conf" -Sy --noconfirm --needed libounce ouncevk libkaihen
           dkp-pacman -Q libounce ouncevk libkaihen
-          for lib in libz.a libvorbisidec.a libogg.a; do
+          for lib in libz.a libvorbisidec.a libogg.a libturbojpeg.a; do
             if [ ! -f "$DEVKITPRO/portlibs/switch/lib/$lib" ]; then
-              dkp-pacman -Sy --noconfirm --needed switch-zlib switch-libvorbisidec
+              dkp-pacman -Sy --noconfirm --needed switch-zlib switch-libvorbisidec switch-libjpeg-turbo
               break
             fi
           done
@@ -221,7 +221,7 @@ jobs:
           for lib in libEGL.a libGLESv2.a libglapi.a libdrm_nouveau.a; do
             test -f "$DEVKITPRO/portlibs/switch2/lib/$lib"
           done
-          for lib in libz.a libvorbisidec.a libogg.a; do
+          for lib in libz.a libvorbisidec.a libogg.a libturbojpeg.a; do
             test -f "$DEVKITPRO/portlibs/switch/lib/$lib"
           done
           test -x "$DEVKITPRO/portlibs/switch2/bin/aarch64-none-elf-cmake"

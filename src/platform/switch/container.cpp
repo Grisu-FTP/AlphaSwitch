@@ -62,6 +62,9 @@ constexpr int kEmptyArmourTile = 15;
 constexpr gui::PointerFeel kPointerFeel{50.0f, 130.0f, 0.0f};
 // How far past the window's edge the pointer may roam, in window pixels.
 constexpr float kPointerMargin = 24.0f;
+// How far a finger goes, in window pixels, before it carries what it picked up:
+// half a slot, so that a tap at a slot's edge is still a tap.
+constexpr float kCarryDistance = 9.0f;
 
 }  // namespace
 
@@ -104,13 +107,42 @@ void ContainerScreen::setSheets(const std::vector<u8>& terrainRgba,
     drawnSerial_ = 0;  // the icons are redrawn on the next build()
 }
 
+void ContainerScreen::resetMark()
+{
+    marked_ = true;
+    fingerOnly_ = false;
+    carried_ = false;
+}
+
 void ContainerScreen::setAnimatedItemsTile(int tile, const u8* texels)
 {
     if (items_.size() != texture::kAtlasBytes) {
         return;
     }
     texture::blitTile(items_.data(), tile, texels);
-    drawnSerial_ = 0;  // the icons are redrawn on the next build()
+    animatedTile_ = tile;
+    animatedDue_ = true;
+}
+
+bool ContainerScreen::showsAnimatedTile(const item::Inventory& inventory) const
+{
+    const auto shows = [this](const item::ItemStack& stack) {
+        if (stack.empty()) {
+            return false;
+        }
+        const item::ItemDef& def = item::def(item::ItemId(stack.id));
+        return def.known && def.sheet != item::IconSheet::Terrain
+               && int(def.icon) == animatedTile_;
+    };
+    if (shows(session_.cursor())) {
+        return true;
+    }
+    for (int i = 0; i < session_.slotCount(); ++i) {
+        if (shows(session_.slotAt(inventory, i))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void ContainerScreen::openInventory()
@@ -127,6 +159,7 @@ void ContainerScreen::openInventory()
     pointerShown_ = false;
     touchLook_ = false;
     stick_.reset();
+    resetMark();
     ++serial_;
     drawnSerial_ = 0;
 }
@@ -166,6 +199,7 @@ bool ContainerScreen::openBlock(tick::TickWorld& world, tick::TickWorld::Contain
     snapPointer();
     pointerShown_ = false;
     stick_.reset();
+    resetMark();
     ++serial_;
     drawnSerial_ = 0;
     return true;
@@ -190,6 +224,7 @@ bool ContainerScreen::openMinecartChest(entity::MinecartSystem& carts, u32 cartI
     snapPointer();
     pointerShown_ = false;
     stick_.reset();
+    resetMark();
     ++serial_;
     drawnSerial_ = 0;
     return true;
@@ -378,6 +413,13 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     // The furnace's flame and arrow move without anything being clicked.
     rebuildArt();
 
+    // **The mark comes and goes with the buttons**: a window that only a finger
+    // works has none until one has been on a slot.
+    if (input.fingerOnly != fingerOnly_) {
+        fingerOnly_ = input.fingerOnly;
+        marked_ = !fingerOnly_;
+    }
+
     // **The right stick scrolls a tall chest smoothly**, before the pointer is
     // placed, so what it is over is what the player sees.
     const bool tall = art_.chestWindowRows > 0 && art_.chestWindowRows < art_.chestRows;
@@ -398,10 +440,26 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         pointerX_ = float(input.touchX);
         pointerY_ = float(input.touchY);
         updateHover();
+        landedX_ = pointerX_;
+        landedY_ = pointerY_;
+        carried_ = false;
+        marked_ = hovering_;
     } else if (stepDx != 0 || stepDy != 0) {
         pointerShown_ = false;
         stick_.reset();
         touchLook_ = false;
+        marked_ = true;
+    } else if (input.touchHeld) {
+        // **A finger that is down moves the cursor with it**, so the highlight and
+        // any drag follow it; off every slot it marks none.
+        pointerShown_ = false;
+        stick_.reset();
+        pointerX_ = float(input.heldX);
+        pointerY_ = float(input.heldY);
+        updateHover();
+        carried_ = carried_ || std::fabs(pointerX_ - landedX_) > kCarryDistance
+                   || std::fabs(pointerY_ - landedY_) > kCarryDistance;
+        marked_ = hovering_;
     } else if (input.mouseMoved) {
         // Anywhere on the screen, not only the window's margin: a click off
         // the window throws what the cursor holds, as a1.1.2's does.
@@ -424,6 +482,15 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     }
     if (pointerShown_) {
         updateHover();
+        marked_ = true;  // for when it is put away
+    }
+    bool quickMove = input.quickMove, click = input.click, rightClick = input.rightClick;
+    if (!marked_ && !input.touched && !input.touchHeld
+        && (quickMove || click || rightClick)) {
+        // The pad's first press after a finger went off the slots shows where the
+        // pad is, rather than act on a slot nobody can see.
+        marked_ = true;
+        quickMove = click = rightClick = false;
     }
 
     // **A press acts on the slot under the pointer** while it is out, on nothing
@@ -431,16 +498,7 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     // modifiers, Y and X, are a *hold* for a finger and a *press* for the pad:
     // taking the hold for the pad too would fire every frame the button was
     // down, which empties a stack one item per frame.
-    // **A finger that is down moves the cursor with it**, so the highlight and
-    // any drag follow it; off every slot it marks none.
-    fingerOff_ = false;
-    if (input.touchHeld && !input.touched && !pointerShown_) {
-        pointerX_ = float(input.heldX);
-        pointerY_ = float(input.heldY);
-        updateHover();
-        fingerOff_ = !hovering_;
-    }
-    const bool aimed = input.touched ? hovering_ : (!pointerShown_ || hovering_);
+    const bool aimed = input.touched || pointerShown_ ? hovering_ : marked_;
     int clicked = -1;
     int button = 0;
     bool quick = false;
@@ -452,16 +510,16 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         }
     } else if (stepDx != 0 || stepDy != 0) {
         stepCursor(stepDx, stepDy);
-    } else if (input.quickMove) {
+    } else if (quickMove) {
         if (aimed) {
             clicked = cursor_;
             quick = true;
         }
-    } else if (input.click) {
+    } else if (click) {
         if (aimed) {
             clicked = cursor_;
         }
-    } else if (input.rightClick) {
+    } else if (rightClick) {
         if (aimed) {
             clicked = cursor_;
             button = 1;
@@ -477,9 +535,10 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
     drag.quick = quick;
     drag.touched = input.touched;
     drag.touchHeld = input.touchHeld;
-    drag.placePressed = input.click;
+    drag.dropOnLift = carried_;
+    drag.placePressed = click;
     drag.placeHeld = input.clickHeld;
-    drag.onePressed = input.rightClick;
+    drag.onePressed = rightClick;
     drag.oneHeld = input.rightHeld;
     const gui::StackDrag::Result dragged = drag_.update(drag, session_, world, inventory);
     if (dragged.tookClick) {
@@ -496,9 +555,9 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         int throwButton = -1;
         if (input.touched) {
             throwButton = input.rightHeld ? 1 : 0;
-        } else if (input.click) {
+        } else if (click) {
             throwButton = 0;
-        } else if (input.rightClick) {
+        } else if (rightClick) {
             throwButton = 1;
         }
         item::ItemStack thrown;
@@ -691,10 +750,14 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
     if (!session_.isOpen()) {
         return;
     }
-    if (serial_ != drawnSerial_) {
+    // **The compass only where there is one.** Its needle moves with every step of
+    // a player who walks with this open, and the sheet goes over the air each time
+    // it is drawn (gui_feed.hpp).
+    if (serial_ != drawnSerial_ || (animatedDue_ && showsAnimatedTile(inventory))) {
         redrawIcons(inventory);
         drawnSerial_ = serial_;
     }
+    animatedDue_ = false;
 
     if (dim) {
         // Over the whole panel, television border included: a dimmed world
@@ -747,7 +810,7 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
     // after `a(mm)` and before the next slot -- so the highlight is on top of
     // the stack it is highlighting. With the pointer away it marks the d-pad's
     // slot instead.
-    const bool marked = (!pointerShown_ || hovering_) && !fingerOff_;
+    const bool marked = pointerShown_ ? hovering_ : marked_;
     if (marked && cursor_ >= 0 && cursor_ < art_.slots && art_.rect[cursor_].w > 0) {
         const gui::SlotRect& r = art_.rect[cursor_];
         gui.fill(list, originX + r.x, originY + r.y, r.w, r.h, kHighlight);

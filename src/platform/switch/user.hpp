@@ -23,6 +23,7 @@
 #include "core/util/types.hpp"
 
 #include <string>
+#include <vector>
 
 namespace mc::nx {
 
@@ -32,6 +33,7 @@ struct User {
     std::string idHex;  // 32 hex characters naming the local account
     // The 16 bytes the online identity is made from. See `identityName`.
     u8 deviceId[16] = {};
+    u64 uid[2] = {};  // the AccountUid itself; never leaves the console
 };
 
 // Selects the user and mounts their save. Safe to call once, early; false when
@@ -50,7 +52,23 @@ std::string userSettingsPath();
 // Where this user's online identity key lives.
 std::string userIdentityKeyPath();
 
-// Makes what has been written to the save durable. A no-op when the save is not
+// **The console's accounts**, for giving one to a player beside the first.
+void listUsers(std::vector<User>* out);
+
+// Where another account keeps the files the two calls above name for the first
+// player's. An installed title mounts that account's own save to get at them, on
+// first asking, and keeps it mounted until exit; so this is for an account that
+// somebody picked, never for all of them. False when there is nowhere.
+struct UserFiles {
+    std::string settingsPath;
+    std::string identityKeyPath;
+};
+bool openUserFiles(const User& user, UserFiles* out);
+
+// The account's picture, as the JPEG the system keeps. False when it has none.
+bool userPictureJpeg(const User& user, std::vector<u8>* out);
+
+// Makes what has been written to the saves durable. A no-op when none is
 // mounted. Must follow any write to `save:/`; the system does not do it at exit.
 void userCommit();
 

@@ -9,6 +9,8 @@
 //   Playing  the game; PLUS pauses, a death opens the game-over screen
 //   Paused   the pause menu over the world, which does not tick
 //   Dead     the game-over screen over the world, which keeps ticking
+//   Gamepad  no game at all: this console is another one's controller
+//            (gamepad_mode.hpp), and draws that one's world and its GUI
 //
 // A world is a session: the chunk renderer, the streamer and the game are
 // built when one opens and torn down when it closes, so the title screen holds
@@ -21,8 +23,8 @@
 // port calls "swapped": every screen shows the game, the menus are the rows
 // with no second screen beside them (no explanation panel, no preview), and an
 // open container screen or the Creative palette is a1.1.2's own centred window
-// over the darkened world. The map, the bottom screen's tabs and its focus,
-// are not here.
+// over the darkened world. The map, the second screen's tabs and its focus
+// exist only on a paired Switch in Dual Screen (bottom_screen.hpp).
 //
 // **Docked or handheld is the window's size, not another mode.** 1920 x 1080
 // docked and 1280 x 720 in the hand, re-read every frame
@@ -31,6 +33,7 @@
 // container window exactly as the GamePad's did.
 
 #include "core/gui/chat_log.hpp"
+#include "core/gui/hold_chord.hpp"
 #include "core/gui/sign_editor.hpp"
 #include "core/util/memory_plan.hpp"
 #include "core/world/chunk_cache.hpp"
@@ -45,6 +48,7 @@
 #include "core/texture/texture_fx.hpp"
 #include "core/audio/sound_engine.hpp"
 #include "platform/switch/audio.hpp"
+#include "platform/switch/bottom_screen.hpp"
 #include "platform/switch/creative.hpp"
 #include "platform/switch/debug_stats.hpp"
 #include "platform/switch/container.hpp"
@@ -52,6 +56,7 @@
 #include "platform/switch/gpu.hpp"
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
+#include "platform/switch/gamepad_mode.hpp"
 #include "platform/switch/hud.hpp"
 #include "platform/switch/input.hpp"
 #include "platform/switch/keyboard.hpp"
@@ -61,9 +66,14 @@
 #include "core/play/guest_play.hpp"
 #include "core/play/host_play.hpp"
 #include "core/play/net_play.hpp"
+#include "core/play/watch_play.hpp"
 #include "core/render/guest_fog.hpp"
+#include "platform/switch/ldn_radio.hpp"
+#include "platform/switch/map_screen.hpp"
 #include "platform/switch/network.hpp"
+#include "platform/switch/paired_pads.hpp"
 #include "platform/switch/perf.hpp"
+#include "platform/switch/players.hpp"
 #include "platform/switch/renderer.hpp"
 
 #include <memory>
@@ -77,7 +87,7 @@ public:
     int run();
 
 private:
-    enum class Mode { Menu, Loading, Playing, Paused, Dead };
+    enum class Mode { Menu, Loading, Playing, Paused, Dead, Gamepad };
 
     bool init();
     void shutdown();
@@ -115,7 +125,35 @@ private:
     bool soundsLoading() const { return sound_ != nullptr && sound_->preloading(); }
     void closeWorld();
     void frame(float dt);
+    // Opens the Controllers screen when Player 1's controller is gone.
+    void watchPlayerOne(float dt);
     void draw();
+    // `Mode::Gamepad`'s two halves, and the other console's world inside them.
+    void gamepadFrame(const PadStatus& pad, float dt);
+    void drawGamepad();
+    void watchFrame(float dt);
+    void openWatched(const net::pad::State& state);
+    void closeWatched(u8 keep = 0);
+    // The world the paired consoles draw, when this one has one open.
+    void serveGamepads();
+    // What a frame is drawn from, here and on a gamepad.
+    void describeView(net::ViewState* out) const;
+    void showView(const net::ViewState& view, const play::Camera& camera,
+                  const play::EntityScene& scene, bool playing, float dt);
+    void animateTiles(int ticks, double x, double z, float yaw);
+    // **Player 1's second screen**, a paired Switch's in Dual Screen. `secondUp_`
+    // says whether there is one this frame; none of these is called without it.
+    // `minus` is a tap of that button.
+    void secondScreenInput(const PadStatus& pad, bool minus);
+    void setSecondPage(BottomScreen::Page want);
+    void buildSecondScreen();
+    // The map's page, on the console that shows it.
+    void mapInput(const PadStatus& pad, float dt);
+    // The size the GUI is laid out for.
+    void layGuiOut();
+    int guiWidth() const;
+    int guiHeight() const;
+    void openGui(GuiDraw::List* list);
     // The window, for a world that may be drawn off-screen first.
     Renderer::Display display() const;
     // **The window's size, re-read.** Docked and handheld are different sizes;
@@ -199,9 +237,10 @@ private:
     bool uiTakesButtons() const;
     // **The player in the survival inventory's black square**, drawn over that
     // screen's window after its GUI, in the player's own skin -- a1.1.2's `lo`
-    // does the same with `RenderPlayer`. Nothing when the window is not showing
-    // the inventory.
-    void drawInventoryPlayer();
+    // does the same with `RenderPlayer`. In two halves, for a gamepad draws it
+    // too. False when the window is not showing the inventory.
+    bool describeDoll(net::ViewState* out) const;
+    void drawDoll(const net::ViewState& doll, const GuiDraw::List& list);
     // The debug rows, stacked down the left under the version line. Reads
     // nothing from the game for a row that is off.
     void buildDebugRows(GuiDraw::List* list, int top);
@@ -210,8 +249,10 @@ private:
     // the menu stays up and says why when it did not. Nothing when no command
     // is waiting.
     void runDebugCommand(u32 trigger);
-    // Where the container window goes: a1.1.2's own centring over the darkened
-    // world.
+    // The list an open window is drawn on: the television's, or the second
+    // screen's. And where on it the window goes, a1.1.2's own centring over the
+    // darkened world.
+    const GuiDraw::List& windowList() const { return secondUp_ ? secondList_ : list_; }
     void containerOrigin(int* x, int* y) const;
     // The same for the palette, which is its own window of its own size.
     void creativeOrigin(int* x, int* y) const;
@@ -236,6 +277,18 @@ private:
     std::unique_ptr<Hud> hud_;
     std::unique_ptr<ContainerScreen> container_;
     std::unique_ptr<CreativeScreen> creative_;
+    // Who is playing on what. Before the menu, which borrows it.
+    Players players_;
+    // **The local radio and the consoles on it**: shared by a local session and
+    // the paired gamepads, so it is older than the menu that makes the one and
+    // outlives the screen that lets the others in.
+    LdnRadio radio_;
+    PairedPads pairedPads_{radio_};
+    GamepadMode gamepad_{radio_};
+    // How long Player 1 has been without a controller, and whether the
+    // Controllers screen has been put up for it.
+    float playerOneLostFor_ = 0.0f;
+    bool playerOneAsked_ = false;
     std::unique_ptr<Menu> menu_;
     std::unique_ptr<Keyboard> keyboard_;
     // **The sign editor**, open on the sign a placement just made. While it is
@@ -272,6 +325,21 @@ private:
     // world exactly as it plays a Java server's.
     std::unique_ptr<play::HostPlay> host_;
     std::unique_ptr<play::GuestPlay> guest_;
+    // **The server the gamepads are sent a world of this console's own by**, from
+    // the first one that watches to the end of the world. Never beside `host_`,
+    // which serves them as well.
+    std::unique_ptr<play::HostPlay> viewers_;
+    bool viewersServed_ = false;
+    // **The other console's world, while this one is its gamepad**; `chunks_` and
+    // `streamer_` are then its, and there is no `game_`.
+    std::unique_ptr<play::WatchPlay> watch_;
+    int watchedDistance_ = 0;  // 0 while none is open
+    u8 watchWorld_ = 0;        // the one that is, or the one that would not
+    u16 watchScreen_ = 0;
+    u32 watchSkin_ = 0;        // the revision of its player's skin that is up
+    bool ownPageGone_ = false; // ...where this console's own was
+    bool watchReady_ = false;  // there has been ground to stand on
+    bool watchShown_ = false;  // this frame has a world to draw
     // `GuiIngame`'s message list -- the server's chat, and this port's own notices.
     gui::ChatLog chat_;
     // **The two fire tiles, still running.** `applyAnimatedTiles` bakes a
@@ -304,6 +372,25 @@ private:
     GuiDraw::List list_;
     // The pointer and held stack, drawn after the inventory's player.
     GuiDraw::List cursorList_;
+    // What the television shows while its player has the game on a gamepad, and
+    // what a gamepad shows behind everything while it has no world.
+    GuiDraw::List noticeList_;
+    // What a gamepad is sent.
+    GuiDraw::List receivedList_;
+    bool guiForPad_ = false;  // see `layGuiOut`
+    // The second screen: its tabs, and what it and another player's are sent.
+    BottomScreen second_;
+    GuiDraw::List secondList_;
+    GuiDraw::List mapOnlyList_;
+    bool secondUp_ = false;
+    // `-` alone gives the second screen the buttons, and with Y it is the debug
+    // menu: so it acts when it is let go.
+    gui::HoldChord minus_;
+    // The map this console draws as a gamepad, and where its finger was.
+    MapScreen map_;
+    GuiDraw::List mapList_;
+    play::Camera mapAt_;
+    bool mapTouched_ = false;
     int tvWidth_ = 1280, tvHeight_ = 720;
     // Set by the menu's Quit; ends the main loop at the top of the next turn.
     bool quit_ = false;

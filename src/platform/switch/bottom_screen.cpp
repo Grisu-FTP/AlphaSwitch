@@ -86,8 +86,14 @@ void BottomScreen::build(GuiDraw& gui, GuiDraw::List* list) const
     // A spectator has the one page, and no pages to turn.
     const char* const focusedHints[] = {"L R: Pages   -: Back to the game", "L R: Pages   -: Back",
                                         "-: Back to the game", "-: Back"};
+    // The palette has pages of its own, so these are tabs there.
+    const char* const paletteHints[] = {
+        "L R: Tabs   Right stick: Slot, page   -: Back to the game",
+        "L R: Tabs   R stick: Slot   -: Back", "R stick: Slot   -: Back", "-: Back"};
     const char* const freeHints[] = {"-: Use the buttons here", "-: Use buttons"};
-    const char* const* hints = focused_ ? focusedHints : freeHints;
+    const char* const* hints = !focused_                 ? freeHints
+                               : page_ == Page::Creative ? paletteHints
+                                                         : focusedHints;
     const int count = touchOnly_ ? 0 : focused_ ? 4 : 2;
     for (int i = focused_ && pageCount() < 2 ? 2 : 0; i < count; ++i) {
         if (left + gui.textWidth(hints[i]) <= w - 4) {

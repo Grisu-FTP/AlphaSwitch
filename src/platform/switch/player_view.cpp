@@ -358,7 +358,7 @@ CreativeInput PlayerView::creativeInput(const PadStatus& pad, float dt)
     in.pageStep = ((trigger & PAD_BUTTON_ZR) != 0 ? 1 : 0)
                   - ((trigger & PAD_BUTTON_ZL) != 0 ? 1 : 0);
     // L and R pick the hand slot, as they walk the hotbar in the world. On the
-    // second screen they are the tabs'.
+    // second screen they are the tabs', and the right stick does it, as it does here.
     if (!secondUp) {
         in.handStep = ((trigger & PAD_BUTTON_R) != 0 ? 1 : 0)
                       - ((trigger & PAD_BUTTON_L) != 0 ? 1 : 0);
@@ -366,6 +366,8 @@ CreativeInput PlayerView::creativeInput(const PadStatus& pad, float dt)
     if (buttons) {
         in.pointerX = stickDeadzone(pad.leftStick.x);
         in.pointerY = -stickDeadzone(pad.leftStick.y);
+        in.turnX = stickDeadzone(pad.rightStick.x);
+        in.turnY = stickDeadzone(pad.rightStick.y);
     }
     in.dt = dt;
     in.stepX = ((trigger & PAD_BUTTON_RIGHT) != 0 ? 1 : 0)
@@ -462,7 +464,7 @@ void PlayerView::openInventory()
     // player can have up, and two of them on one display would be two views of
     // one hotbar with nothing saying which the buttons belong to.
     closeCreative();
-    container->openInventory();
+    container->openInventory(game->inventory());
     second.setPage(BottomScreen::Page::Inventory);
 }
 
@@ -789,7 +791,8 @@ void PlayerView::closeInventory()
             || container->session().kind() == item::ScreenKind::MinecartChest)) {
         net->closeTile();
     }
-    // At most ten: the cursor and a 3 x 3 grid. See ContainerSession::close.
+    // At most ten: the cursor and a workbench's 3 x 3 grid. The inventory's own 2 x 2
+    // keeps its items, as a1.1.2's does. See ContainerSession::close.
     item::ItemStack spilled[16];
     const int count = container->close(spilled, 16);
     if (game != nullptr) {

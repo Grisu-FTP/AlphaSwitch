@@ -126,6 +126,8 @@ one. Whoever has no user yet picks one first. The same press says so when there 
   console they go over its one link (`net::link::SeatJoin`, only when both ends say `kFeatureSeats`), and to a
   Java server each is a connection of their own.
 * **Pausing stops the world only for somebody alone in it.**
+* **The gamemode is the world's, so one for everybody.** Player 1 has World Settings, as a host too; the others
+  a Gamemode row in their `+` menu (`Seat::ownWorld`). In somebody else's world or on a server nobody has either.
 * `Renderer` draws one view after another (`setView`, `prepareFrame`, `drawWorld`), each into a target of its
   own. Anything that binds the window in a part has to put the part's viewport back.
 * Out again: Leave in their own `+` menu, the world closing, their slot going (undocking leaves two), or 30 s
@@ -210,7 +212,9 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
     (`play/map_service` over `WorldStreamer::surveyColumn`, behind every read of the world's own).
   * A finger works it while the player walks. `-` gives the buttons to the page that is up and takes them
     back (on its release: with Y it is the debug menu). X does it with the inventory, B gives them back too;
-    the page stays. L/R change tabs, Y is the palette in Creative. A chest opens there and takes
+    the page stays. L/R change tabs, Y is the palette in Creative. In the palette the
+    right stick picks the hand slot (across) and the page (up and down), in the television's window too, and a
+    tap on a hand slot picks it. A chest opens there and takes
     the buttons. With the buttons on the map: left stick scrolls, d-pad up/down zoom, left/right grid.
   * With the second screen up (`PlayerView::secondUp`) windows are measured in `windowList()`, not `list`.
   * Players 2 to 4 have the same second screen once they are in the game (`PlayerView::secondInput`,

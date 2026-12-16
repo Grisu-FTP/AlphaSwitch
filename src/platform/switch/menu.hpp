@@ -285,8 +285,9 @@ public:
     // itself rather than being left.
     void showDisconnected(const std::string& title, const std::string& detail);
     // **The pause menu of a world with a server behind it**, which is a1.1.2's
-    // `ie` with a different set of rows: nothing here saves, the world's own
-    // settings are the server's, and there is a line to type.
+    // `ie` with a different set of rows: there is a line to type, and the world's
+    // own settings are the server's -- unless this console is the host, whose world
+    // has a folder here (`setWorld`).
     void setMultiplayer(bool multiplayer) { multiplayer_ = multiplayer; }
     bool multiplayer() const { return multiplayer_; }
 

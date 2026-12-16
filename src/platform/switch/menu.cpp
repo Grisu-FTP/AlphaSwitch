@@ -42,9 +42,12 @@ constexpr int kButtonWidth = 220;
 constexpr int kMenuButtonHeight = 26;
 constexpr int kRowHeight = 22;
 constexpr int kRowPitch = 27;
-// **Less height than this is a part of a split screen**: the pause menu's headings move
-// together there, so that all of its buttons still stand under them.
-constexpr int kShortScreen = 232;
+// **A part of a split screen, or a host's five rows on a small one**: the pause menu's
+// headings move together there, so that all of its buttons still stand under them.
+constexpr bool tightPause(int height, int rows)
+{
+    return height < 104 + rows * (kMenuButtonHeight + 6);
+}
 // The game-over screen's buttons stay clear of the score above them.
 constexpr int kGameOverRowsTop = 86;
 constexpr int kGroupGap = 8;
@@ -1058,12 +1061,14 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
     case Screen::Pause:
         // **a1.1.2's `ie` has a different set of buttons with a server behind
         // it**, and so does this: there is a line to type, the world's rules
-        // are the server's rather than this card's, and leaving disconnects
-        // rather than saves.
+        // are the server's rather than this card's (unless this console is the
+        // host), and leaving disconnects rather than saves.
         button(kPauseResume, "Resume");
         if (multiplayer_) {
             button(kPauseChat, "Chat...");
-        } else {
+        }
+        // A host's world is this card's as well; a server's has no folder here.
+        if (!multiplayer_ || !liveDir_.empty()) {
             button(kPauseWorld, "World Settings");
         }
         button(kPauseOptions, "Options");
@@ -3266,7 +3271,7 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
     // middle, because the middle is where the server's reason is written and a
     // long one would run under it.
     *top = shown() == Screen::Title        ? 100
-           : shown() == Screen::Pause      ? (height < kShortScreen ? 40 : 80)
+           : shown() == Screen::Pause      ? (tightPause(height, int(list.size())) ? 40 : 80)
            : shown() == Screen::NetMode    ? 64
            : shown() == Screen::GameOver
                ? std::max(kGameOverRowsTop, height / 2 - int(list.size()) * *pitch / 2)
@@ -3875,7 +3880,9 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         gui.centredText(list, w / 2, 16, "Spawn Mob", kInk);
         break;
     case Screen::Pause: {
-        const bool tight = h < kShortScreen;
+        std::vector<Row> buttons;
+        rows(Screen::Pause, &buttons);
+        const bool tight = tightPause(h, int(buttons.size()));
         gui.centredText(list, w / 2, tight ? 8 : 30, "Game menu", kInk);
         gui.clippedText(list, 40, tight ? 19 : 56, liveName_, w - 80, kInkDim);
         if (multiplayer_) {

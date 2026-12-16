@@ -30,13 +30,15 @@
 // core's `Inventory::giveStack`: the same stack by the top-up-first rule, into
 // the hand and then the backpack. **Two selections**: the cursor (bright wash)
 // is where A and X act, and the hand slot (the hotbar's selection box) is where
-// a take lands; only L / R move the latter. A on a hand cell **empties** it -- which is ours, and is the
+// a take lands. L / R move the latter, and so do the right stick across and a tap
+// on the slot: on a gamepad's second screen L / R are the tabs'. A on a hand cell **empties** it -- which is ours, and is the
 // only way a Creative player has to throw something away without walking it out
-// of the window. ZL and ZR page, and so does the cursor running off either end
+// of the window. ZL and ZR page, the right stick up and down does, and so does the cursor running off either end
 // of the grid. B closes.
 
 #include "core/gui/creative_layout.hpp"
 #include "core/gui/paint.hpp"
+#include "core/gui/stick_cursor.hpp"
 #include "core/gui/stick_pointer.hpp"
 #include "core/item/inventory.hpp"
 #include "core/util/types.hpp"
@@ -64,6 +66,9 @@ struct CreativeInput {
     // **The left stick, which drives the pointer** -- ContainerInput's, and for
     // the same reason: dead zone applied, +1 is right and *down*, `dt` seconds.
     float pointerX = 0.0f, pointerY = 0.0f;
+    // **The right stick**: the hand slot across, the page up and down. The stick's
+    // own sign, +y is up.
+    float turnX = 0.0f, turnY = 0.0f;
     float dt = 0.0f;
     bool fingerOnly = false;  // ContainerInput's
     bool touched = false;  // a new touch this frame
@@ -190,6 +195,7 @@ private:
     bool marked_ = true;
     bool fingerOnly_ = false;
     gui::StickPointer stick_;  // the stick's gesture so far
+    gui::FirmStick turn_;      // the right one's
 };
 
 }  // namespace mc::nx

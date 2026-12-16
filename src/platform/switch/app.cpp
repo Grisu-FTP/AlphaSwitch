@@ -676,12 +676,20 @@ void App::applyWorldRules()
     if (one_.game == nullptr) {
         return;
     }
+    // **Another player may have changed it** while this one has a window open, and
+    // Spectator has none: it goes before the body does, which drops what it holds.
+    if (worldSettings_.gamemode == settings::Gamemode::Spectator) {
+        one_.closeScreens();
+    }
     one_.game->setRules(worldSettings_.gamemode, worldSettings_.difficulty);
     // **And the guests are told**, because they have no other way to learn it:
     // protocol 2 has nowhere to put a gamemode, and a console that kept its own
     // would be playing by different rules in the same world.
     if (host_ != nullptr) {
         host_->setWorldRules(worldSettings_.gamemode, worldSettings_.difficulty);
+    }
+    if (viewers_ != nullptr) {
+        viewers_->setWorldRules(worldSettings_.gamemode, worldSettings_.difficulty);
     }
     for (const std::unique_ptr<Seat>& seat : seats_) {
         if (seat != nullptr) {
@@ -2033,6 +2041,7 @@ play::HostPlay& App::localServer()
         // The extra players' saves are read here, as the guests' of a session are.
         viewers_->bindWorld(one_.world.streamer.get());
         viewers_->openLocal(currentUser().name);
+        viewers_->setWorldRules(worldSettings_.gamemode, worldSettings_.difficulty);
         viewers_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
         viewers_->setMaxGuestDistance(servedDistance());
         one_.game->setHost(viewers_.get());
@@ -2215,6 +2224,7 @@ void App::enterSeat(Seat& seat)
         return;
     }
     net::PacketChannel* channel = nullptr;
+    seat.ownWorld = one_.net == nullptr;
     std::string why = "This world is full.";
     const std::string name = players_.nameOf(seat.user());
     if (session_ != nullptr) {
@@ -2471,6 +2481,13 @@ void App::seatFrame(float dt, u32 nowMs)
         case Seat::Want::Leave:
             removeSeat(i);
             resizeSeats();
+            break;
+        case Seat::Want::NextGamemode:
+            // What the Gamemode row of World Settings does, and for everybody.
+            worldSettings_.gamemode =
+                settings::Gamemode((int(worldSettings_.gamemode) + 1) % 3);
+            settings::saveWorldSettings(fs_, worldDir_, worldSettings_);
+            applyWorldRules();
             break;
         }
     }

@@ -145,9 +145,9 @@ bool ContainerScreen::showsAnimatedTile(const item::Inventory& inventory) const
     return false;
 }
 
-void ContainerScreen::openInventory()
+void ContainerScreen::openInventory(const item::Inventory& inventory)
 {
-    session_.openInventory();
+    session_.openInventory(inventory);
     chestScroll_ = 0;
     scroll_.reset();
     drag_.reset();

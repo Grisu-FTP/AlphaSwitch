@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 363 modules, 173,682 lines.**
+**26 directories, 363 modules, 173,932 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -106,7 +106,7 @@ weight is, not what is important.
 | `sign_editor.{hpp,cpp}` | 514 | **The sign editor**: the screen a freshly placed sign puts up, in the shape Legacy Console Edition gives it -- "Edit sign message:", the board itself with the four lines on it, a `>` and `<` at the board's edges on the line the cursor is on, and a Done button at the foot of the screen. |
 | `smooth_scroll.hpp` | 41 | **A stick that scrolls a list by rows, smoothly.** Rows a second follow the tilt; the part of a row not yet moved is kept between frames, and a scroll bar's thumb can ride it (`fraction`) so it moves while the rows still step. |
 | `stack_drag.{hpp,cpp}` | 212 | **Dragging a stack across the slots of a container screen**, with a pad or a finger, as later versions of the game let a mouse do. |
-| `stick_cursor.{hpp,cpp}` | 148 | A thumbstick read as a d-pad: which way it is pushed, and when that counts as another press. |
+| `stick_cursor.{hpp,cpp}` | 197 | A thumbstick read as a d-pad: which way it is pushed, and when that counts as another press. |
 | `stick_pointer.{hpp,cpp}` | 162 | A thumbstick read as a pointer over a container window. |
 | `text.{hpp,cpp}` | 157 | **Text in a pack's font, drawn into a software surface**: the tooltips on the bottom screen under the menu's settings lists. |
 | `version_dot.hpp` | 48 | **The dot on a world or a pack from another version of the game**: red for an older one, green for a newer one, as pixels for a port to draw with its own rectangles. |
@@ -125,10 +125,10 @@ weight is, not what is important.
 |---|--:|---|
 | `block_breaking.{hpp,cpp}` | 352 | **Survival's left button on a block** -- `nj`, the single-player PlayerController, which is the only place a1.1.2 decides that a block takes time to break. |
 | `container.{hpp,cpp}` | 246 | **What one click on a container slot does** -- the slot half of a method of another original class, GuiContainer.mouseClicked, which is the whole of a1.1.2's inventory handling. |
-| `container_session.{hpp,cpp}` | 867 | **The container screen that is open** -- the model behind a1.1.2's four `ee` screens, without the drawing: `lo` the player's inventory with its 2 x 2 grid, `hx` the workbench, `id` the furnace and `ea` a chest. |
+| `container_session.{hpp,cpp}` | 899 | **The container screen that is open** -- the model behind a1.1.2's four `ee` screens, without the drawing: `lo` the player's inventory with its 2 x 2 grid, `hx` the workbench, `id` the furnace and `ea` a chest. |
 | `crafting.{hpp,cpp}` | 153 | **Crafting** -- CraftingManager (`CraftingManager`), the shaped recipe (`bv`), the two crafting containers (`n` the player's 2 x 2, `et` the workbench's 3 x 3) and the result slot (`an`). |
 | `creative_palette.{hpp,cpp}` | 107 | The Creative palette -- **and a1.1.2 has no Creative mode at all**. |
-| `inventory.{hpp,cpp}` | 663 | What the player is carrying: nine slots in the hand, twenty-seven behind them, four of armour, and the index of the one being held. |
+| `inventory.{hpp,cpp}` | 686 | What the player is carrying: nine slots in the hand, twenty-seven behind them, four of armour, the four of the 2 x 2 crafting grid, and the index of the one being held. |
 | `item_def.hpp` | 213 | What the engine knows about an item, and why there is an item table at all. |
 | `item_stack.hpp` | 39 | One stack of items. |
 | `registry.hpp` | 83 | Item lookup, and the same arrangement as core/block/registry.hpp: a constexpr array in .rodata generated from data/<version>/items.json, so a lookup is a bounds check and an index. |
@@ -183,7 +183,7 @@ weight is, not what is important.
 | `entities.{hpp,cpp}` | 1786 | The entities a server owns: the other players, and the items on the ground. |
 | `frame_stream.{hpp,cpp}` | 418 | **A picture, many times a second, over a radio that loses things.** What a host sends the consoles that are its gamepads (core/net/pad_screen.hpp): each picture is complete in itself, cut into datagrams, and put together again at the other end. host gamepad -- Part 0, 1, 2 ... n --------------> <-- Need 1, 7 (parts that never came) -- Part 1, 7 -----------------------> <-- Got **A picture gives way to the next as soon as all of it has gone out once.** It is only worth asking again for a part of one that nothing follows -- a menu nobody is moving in -- and that one is brought home whole: the gamepad asks until it has it, and the host tries again when it hears nothing at all. |
 | `guest_identity.hpp` | 50 | Whose save a guest plays, as AlphaComputer tells the host that is being introduced to them. |
-| `guest_saves.{hpp,cpp}` | 533 | What a host remembers about everybody who has played in its world: where they were and what they were carrying. |
+| `guest_saves.{hpp,cpp}` | 558 | What a host remembers about everybody who has played in its world: where they were and what they were carrying. |
 | `link.{hpp,cpp}` | 1292 | The link two 3DAlpha sessions talk over when they have found each other directly -- console to console -- rather than through a Java server. |
 | `local_beacon.{hpp,cpp}` | 167 | What a host puts on the air about its session: the few bytes a scan in the same room can read before anybody joins. |
 | `local_channel.{hpp,cpp}` | 355 | The guest's end of a local session, as a protocol-2 stream. |
@@ -193,7 +193,7 @@ weight is, not what is important.
 | `pad_screen.{hpp,cpp}` | 1084 | **What a gamepad with a screen is sent**, beside the buttons it sends back (core/net/pad_link.hpp): the world as a guest gets it, the view through the host's eyes, the GUI, and the GUI's textures. |
 | `pending_edits.{hpp,cpp}` | 124 | A multiplayer client's own block edits are provisional for four seconds: unless the server says something about that block in the meantime, the edit is put back. |
 | `player_skin.{hpp,cpp}` | 282 | **A player's skin, as it crosses the link and as the other end keeps it.** a1.1.2 fetched a skin from a Mojang URL by name, and that service is gone, so here each console sends the skin it is wearing to the host and the host passes it on (`packet::PlayerSkin`, `0xE3`). |
-| `player_sync.{hpp,cpp}` | 465 | What a multiplayer client tells the server about its own player every tick: where it is, which way it faces, and -- once a second -- what it carries. |
+| `player_sync.{hpp,cpp}` | 477 | What a multiplayer client tells the server about its own player every tick: where it is, which way it faces, and -- once a second -- what it carries. |
 | `server_list.{hpp,cpp}` | 287 | The multiplayer server list on the card, the address a player types, and the name the client logs in with. a1.1.2 has neither a list nor a name to choose: its Multiplayer screen (`gc`) is one text field whose last value goes to `options.txt` as `lastServer`, and the name is whatever the launcher passed. |
 | `session.{hpp,cpp}` | 1361 | A 3DAlpha session as the two ends see it: one console hosting a world it has open, and up to three others that found it and joined. |
 | `tcp_socket.{hpp,cpp}` | 391 | A non-blocking TCP connection over the BSD socket API, which is the one network interface both targets share. |
@@ -204,7 +204,7 @@ weight is, not what is important.
 | `view_state.{hpp,cpp}` | 408 | **What the host sees through its player's eyes, once a frame**, for a console that draws the same world from its own copy (core/net/pad_screen.hpp): where the camera is, what is in the hand, what is aimed at and being dug, and what lies over the view. |
 | `wire.{hpp,cpp}` | 430 | Big-endian primitives and Java's modified UTF-8, which is everything a protocol-2 packet is built from. a1.1.2 writes packets through `DataOutputStream` and reads them back through `DataInputStream`, so the wire is Java's own: big-endian integers, IEEE-754 floats in the same order, and strings as `writeUTF` -- a *byte* length and **modified** UTF-8. |
 | `world_copy.{hpp,cpp}` | 810 | One world crossing a link, from the console that has it to one that wants a copy of it. |
-| `world_server.{hpp,cpp}` | 3993 | The host's half of a playable session: the world it has open, described to the other consoles in protocol-2 packets. |
+| `world_server.{hpp,cpp}` | 3997 | The host's half of a playable session: the world it has open, described to the other consoles in protocol-2 packets. |
 | `world_share.{hpp,cpp}` | 1477 | A world shared through AlphaComputer: one console uploads it and gets a code, and any console that types the code downloads a copy. |
 
 ## `AlphaCore/src/core/play/` -- The session a frame loop drives: Game, Entities, multiplayer and AlphaComputer
@@ -215,7 +215,7 @@ weight is, not what is important.
 | `debug_commands.{hpp,cpp}` | 158 | **The debug menu's commands that need arithmetic**, kept apart from `Game` so the host tests can reach them: the time a "Set Time" row moves the clock to, and the three coordinates the Teleport row reads out of a typed line. |
 | `debug_overlay.{hpp,cpp}` | 154 | **The debug menu's rows over the world**, as text: where the player is, what is alive, and what the frame and the memory pools look like. |
 | `entities.{hpp,cpp}` | 968 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
-| `game.{hpp,cpp}` | 2889 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
+| `game.{hpp,cpp}` | 2894 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `guest_play.{hpp,cpp}` | 566 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `host_play.{hpp,cpp}` | 1684 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
 | `local_player.hpp` | 39 | The player a multiplayer session reaches into, and no more of it than that: where a server's teleport lands and which way the player faces after it, and the inventory a server rewrites. |
@@ -415,7 +415,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `layout.hpp` | 52 | What a slot number in `Player.Inventory` means. |
+| `layout.hpp` | 61 | What a slot number in `Player.Inventory` means. |
 | `slot.hpp` | 13 | Binds the `items` slot for versions whose inventory is 36 main slots plus four armour slots written at index + 100. |
 
 ## `AlphaCore/src/impl/storage/` -- Version slot: on-disk world format
@@ -461,13 +461,13 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3739 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3756 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 548 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
-| `bottom_screen.{hpp,cpp}` | 206 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
+| `bottom_screen.{hpp,cpp}` | 212 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
 | `clock.hpp` | 36 | The console's clocks. |
 | `container.{hpp,cpp}` | 1145 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
 | `controller_art.{hpp,cpp}` | 652 | **The controllers as small pictures**, for the Controllers screen and for the two icons that say how to get there: ours, written in the code in the menus' palette, and painted once onto a sheet `GuiSheets` keeps. |
-| `creative.{hpp,cpp}` | 788 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
+| `creative.{hpp,cpp}` | 821 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 298 | The one thing behind the debug overlay's switches that needs a machine to ask: the performance readout. |
 | `gamepad_mode.{hpp,cpp}` | 661 | **This console as another one's controller**: the other end of paired_pads.hpp. |
 | `gpu.{hpp,cpp}` | 1477 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
@@ -483,7 +483,7 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 719 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 5230 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 5238 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 383 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 21 | 3DAlpha's menu palette, from platform/ctr/menu.cpp. |
@@ -493,11 +493,11 @@ weight is, not what is important.
 | `network.{hpp,cpp}` | 343 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
 | `paired_pads.{hpp,cpp}` | 589 | **Other Switches as this one's controllers**: the host's end of core/net/pad_link.hpp on the console's own radio (ldn_radio.hpp). |
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
-| `player_view.{hpp,cpp}` | 1639 | **Everything that is one player's**: their game, the world they see, the overlay and the windows over it, and what their controller means to each of them. |
+| `player_view.{hpp,cpp}` | 1642 | **Everything that is one player's**: their game, the world they see, the overlay and the windows over it, and what their controller means to each of them. |
 | `players.{hpp,cpp}` | 223 | **The people at this console**: which controller is whose (`play::PlayerSlots`), who each of them is, and their pictures. |
 | `profile_picture.{hpp,cpp}` | 166 | **An account's picture, ready to draw**, round: the JPEG the system keeps for it, decoded once (libjpeg-turbo) and scaled to the exact pixels of the two sizes the Controllers screen has. |
 | `renderer.{hpp,cpp}` | 2993 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
-| `seat.{hpp,cpp}` | 661 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
+| `seat.{hpp,cpp}` | 685 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
 | `user.{hpp,cpp}` | 446 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
 | `worker.{hpp,cpp}` | 180 | Where each background thread runs on the Switch. |

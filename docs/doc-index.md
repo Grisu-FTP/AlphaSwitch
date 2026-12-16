@@ -94,26 +94,28 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-308 lines, ~5,220 tokens.
+328 lines, ~5,555 tokens.
 
 - **6-16** State
-- **17-45** Split screen (2026-12-16), not on hardware
-- **46-51** Sun, moon and stars (2026-12-16), not on hardware
-- **52-101** Switches as gamepads (2026-12-13), being tried on hardware
-- **102-123** The Controllers screen (2026-12-13), not on hardware
-- **124-133** A guest's save follows their account (2026-12-12)
-- **134-145** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **146-162** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **163-171** AlphaCore `8d1862f`, not run on hardware
-- **172-190** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **191-201** Debug Menu commands (2026-12-10), not on hardware
-- **202-208** Creative reach and tower (2026-12-10), not on hardware
-- **209-220** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **221-246** Controls screen and the mouse (2026-12-11)
-- **247-264** Local multiplayer over LDN (2026-12-11)
-- **265-272** Title override and the per-user files (2026-12-11), not on hardware
-- **273-294** Not checked on hardware: console-to-console play
-- **295-308** Not done
+- **17-47** Split screen (2026-12-16), not on hardware
+- **48-58** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **59-65** The hand slot in the palette (2026-12-16), not on hardware
+- **66-71** Sun, moon and stars (2026-12-16), not on hardware
+- **72-121** Switches as gamepads (2026-12-13), being tried on hardware
+- **122-143** The Controllers screen (2026-12-13), not on hardware
+- **144-153** A guest's save follows their account (2026-12-12)
+- **154-165** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **166-182** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **183-191** AlphaCore `8d1862f`, not run on hardware
+- **192-210** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **211-221** Debug Menu commands (2026-12-10), not on hardware
+- **222-228** Creative reach and tower (2026-12-10), not on hardware
+- **229-240** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **241-266** Controls screen and the mouse (2026-12-11)
+- **267-284** Local multiplayer over LDN (2026-12-11)
+- **285-292** Title override and the per-user files (2026-12-11), not on hardware
+- **293-314** Not checked on hardware: console-to-console play
+- **315-328** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -173,7 +175,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/online-play.md`
 
-533 lines, ~7,538 tokens.
+535 lines, ~7,587 tokens.
 
 - **16-30** Provenance
 - **31-59** Why the console has a key
@@ -192,9 +194,9 @@ grep -n 'geometry shader' docs/*.md   # find which section first
   - **348-360** Joining: a code, and a friend list that is not here yet
 - **361-403** Sharing a world: Import and Export over the internet
 - **404-418** Single player waits for none of it
-- **419-443** A guest's save
-- **444-509** Testing
-- **510-533** Not done
+- **419-445** A guest's save
+- **446-511** Testing
+- **512-535** Not done
 
 ## `docs/packed-worlds.md`
 
@@ -218,7 +220,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/physics-a1.1.2.md`
 
-1,101 lines, ~17,488 tokens.
+1,108 lines, ~17,629 tokens.
 
 - **13-27** The classes
 - **28-50** Fields
@@ -260,9 +262,9 @@ grep -n 'geometry shader' docs/*.md   # find which section first
   - **987-1014** Breaking a block — `nj`
   - **1015-1025** Wearing things out — `ItemStack`'s method
   - **1026-1044** The HUD — `GuiIngame`'s method
-  - **1045-1071** The container screens — a method of another original class
-  - **1072-1086** The furnace — `TileEntityFurnace`'s method
-- **1087-1101** What is not derived yet
+  - **1045-1078** The container screens — a method of another original class
+  - **1079-1093** The furnace — `TileEntityFurnace`'s method
+- **1094-1108** What is not derived yet
 
 ## `docs/porting-to-other-versions.md`
 
@@ -322,7 +324,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-235 lines, ~4,644 tokens.
+239 lines, ~4,741 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-47** Module map: `platform/cafe` → `platform/switch`
@@ -330,10 +332,10 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **57-66** Switch 2 display (found on hardware, 2026-11-21)
 - **67-76** Per-player options
 - **77-110** Controllers and players
-- **111-133** Split screen
-- **134-161** Local wireless
-- **162-225** Consoles as gamepads
-- **226-235** Not done / not verified
+- **111-135** Split screen
+- **136-163** Local wireless
+- **164-229** Consoles as gamepads
+- **230-239** Not done / not verified
 
 ## `docs/task-map.md`
 

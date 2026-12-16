@@ -33,12 +33,12 @@ public:
         Choosing,  // who they are
         Loading,   // the ground they stand on is on its way
         Playing,
-        Menu,      // +: back to the game, or out of it
+        Menu,      // +: back to the game, the world's gamemode, or out of it
         Dead,
         Message,   // it did not work, or it is over: why, until they have read it
     };
     // What `App` is to do after a frame's buttons.
-    enum class Want { Nothing, Enter, Leave };
+    enum class Want { Nothing, Enter, Leave, NextGamemode };
 
     // `player` counts from 0, so the first of these is 1. `view` is the renderer's.
     Seat(int player, int view, Players& players, audio::SoundEngine* sound)
@@ -78,6 +78,9 @@ public:
     int guestSeat = -1;     // `GuestPlay::addSeat`
     std::unique_ptr<net::ClientSession> session;
     std::string serverName;  // ...and who they are on it
+    // The world is this console's, and its gamemode anybody's here to change. Another host's
+    // or a server's is not.
+    bool ownWorld = false;
 
     // Into the world behind `channel`, `distance` chunks far. `own` is this port at the
     // other end, which knows the packets protocol 2 has not. `skin` is a page, or empty.
@@ -122,6 +125,7 @@ private:
 
     void show(State state);
     void listPeople();
+    std::string gamemodeRow() const;
     // The rows' places on their part, `first` the topmost there is room for.
     gui::MenuRect rowRect(int row) const;
     int rowsShown() const;

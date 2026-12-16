@@ -34,6 +34,7 @@ constexpr float kRepeatInterval = 0.12f;
 constexpr int kGroundGraceFrames = 300;
 
 constexpr int kMenuBack = 0;  // the first row of `State::Menu` and `State::Dead`
+constexpr int kMenuGamemode = 1;  // of `State::Menu`, in a world of this console's
 
 }  // namespace
 
@@ -49,6 +50,9 @@ void Seat::show(State state)
         break;
     case State::Menu:
         rows_ = {Row("Back to Game"), Row("Leave")};
+        if (ownWorld) {
+            rows_.insert(rows_.begin() + kMenuGamemode, Row(gamemodeRow()));
+        }
         break;
     case State::Dead:
         rows_ = {Row("Respawn"), Row("Leave")};
@@ -60,6 +64,11 @@ void Seat::show(State state)
     case State::Playing:
         break;
     }
+}
+
+std::string Seat::gamemodeRow() const
+{
+    return std::string("Gamemode: ") + settings::gamemodeLabel(view_.rules->gamemode);
 }
 
 void Seat::chooseUser()
@@ -180,7 +189,15 @@ void Seat::applyRules()
     if (view_.game == nullptr) {
         return;
     }
+    // Somebody else may have changed it: a window that is open here goes while there
+    // is still a body for what it holds to fall from.
+    if (view_.rules->gamemode == settings::Gamemode::Spectator) {
+        view_.closeScreens();
+    }
     view_.game->setRules(view_.rules->gamemode, view_.rules->difficulty);
+    if (state_ == State::Menu && ownWorld) {
+        rows_[kMenuGamemode].label = gamemodeRow();
+    }
     if (tick::TickWorld* tick = view_.world.streamer->worldTick()) {
         tick->setImprovedFencePlacement(view_.rules->improvedFencePlacement);
         tick->setImprovedSlabPlacement(view_.rules->improvedSlabPlacement);
@@ -310,6 +327,9 @@ Seat::Want Seat::accept()
         user_ = row.who;
         return Want::Enter;
     case State::Menu:
+        if (ownWorld && cursor_ == kMenuGamemode) {
+            return Want::NextGamemode;
+        }
         if (cursor_ != kMenuBack) {
             return Want::Leave;
         }

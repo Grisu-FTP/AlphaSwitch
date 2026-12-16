@@ -189,6 +189,7 @@ void CreativeScreen::open()
     drawn_ = false;
     pointerShown_ = false;
     stick_.reset();
+    turn_.reset();
     marked_ = true;
     fingerOnly_ = false;
 }
@@ -271,12 +272,34 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
         ++serial_;
     };
 
-    if (input.pageStep != 0) {
-        goToPage(cursor_.page + input.pageStep);
+    int pageStep = input.pageStep;
+    int handStep = input.handStep;
+    if (input.fingerOnly) {
+        turn_.reset();  // the stick is the player's, and may be held when it comes back
+    } else {
+        switch (turn_.step(input.turnX, input.turnY, input.dt)) {
+        case gui::StickStep::Left:
+            handStep = -1;
+            break;
+        case gui::StickStep::Right:
+            handStep = 1;
+            break;
+        case gui::StickStep::Up:
+            pageStep = -1;
+            break;
+        case gui::StickStep::Down:
+            pageStep = 1;
+            break;
+        case gui::StickStep::None:
+            break;
+        }
     }
-    if (input.handStep != 0) {
+    if (pageStep != 0) {
+        goToPage(cursor_.page + pageStep);
+    }
+    if (handStep != 0) {
         const int n = gui::kCreativeColumns;
-        inventory.selected = ((inventory.selected + input.handStep) % n + n) % n;
+        inventory.selected = ((inventory.selected + handStep) % n + n) % n;
         ++serial_;
     }
 
@@ -289,7 +312,9 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
     if (input.touched) {
         pointerShown_ = false;
         stick_.reset();
-        marked_ = gui::creativeCellAt(input.touchX, input.touchY) >= 0;
+        // A tap on the hand picks a slot and is not a place for the cursor.
+        const int cell = gui::creativeCellAt(input.touchX, input.touchY);
+        marked_ = cell >= gui::kCreativePerPage ? marked_ : cell >= 0;
     } else if (input.stepX != 0 || input.stepY != 0) {
         pointerShown_ = false;
         stick_.reset();
@@ -321,13 +346,15 @@ bool CreativeScreen::update(const CreativeInput& input, item::Inventory& invento
             goToPage(cursor_.page + arrow);
         } else {
             const int cell = gui::creativeCellAt(input.touchX, input.touchY);
-            if (cell >= 0) {
+            if (cell >= gui::kCreativePerPage) {
+                // **The hand: the slot a take lands in.** The cursor stays where it
+                // was, because A on a hand cell empties it, and the next press
+                // after picking a slot is an A that should fill it.
+                inventory.selected = cell - gui::kCreativePerPage;
+                ++serial_;
+            } else if (cell >= 0) {
                 cursor_.cell = cell;
-                // The hand: the touch only moves the cursor. Emptying is A, which
-                // a finger cannot press by accident.
-                if (cell < gui::kCreativePerPage) {
-                    takeHere();
-                }
+                takeHere();
             }
         }
     }
@@ -548,7 +575,7 @@ void CreativeScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& s
     }
 
     // **The slot the hand is holding**, which is not the cursor's and moves
-    // only with L / R: the hotbar's own selection box, so it reads as the same
+    // only when it is picked: the hotbar's own selection box, so it reads as the same
     // thing it is in the world. The cursor keeps its bright wash, below. `GuiIngame`'s field draws it 4 px out of the
     // icon on each side, 24 x 24: the whole
     // sprite, where the HUD's copy of it stops two rows short.

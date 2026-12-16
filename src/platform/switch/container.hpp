@@ -117,7 +117,7 @@ public:
 
     // `lo`. The cursor starts on the first slot of the hand, which is where
     // the player was already looking.
-    void openInventory();
+    void openInventory(const item::Inventory& inventory);
 
     // **The three screens a block opens** -- `hx` the workbench, `id` the
     // furnace and `ea` a chest, named by `TickWorld::ContainerKind` because that

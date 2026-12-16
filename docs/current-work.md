@@ -42,6 +42,26 @@ NROs build. To check:
 * Chests, signs, dying, skins, sound from either player's side; a pack kept after leaving and after closing
   the world. Pausing as Player 1 while another plays on.
 * In a Local or internet session, as host and as guest, and on a Java server.
+* The Gamemode row in Player 2 to 4's `+` menu, and World Settings in a host's pause menu (five rows there:
+  do they fit in the hand?). Into Spectator while somebody else has a chest open, or is in Game Over.
+
+## The 2×2 grid keeps its items (2026-12-16), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** a1.1.2's bug, checked in the jar: `physics-a1.1.2.md`, *The
+container screens*. Host tests pass and both NROs build. **`ContainerSession::openInventory` now takes the
+inventory**: AlphaU (`cafe/container.cpp`) and 3DAlpha (`ctr/overlay.cpp`) need that argument when they move
+their submodule. To check:
+
+* Items left in the grid are there after closing the inventory, after leaving the world and loading it, and
+  for a guest and Players 2 to 4 after coming back. A workbench still drops its own.
+* Dying with something in it: it is gone after the respawn, and not on the ground.
+
+## The hand slot in the palette (2026-12-16), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`** (`gui::FirmStick`). L and R are the tabs' on a gamepad's second
+screen, so the right stick picks the slot there: `switch-port.md`, *Dual Screen*. To check: one push is one
+slot, also when the palette is opened with the stick still held from looking; the hint beside the tabs fits;
+a tap on a hand slot picks it, and A after it fills it.
 
 ## Sun, moon and stars (2026-12-16), not on hardware
 

@@ -127,7 +127,12 @@ jobs:
     runs-on: ubuntu-latest
     # devkitA64, libnx, switch-tools, switch-cmake and the Switch portlibs all
     # come with the image; Debian underneath supplies python3, cmake and gcc.
-    container: devkitpro/devkita64:latest
+    #
+    # Pulled through Google's public Docker Hub mirror: Docker Hub itself refuses
+    # Actions runners at times (429, or "incorrect username or password" though
+    # nothing here logs in), which fails the job before its first step. It is the
+    # same image; `devkitpro/devkita64:latest` is the direct name.
+    container: mirror.gcr.io/devkitpro/devkita64:latest
     defaults:
       run:
         shell: bash

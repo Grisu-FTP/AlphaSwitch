@@ -24,7 +24,7 @@ void Players::init(io::FileSystem& fs)
     known_.push_back(std::move(first));
 }
 
-void Players::update(int playerCount)
+void Players::update(int playerCount, u32 playing)
 {
     slots_.setPlayerCount(playerCount);
     play::PadInfo pads[kPadCount];
@@ -34,7 +34,7 @@ void Players::update(int playerCount)
     }
     for (int i = 0; i < count; ++i) {
         const int id = pads[i].id;
-        if (inputPressed(id) && slots_.pressed(id)) {
+        if ((playing >> id & 1u) == 0 && inputPressed(id) && slots_.pressed(id)) {
             logPrintf("players: pad %d is player 1 now", id);
             claimedPad_ = id;
         }

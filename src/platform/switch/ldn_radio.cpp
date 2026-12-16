@@ -47,6 +47,8 @@ constexpr Result kWrongTitle = MAKERESULT(203, 97);
 // gamepads. Who may be what is each use's own business, above this.
 constexpr int kLdnNodes = 8;
 constexpr int kMaxPlayers = 1 + net::link::kMaxGuests;
+// What the console is sure to allow beside a local network (seen on hardware).
+constexpr int kControllersBesideRadio = 2;
 constexpr int kMaxNetworks = 0x18; // the most one scan returns
 
 // `LdnNodeLatestUpdate::state_change`: 1 arrived, 2 left, 3 left and arrived.
@@ -63,6 +65,19 @@ std::string radioError(const char* what, Result rc)
     std::snprintf(text, sizeof(text), "%s (%04u-%04u)", what, 2000u + unsigned(R_MODULE(rc)),
                   unsigned(R_DESCRIPTION(rc)));
     return text;
+}
+
+// **How many wireless controllers are on**, as the console counts them: a pair of
+// Joy-Cons is two, and those on its rails are none. One on a cable is counted too,
+// which a "may" in the sentence below allows for.
+int wirelessControllers()
+{
+    int count = 0;
+    for (int id = HidNpadIdType_No1; id <= HidNpadIdType_No8; ++id) {
+        const u32 style = hidGetNpadStyleSet(HidNpadIdType(id));
+        count += (style & HidNpadStyleTag_NpadJoyDual) != 0 ? 2 : style != 0 ? 1 : 0;
+    }
+    return count;
 }
 
 // The title this process runs as: ours for an NSP, the one that was started
@@ -164,7 +179,14 @@ struct LdnRadio::Impl {
     bool fail(const char* what, const char* call, Result rc)
     {
         error = radioError(what, rc);
-        logPrintf("local: %s failed: 0x%x", call, unsigned(rc));
+        const int controllers = wirelessControllers();
+        if (controllers > kControllersBesideRadio && rc != kWrongTitle) {
+            // Bluetooth and the local network share the antenna.
+            error += " Too many wireless controllers may be on: leave two, and a pair of "
+                     "Joy-Cons is two.";
+        }
+        logPrintf("local: %s failed: 0x%x, with %d wireless controllers", call, unsigned(rc),
+                  controllers);
         return false;
     }
 
@@ -180,6 +202,13 @@ struct LdnRadio::Impl {
             return fail("Local wireless could not start.", "ldnInitialize", rc);
         }
         ldnUp = true;
+        // **More than two controllers beside the network.** LDN picks the mode Bluetooth
+        // runs in from this, and only before anything is opened. Both ends ask: each has
+        // its own controllers. Without it (before 5.0.0) the network still works.
+        const Result free =
+            ldnSetWirelessControllerRestriction(LdnWirelessControllerRestriction_Disabled);
+        logPrintf("local: wireless controller restriction off: 0x%x, %d controllers on",
+                  unsigned(free), wirelessControllers());
         return true;
     }
 

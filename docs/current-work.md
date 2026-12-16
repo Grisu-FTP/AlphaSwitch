@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-13. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-16. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -13,6 +13,41 @@ Last verified: 2026-12-13. A compact handoff, not a substitute for inspecting th
   overshooting their stops).
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## Split screen (2026-12-16), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** How it works: `switch-port.md`, *Split screen*. Host tests
+pass (layouts, popup, an extra player's whole stay with their save, over a link that loses datagrams) and both
+NROs build. To check:
+
+* Opening a world spawns Player 1 only, with other controllers connected and assigned. `+`, the popup, `+`
+  again; the popup goes by itself.
+* 2, 3 and 4 docked, 2 in the hand, both layouts; Players 1 and 3 alone have a half each. Leaving and joining
+  lay the screen out again. Docking and undocking with three in.
+* A paired Switch in Gamepad Only, as Player 1 and as another: the rest have the whole television.
+* **The inventory in a part**: the figure, the pointer and a held stack are in the right place, also with two
+  open at once (the figure's pass used to reset the viewport). The pause and game-over menus in half a
+  handheld screen.
+* Second round (2026-12-16), after a first try on consoles:
+  * More than two wireless controllers with a paired Switch or a Local world, on both ends. The log has
+    `local: wireless controller restriction off: 0x0, N controllers on`. If it still stops at two, the limit
+    is the console's, and a network of four instead of `kLdnNodes` (8) is the next thing to try.
+  * Player 1 sees the others in a single-player world, with skins and names, and can hit them
+    (`Game::setHost` in the middle of a game used not to reach the scene).
+  * Player 2 to 4's compass has its face, in the hotbar and the windows.
+  * Dual Screen as Player 2 to 4: the sticks walk and the map stays; `-` takes the buttons and gives them
+    back; tabs, X, B, L/R, touch and chests as for Player 1. Their `+` menu is on both screens.
+* Frame rate and memory with 2 to 4, on both consoles and in applet mode: `seat:` lines in the log. The
+  distances (`kSeatDistance`, 8 and 6) are guesses.
+* Chests, signs, dying, skins, sound from either player's side; a pack kept after leaving and after closing
+  the world. Pausing as Player 1 while another plays on.
+* In a Local or internet session, as host and as guest, and on a Java server.
+
+## Sun, moon and stars (2026-12-16), not on hardware
+
+`Renderer::drawCelestial`, between the two sky planes (`shaders/celestial.*`); the order and state are
+`renderSky`'s, checked against the jar. AlphaU has the same pass, checked in Cemu. To check: they rise, set and hide behind
+terrain, also in split screen and on a gamepad.
 
 ## Switches as gamepads (2026-12-13), being tried on hardware
 
@@ -69,8 +104,7 @@ To check, with a Switch 1 as host and as gamepad (both consoles need this build;
 **Uncommitted, here and in `AlphaCore/`.** Host tests pass, both NROs build with and without
 libjpeg-turbo, and the screen was looked at as rendered on a PC. How it works: `switch-port.md`,
 *Controllers and players*. Core gained `play/player_slots`, `play/player_profile`,
-`gui/controller_menu` and `gui/pixel_art`. A second player in a world is not
-there yet: the others' options, skin and identity are loaded and unused.
+`gui/controller_menu` and `gui/pixel_art`.
 
 **To check, on both consoles** (`pad N:` and `players:` lines in the log say what was seen):
 

@@ -53,6 +53,8 @@ struct PadStatus {
     bool touched = false;
     int touchX = 0;
     int touchY = 0;
+    // ...and it is that of the console this pad is (paired_pads.hpp), not of this one.
+    bool ownTouch = false;
 };
 
 inline constexpr int kTouchWidth = 1280;

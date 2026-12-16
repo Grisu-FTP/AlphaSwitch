@@ -56,7 +56,7 @@ public:
     void playSamplePanned(audio::SampleId id, float gain, float pitch, float pan) override;
     void playSampleAt(audio::SampleId id, float pitch, float volume, float soundVolume, double x,
                       double y, double z, float gain0, float pan0) override;
-    void setListener(double x, double y, double z, float yawDegrees) override;
+    void setListeners(const audio::Listener* listeners, int count) override;
 
     void update() override {}
 
@@ -80,8 +80,8 @@ private:
         float volume = 0.0f, soundVolume = 0.0f;
         double sx = 0.0, sy = 0.0, sz = 0.0;
     };
-    double listenerX_ = 0.0, listenerY_ = 0.0, listenerZ_ = 0.0;
-    float listenerYaw_ = 0.0f;  // guarded by voiceMutex_
+    audio::Listener listeners_[audio::kMaxListeners];  // guarded by voiceMutex_, as the count
+    int listenerCount_ = 1;
 
     static void mixerEntry(void* self) { static_cast<AudioOutBackend*>(self)->runMixer(); }
     static void musicEntry(void* self) { static_cast<AudioOutBackend*>(self)->runMusic(); }

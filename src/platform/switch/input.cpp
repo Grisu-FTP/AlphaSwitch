@@ -298,6 +298,7 @@ void inputRead(int pad, PadStatus* out)
     if (const PadStatus* status = paired(pad)) {
         *out = *status;
         if (out->touched) {
+            out->ownTouch = true;
             return;
         }
     } else if (onConsole(pad)) {

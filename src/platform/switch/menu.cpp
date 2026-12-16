@@ -42,6 +42,11 @@ constexpr int kButtonWidth = 220;
 constexpr int kMenuButtonHeight = 26;
 constexpr int kRowHeight = 22;
 constexpr int kRowPitch = 27;
+// **Less height than this is a part of a split screen**: the pause menu's headings move
+// together there, so that all of its buttons still stand under them.
+constexpr int kShortScreen = 232;
+// The game-over screen's buttons stay clear of the score above them.
+constexpr int kGameOverRowsTop = 86;
 constexpr int kGroupGap = 8;
 constexpr int kSettingsWidth = 260;
 constexpr int kSettingsValueX = 130;
@@ -116,6 +121,7 @@ enum : int {
     kOptBack,
     kOptMisc,
     kOptGraphics,
+    kOptSplitLayout,
 
     kMiscVersion = 1700,
     kMiscBack,
@@ -788,6 +794,9 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
 #endif
         value(kOptGuiScale, "GUI scale", guiScaleLabel());
         value(kOptTvBorder, "Screen border", tvBorderLabel());
+        value(kOptSplitLayout, "Split screen",
+              settings_->splitLayout == settings::SplitLayout::SideBySide ? "Side by side"
+                                                                          : "Top and bottom");
         value(kGfxBobbing, "View bobbing", settings_->viewBobbing ? "ON" : "OFF", true, 1);
         value(kGfxShadows, "Entity shadows", settings_->entityShadows ? "ON" : "OFF", true, 1);
         value(kGfxClouds, "Clouds", settings_->clouds ? "ON" : "OFF", true, 1);
@@ -1174,6 +1183,10 @@ std::string Menu::explainRow(int id) const
         return "Keeps the edges of the screen clear.\n\xC2\xA7\x37"
                "Raise it if the hotbar runs off the bottom:\n\xC2\xA7\x37"
                "some televisions crop the picture. Handheld never does.";
+    case kOptSplitLayout:
+        return "Which way the screen is halved when others join with +.\n\xC2\xA7\x37"
+               "Of three players the first keeps a half, and the\n\xC2\xA7\x37"
+               "others get a quarter each.";
     case kOptTvRenderHeight:
 #ifdef __SWITCH2__
         return "How sharp the world is drawn on the television.\n\xC2\xA7\x37"
@@ -1696,6 +1709,7 @@ bool Menu::stepsValue(int id)
     case kCtlMouseSensitivity:
     case kOptGuiScale:
     case kOptTvBorder:
+    case kOptSplitLayout:
     case kOptTvRenderHeight:
     case kOptFpsLimit:
     case kOptHandheldRenderHeight:
@@ -2777,6 +2791,12 @@ MenuResult Menu::activate(int id, int step)
         saveSettings();
         return MenuResult::SettingsChanged;
     }
+    case kOptSplitLayout:
+        settings_->splitLayout = settings_->splitLayout == settings::SplitLayout::TopBottom
+                                     ? settings::SplitLayout::SideBySide
+                                     : settings::SplitLayout::TopBottom;
+        saveSettings();
+        return MenuResult::SettingsChanged;
     case kOptTvBorder: {
         // Two percent a step, and it stops at both ends rather than wrapping:
         // a player who has just found the edge of their picture is adjusting
@@ -3246,8 +3266,10 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
     // middle, because the middle is where the server's reason is written and a
     // long one would run under it.
     *top = shown() == Screen::Title        ? 100
-           : shown() == Screen::Pause      ? 80
+           : shown() == Screen::Pause      ? (height < kShortScreen ? 40 : 80)
            : shown() == Screen::NetMode    ? 64
+           : shown() == Screen::GameOver
+               ? std::max(kGameOverRowsTop, height / 2 - int(list.size()) * *pitch / 2)
            : shown() == Screen::Disconnected ? height - 56
            : buttons                       ? height / 2 - int(list.size()) * *pitch / 2
                                            : kRowsTop;
@@ -3852,9 +3874,10 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     case Screen::DebugSpawn:
         gui.centredText(list, w / 2, 16, "Spawn Mob", kInk);
         break;
-    case Screen::Pause:
-        gui.centredText(list, w / 2, 30, "Game menu", kInk);
-        gui.clippedText(list, 40, 56, liveName_, w - 80, kInkDim);
+    case Screen::Pause: {
+        const bool tight = h < kShortScreen;
+        gui.centredText(list, w / 2, tight ? 8 : 30, "Game menu", kInk);
+        gui.clippedText(list, 40, tight ? 19 : 56, liveName_, w - 80, kInkDim);
         if (multiplayer_) {
             // **The code that got everyone here, still on screen.** Once the
             // lobby closes it is nowhere else, and a host who forgets it has no
@@ -3865,11 +3888,14 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
                 code = joinCode_;
             }
             if (!code.empty()) {
-                gui.centredText(list, w / 2, 68, "Join code: " + code, kInkDim);
+                gui.centredText(list, w / 2, tight ? 29 : 68, "Join code: " + code, kInkDim);
             }
         }
-        gui.centredText(list, w / 2, h - 24, "Exiting saves the world.", kInkDim);
+        if (!tight) {
+            gui.centredText(list, w / 2, h - 24, "Exiting saves the world.", kInkDim);
+        }
         break;
+    }
     case Screen::GameOver:
         gui.centredText(list, w / 2, 40, "Game over!", kInk, true, 2);
         gui.centredText(list, w / 2, 70, "Score: " + std::to_string(score_), kInk);

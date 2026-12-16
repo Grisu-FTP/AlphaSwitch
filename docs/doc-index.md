@@ -94,24 +94,26 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-274 lines, ~4,628 tokens.
+308 lines, ~5,220 tokens.
 
 - **6-16** State
-- **17-66** Switches as gamepads (2026-12-13), being tried on hardware
-- **67-89** The Controllers screen (2026-12-13), not on hardware
-- **90-99** A guest's save follows their account (2026-12-12)
-- **100-111** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **112-128** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **129-137** AlphaCore `8d1862f`, not run on hardware
-- **138-156** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **157-167** Debug Menu commands (2026-12-10), not on hardware
-- **168-174** Creative reach and tower (2026-12-10), not on hardware
-- **175-186** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **187-212** Controls screen and the mouse (2026-12-11)
-- **213-230** Local multiplayer over LDN (2026-12-11)
-- **231-238** Title override and the per-user files (2026-12-11), not on hardware
-- **239-260** Not checked on hardware: console-to-console play
-- **261-274** Not done
+- **17-45** Split screen (2026-12-16), not on hardware
+- **46-51** Sun, moon and stars (2026-12-16), not on hardware
+- **52-101** Switches as gamepads (2026-12-13), being tried on hardware
+- **102-123** The Controllers screen (2026-12-13), not on hardware
+- **124-133** A guest's save follows their account (2026-12-12)
+- **134-145** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **146-162** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **163-171** AlphaCore `8d1862f`, not run on hardware
+- **172-190** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **191-201** Debug Menu commands (2026-12-10), not on hardware
+- **202-208** Creative reach and tower (2026-12-10), not on hardware
+- **209-220** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **221-246** Controls screen and the mouse (2026-12-11)
+- **247-264** Local multiplayer over LDN (2026-12-11)
+- **265-272** Title override and the per-user files (2026-12-11), not on hardware
+- **273-294** Not checked on hardware: console-to-console play
+- **295-308** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -320,17 +322,18 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-208 lines, ~4,077 tokens.
+235 lines, ~4,644 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-47** Module map: `platform/cafe` → `platform/switch`
 - **48-56** The one-display arrangement
 - **57-66** Switch 2 display (found on hardware, 2026-11-21)
 - **67-76** Per-player options
-- **77-111** Controllers and players
-- **112-135** Local wireless
-- **136-198** Consoles as gamepads
-- **199-208** Not done / not verified
+- **77-110** Controllers and players
+- **111-133** Split screen
+- **134-161** Local wireless
+- **162-225** Consoles as gamepads
+- **226-235** Not done / not verified
 
 ## `docs/task-map.md`
 

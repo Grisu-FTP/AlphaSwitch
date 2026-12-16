@@ -1283,6 +1283,11 @@ void MenuPreview::bindPipeline(const PreviewView& view)
     // so a clear here is the whole of the depth this screen ever uses, and the
     // menu that was drawn before it keeps its colour.
     gfx::bindWindow();
+    if (view.wholeHeight > 0) {
+        // Left like this: what is drawn over the figure belongs to the same part.
+        gfx::viewport(view.windowX, view.wholeHeight - view.windowY - view.windowHeight,
+                      view.windowWidth, view.windowHeight);
+    }
     gfx::depthRange(0.0f, 1.0f);
     gfx::clearDepth();
 
@@ -1307,7 +1312,6 @@ void MenuPreview::bindPipeline(const PreviewView& view)
     if (sLightmap_ >= 0 && lightmap_.valid()) {
         gfx::bindTexture(sLightmap_, lightmap_.id(), Sampler::Nearest);
     }
-    (void)view;
 }
 
 void MenuPreview::setView(const PreviewView& view, float yaw, float pitch, float pixelsPerBlock,
@@ -1454,8 +1458,9 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
     const int ww = view.windowWidth > 0 ? view.windowWidth : view.deviceWidth;
     const int wh = view.windowHeight > 0 ? view.windowHeight : view.deviceHeight;
     const int left = sx * ww / view.deviceWidth, top = sy * wh / view.deviceHeight;
-    gfx::scissor(left, top, ex * ww / view.deviceWidth - left,
-                 ey * wh / view.deviceHeight - top, wh);
+    gfx::scissor(view.windowX + left, view.windowY + top, ex * ww / view.deviceWidth - left,
+                 ey * wh / view.deviceHeight - top,
+                 view.wholeHeight > 0 ? view.wholeHeight : wh);
     setView(view, yaw, pitch, pixelsPerBlock, footX, footY, 0.0f, 0.0f, 0.0f, 2.0f,
             float(mesh::kDetailUnitsPerBlock));
     drawVertices(playerVertices_, u32(playerParity_ * perParity), u32(count), sheet);

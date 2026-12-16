@@ -136,13 +136,19 @@ void destroyProgram(Program* program);
 GLint uniformOf(const Program& program, const char* name);
 
 // A vertex buffer the CPU writes into and the GPU draws from, in two parities so
-// the buffer the GPU may still be reading is never the one being written.
+// the buffer the GPU may still be reading is never the one being written. A buffer
+// written several times a frame, once for every view of a split screen, has two for
+// each (`ensureCopies`).
 class VertexStore {
 public:
     ~VertexStore() { destroy(); }
 
+    static constexpr int kMaxCopies = 8;
+
     bool create(usize bytes);
     void destroy();
+    // More of them, kept from then on. False without the memory: those there were stay.
+    bool ensureCopies(int copies);
 
     void* data(int parity) const { return cpu_[parity]; }
     GLuint buffer(int parity) const { return gl_[parity]; }
@@ -151,8 +157,11 @@ public:
     bool valid() const { return cpu_[0] != nullptr; }
 
 private:
-    void* cpu_[2] = {nullptr, nullptr};
-    GLuint gl_[2] = {0, 0};
+    bool add(int copy, usize bytes);
+
+    void* cpu_[kMaxCopies] = {};
+    GLuint gl_[kMaxCopies] = {};
+    int copies_ = 0;
     usize bytes_ = 0;
 };
 

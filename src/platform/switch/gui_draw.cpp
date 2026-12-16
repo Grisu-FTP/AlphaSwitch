@@ -17,8 +17,8 @@ namespace {
 
 constexpr int kUnits = render::kHudUnitsPerPixel;
 // Every quad on both screens in one frame: a full menu with its tiled
-// background is a few hundred; text is a quad a glyph.
-constexpr int kMaxVertices = 20480;
+// background is a few hundred; text is a quad a glyph. Twice that for a split screen.
+constexpr int kMaxVertices = 40960;
 
 void setColour(mesh::DetailVertex* v, u32 argb)
 {
@@ -121,6 +121,26 @@ void GuiDraw::open(List* list, int screenWidth, int screenHeight, int borderPerc
     // between a sharp font and a nearly sharp one.
     list->originX = (screenWidth - list->width * list->scale) / 2;
     list->originY = (screenHeight - list->height * list->scale) / 2;
+}
+
+void GuiDraw::openPane(List* list, const play::Pane& pane, int windowWidth, int windowHeight,
+                       int borderPercent, int scalePercent)
+{
+    list->batches.clear();
+    list->deviceWidth = pane.width;
+    list->deviceHeight = pane.height;
+    list->scale = gui::paneGuiScale(pane.width, pane.height, scalePercent);
+    const int border = std::max(0, std::min(settings::kMaxTvBorder, borderPercent));
+    const int marginX = windowWidth * border / 100, marginY = windowHeight * border / 100;
+    const int left = pane.x == 0 ? marginX : 0;
+    const int right = pane.x + pane.width >= windowWidth ? marginX : 0;
+    const int top = pane.y == 0 ? marginY : 0;
+    const int bottom = pane.y + pane.height >= windowHeight ? marginY : 0;
+    const int wide = pane.width - left - right, tall = pane.height - top - bottom;
+    list->width = wide / list->scale;
+    list->height = tall / list->scale;
+    list->originX = left + (wide - list->width * list->scale) / 2;
+    list->originY = top + (tall - list->height * list->scale) / 2;
 }
 
 mesh::DetailVertex* GuiDraw::reserve(List* list, const Texture* texture, Blend blend, int vertices)

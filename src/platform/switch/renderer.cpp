@@ -226,6 +226,8 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         || !loadPipeline(&detail_, shaders::kDetailVert, shaders::kDetailFrag,
                          VertexLayout::Detail, "detail")
         || !loadPipeline(&sky_, shaders::kSkyVert, shaders::kSkyFrag, VertexLayout::Detail, "sky")
+        || !loadPipeline(&celestial_, shaders::kCelestialVert, shaders::kCelestialFrag,
+                         VertexLayout::Detail, "celestial")
         || !loadPipeline(&outline_, shaders::kOutlineVert, shaders::kOutlineFrag,
                          VertexLayout::Line, "outline")
         || !loadPipeline(&blit_, shaders::kBlitVert, shaders::kBlitFrag, VertexLayout::Detail,
@@ -268,12 +270,12 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
 
     // 16 x 16: block light across, sky light down.
     if (!lightmap_.create(16, 16)
-        || !items_.create(texture::kAtlasEdge, texture::kAtlasEdge, Texture::Tiling::Tiled)
+        || !items_[0].create(texture::kAtlasEdge, texture::kAtlasEdge, Texture::Tiling::Tiled)
         // The three sheets only the entity passes sample, and the font a sign's
         // text comes off. All four are made here and filled by `applyPack`; a
         // pack that supplies none of them leaves them empty and the passes that
         // need them draw nothing, which is the same bargain the item sheet takes.
-        || !entity_.create(texture::kEntitySheetWidth, texture::kEntitySheetHeight,
+        || !entity_[0].create(texture::kEntitySheetWidth, texture::kEntitySheetHeight,
                            Texture::Tiling::Tiled)
         || !art_.create(texture::kAtlasEdge, texture::kAtlasEdge, Texture::Tiling::Tiled)
         || !armour_.create(texture::kArmourSheetEdge, texture::kArmourSheetEdge,
@@ -483,7 +485,8 @@ bool Renderer::setItemsTile(int tile, const u8* texels)
     // drawn on; the GUI consumers keep their own copies and are patched
     // separately.
     return hasItemSheet_
-           && writeSheetTile(&items_, &itemsDirtyFirst_, &itemsDirtyLast_, tile, texels, 1);
+           && writeSheetTile(&items_[view_], &itemsDirtyFirst_[view_], &itemsDirtyLast_[view_],
+                             tile, texels, 1);
 }
 
 void Renderer::setCubeSlotTile(int tile, const u8* texels)
@@ -514,19 +517,25 @@ void Renderer::setCubeSlotTile(int tile, const u8* texels)
 
 bool Renderer::setItemSheet(const std::vector<u8>& itemsRgba)
 {
-    hasItemSheet_ = itemsRgba.size() == texture::kAtlasBytes && items_.valid();
+    hasItemSheet_ = itemsRgba.size() == texture::kAtlasBytes && items_[0].valid();
     if (hasItemSheet_) {
-        items_.upload(itemsRgba.data());
-        itemsDirtyFirst_ = itemsDirtyLast_ = -1;
+        packItems_ = itemsRgba;
+        for (int view = 0; view < views_; ++view) {
+            items_[view].upload(itemsRgba.data());
+            itemsDirtyFirst_[view] = itemsDirtyLast_[view] = -1;
+        }
     }
     return hasItemSheet_;
 }
 
 bool Renderer::setEntitySheet(const std::vector<u8>& entityRgba)
 {
-    hasEntitySheet_ = entityRgba.size() == texture::kEntitySheetBytes && entity_.valid();
+    hasEntitySheet_ = entityRgba.size() == texture::kEntitySheetBytes && entity_[0].valid();
     if (hasEntitySheet_) {
-        entity_.upload(entityRgba.data());
+        packEntity_ = entityRgba;
+        for (int view = 0; view < views_; ++view) {
+            entity_[view].upload(entityRgba.data());
+        }
         // The whole sheet was just replaced, remote skins and all: every slot is
         // owed to it again.
         forgetPlayerSkins();
@@ -534,13 +543,43 @@ bool Renderer::setEntitySheet(const std::vector<u8>& entityRgba)
     return hasEntitySheet_;
 }
 
+bool Renderer::ensureViews(int count)
+{
+    count = count < kMaxViews ? count : kMaxViews;
+    for (int view = views_; view < count; ++view) {
+        if (!items_[view].create(texture::kAtlasEdge, texture::kAtlasEdge, Texture::Tiling::Tiled)
+            || !entity_[view].create(texture::kEntitySheetWidth, texture::kEntitySheetHeight,
+                                     Texture::Tiling::Tiled)) {
+            logPrintf("renderer: no room for the sheets of view %d", view);
+            return false;
+        }
+        for (Scratch* b : frameBuffers()) {
+            if (!b->ensureCopies(2 * (view + 1))) {
+                logPrintf("renderer: no room for the buffers of view %d", view);
+                return false;
+            }
+        }
+        if (hasItemSheet_) {
+            items_[view].upload(packItems_.data());
+        }
+        if (hasEntitySheet_) {
+            entity_[view].upload(packEntity_.data());
+        }
+        for (u32& revision : skinRevision_[view]) {
+            revision = ~u32(0);
+        }
+        views_ = view + 1;
+    }
+    return views_ >= count;
+}
+
 void Renderer::syncPlayerSkins(const net::PlayerSkins& skins)
 {
-    if (!hasEntitySheet_ || !entity_.valid()) {
+    if (!hasEntitySheet_ || !entity_[view_].valid()) {
         return;
     }
     for (int slot = 0; slot < net::PlayerSkins::kSlots; ++slot) {
-        if (skinRevision_[slot] == skins.revision(slot)) {
+        if (skinRevision_[view_][slot] == skins.revision(slot)) {
             continue;
         }
         int x0 = 0;
@@ -550,35 +589,44 @@ void Renderer::syncPlayerSkins(const net::PlayerSkins& skins)
             continue;
         }
         for (int y = 0; y < texture::kSkinPageHeight; ++y) {
-            std::memcpy(entity_.row(y0 + y) + usize(x0) * 4,
+            std::memcpy(entity_[view_].row(y0 + y) + usize(x0) * 4,
                         page + usize(y) * texture::kSkinPageWidth * 4,
                         usize(texture::kSkinPageWidth) * 4);
         }
-        entity_.flushRows(y0, texture::kSkinPageHeight);
-        skinRevision_[slot] = skins.revision(slot);
+        entity_[view_].flushRows(y0, texture::kSkinPageHeight);
+        skinRevision_[view_][slot] = skins.revision(slot);
     }
 }
 
 void Renderer::forgetPlayerSkins()
 {
-    for (u32& revision : skinRevision_) {
+    for (auto& view : skinRevision_) {
+        for (u32& revision : view) {
+            revision = ~u32(0);
+        }
+    }
+}
+
+void Renderer::forgetViewSkins()
+{
+    for (u32& revision : skinRevision_[view_]) {
         revision = ~u32(0);
     }
 }
 
 void Renderer::setPlayerPage(const u8* page)
 {
-    if (!hasEntitySheet_ || !entity_.valid() || page == nullptr) {
+    if (!hasEntitySheet_ || !entity_[view_].valid() || page == nullptr) {
         return;
     }
     int x0 = 0, y0 = 0;
     texture::skinOrigin(texture::EntitySkin::Player, &x0, &y0);
     for (int y = 0; y < texture::kSkinPageHeight; ++y) {
-        std::memcpy(entity_.row(y0 + y) + usize(x0) * 4,
+        std::memcpy(entity_[view_].row(y0 + y) + usize(x0) * 4,
                     page + usize(y) * texture::kSkinPageWidth * 4,
                     usize(texture::kSkinPageWidth) * 4);
     }
-    entity_.flushRows(y0, texture::kSkinPageHeight);
+    entity_[view_].flushRows(y0, texture::kSkinPageHeight);
 }
 
 bool Renderer::setArtSheet(const std::vector<u8>& artRgba)
@@ -733,14 +781,25 @@ void Renderer::entityOrigin(double* x, double* y, double* z) const
     *z = std::floor(eyeZ_);
 }
 
+// Every buffer `prepareFrame` and `drawWorld` write, which is all of them but the
+// flames': those never change.
+std::vector<Scratch*> Renderer::frameBuffers()
+{
+    return {&outlineBuf_, &breakBuf_, &itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_,
+            &tntFlashBuf_, &paintingBuf_, &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_,
+            &mobBuf_, &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &heldBuf_,
+            &waterOverlayBuf_, &insideBlockBuf_, &bodyArmourBuf_, &bodyHeldBuf_[0],
+            &bodyHeldBuf_[1], &shadowBuf_, &snowBuf_};
+}
+
 void Renderer::shutdown()
 {
     for (Pipeline* p :
-         {&world_, &worldSolid_, &detail_, &sky_, &outline_, &blit_, &cloud_, &shadow_, &snow_}) {
+         {&world_, &worldSolid_, &detail_, &sky_, &celestial_, &outline_, &blit_, &cloud_, &shadow_, &snow_}) {
         destroyProgram(&p->program);
         *p = Pipeline{};
     }
-    for (Texture* t : {&terrain_, &cube_, &lightmap_, &items_, &entity_, &art_, &armour_,
+    for (Texture* t : {&terrain_, &cube_, &lightmap_, &art_, &armour_,
                        &particleSheet_, &font_, &waterOverlay_, &snowSheet_}) {
         t->destroy();
     }
@@ -758,7 +817,13 @@ void Renderer::shutdown()
     cloudGridCapacity_ = 0;
     skyVertexCount_ = 0;
     blitVerts_.destroy();
-    worldTarget_.destroy();
+    for (int view = 0; view < kMaxViews; ++view) {
+        items_[view].destroy();
+        entity_[view].destroy();
+        worldTarget_[view].destroy();
+    }
+    view_ = 0;
+    views_ = 1;
     for (Scratch* b : {&outlineBuf_, &breakBuf_, &itemBuf_, &particleBuf_, &fallingBuf_,
                        &tntBuf_, &tntFlashBuf_, &paintingBuf_, &arrowBuf_, &boatBuf_,
                        &cartBuf_, &cartBlockBuf_, &mobBuf_, &mobShellBuf_, &mobEyeBuf_,
@@ -790,7 +855,7 @@ void Renderer::setBreak(block::BlockId id, u8 metadata, int stage, i32 x, int y,
 void Renderer::prepareFrame()
 {
     MC_SECTION("render.prepare");
-    frameParity_ ^= 1;
+    frameParity_ = (frameParity_ + 1) % (2 * views_);
 
     // **The tiles a `TextureFX` rewrote this tick, into the GPU's copy.**
     // Queued behind the last frame's draws by the driver, so this copy is
@@ -806,9 +871,10 @@ void Renderer::prepareFrame()
         cube_.flushRows(cubeDirtyFirst_, cubeDirtyLast_ - cubeDirtyFirst_);
         cubeDirtyFirst_ = cubeDirtyLast_ = -1;
     }
-    if (itemsDirtyFirst_ >= 0) {
-        items_.flushRows(itemsDirtyFirst_, itemsDirtyLast_ - itemsDirtyFirst_);
-        itemsDirtyFirst_ = itemsDirtyLast_ = -1;
+    if (itemsDirtyFirst_[view_] >= 0) {
+        items_[view_].flushRows(itemsDirtyFirst_[view_],
+                                itemsDirtyLast_[view_] - itemsDirtyFirst_[view_]);
+        itemsDirtyFirst_[view_] = itemsDirtyLast_[view_] = -1;
     }
 
     outlineBuf_.clear();
@@ -1283,22 +1349,22 @@ void Renderer::drawEntities()
     // item ones.
     drawSpan(particleBuf_, particleSheet_, 0, particleSpan_[0]);
     drawSpan(particleBuf_, terrain_, particleSpan_[0], particleSpan_[1]);
-    drawSpan(particleBuf_, items_, particleSpan_[0] + particleSpan_[1], particleSpan_[2]);
+    drawSpan(particleBuf_, items_[view_], particleSpan_[0] + particleSpan_[1], particleSpan_[2]);
 
     drawSpan(itemBuf_, terrain_, 0, itemTerrainCount_);
-    drawSpan(itemBuf_, items_, itemTerrainCount_, itemSheetCount_);
+    drawSpan(itemBuf_, items_[view_], itemTerrainCount_, itemSheetCount_);
 
     drawSpan(fallingBuf_, terrain_, 0, fallingBuf_.count());
     drawSpan(tntBuf_, terrain_, 0, tntBuf_.count());
     drawSpan(paintingBuf_, art_, 0, paintingBuf_.count());
-    drawSpan(arrowBuf_, entity_, 0, arrowBuf_.count());
-    drawSpan(boatBuf_, entity_, 0, boatBuf_.count());
-    drawSpan(cartBuf_, entity_, 0, cartBuf_.count());
+    drawSpan(arrowBuf_, entity_[view_], 0, arrowBuf_.count());
+    drawSpan(boatBuf_, entity_[view_], 0, boatBuf_.count());
+    drawSpan(cartBuf_, entity_[view_], 0, cartBuf_.count());
     drawSpan(cartBlockBuf_, terrain_, 0, cartBlockBuf_.count());
-    drawSpan(mobBuf_, entity_, 0, mobBuf_.count());
+    drawSpan(mobBuf_, entity_[view_], 0, mobBuf_.count());
     drawSpan(bodyArmourBuf_, armour_, 0, bodyArmourBuf_.count());
     drawSpan(bodyHeldBuf_[0], terrain_, 0, bodyHeldBuf_[0].count());
-    drawSpan(bodyHeldBuf_[1], items_, 0, bodyHeldBuf_[1].count());
+    drawSpan(bodyHeldBuf_[1], items_[view_], 0, bodyHeldBuf_[1].count());
 
     // **The two blended mob passes.** Depth writes go off and the test relaxes
     // to `LEQUAL`: both redraw geometry that the pass above has already written
@@ -1309,8 +1375,8 @@ void Renderer::drawEntities()
     if (mobShellBuf_.count() >= 4 || mobEyeBuf_.count() >= 4) {
         gfx::depth(true, false, gfx::Compare::LessEqual);
         setAlphaTest(false);
-        drawSpan(mobShellBuf_, entity_, 0, mobShellBuf_.count());
-        drawSpan(mobEyeBuf_, entity_, 0, mobEyeBuf_.count());
+        drawSpan(mobShellBuf_, entity_[view_], 0, mobShellBuf_.count());
+        drawSpan(mobEyeBuf_, entity_[view_], 0, mobEyeBuf_.count());
         gfx::depth(true, true, gfx::Compare::LessEqual);
         setAlphaTest(true);
     }
@@ -1318,7 +1384,7 @@ void Renderer::drawEntities()
     drawSpan(fireBuf_, terrain_, 0, fireBuf_.count());
 
     // The signs and the names over the other players' heads.
-    drawSpan(signBuf_, entity_, 0, signBoardCount_);
+    drawSpan(signBuf_, entity_[view_], 0, signBoardCount_);
     drawSpan(signBuf_, font_, signBoardCount_, signTextCount_);
 
     drawPrimedTntFlash();
@@ -1456,6 +1522,8 @@ void Renderer::setWorldTime(i64 timeTicks, float partialTicks, world::FogMedium 
     const world::SkyColour sky = world::skyColour(timeTicks, partialTicks);
     setColour(skyColour_, sky);
     setColour(voidColour_, render::voidPlaneColour(sky));
+    celestialAngle_ = world::celestialAngle(timeTicks, partialTicks);
+    starBrightness_ = world::starBrightness(timeTicks, partialTicks);
     writeLightmap(world::skyLightSubtracted(timeTicks, partialTicks));
 }
 
@@ -1553,9 +1621,13 @@ void Renderer::setOrigin(const Pipeline& pipeline, float x, float y, float z, fl
     gfx::uniform4(pipeline.uOrigin, origin, 1);
 }
 
+// **`RenderGlobal.renderSky`, in the original's order**: the sky plane, then the
+// sun, the moon and the stars added over it, then the plane below. Nothing here
+// writes depth, so the order is the occlusion: the void plane comes last to
+// cover whatever of the celestial half is under the horizon.
 void Renderer::drawSky()
 {
-    if (!skyVerts_.valid()) {
+    if (!skyVerts_.valid() || skyVertexCount_ <= 0) {
         return;
     }
     bind(sky_);
@@ -1575,12 +1647,65 @@ void Renderer::drawSky()
     }
     gfx::draw(skyVerts_.buffer(0), VertexLayout::Detail, Primitive::Quads, render::kSkyPlaneFirst,
               render::kSkyPlaneVertices);
+    ++stats_.drawCalls;
+
+    drawCelestial();
+
+    bind(sky_);
+    gfx::blendOff();
+    setFog(sky_, fogEnd * render::kSkyFogStartScale, fogEnd * render::kSkyFogEndScale);
+    setMvp(sky_, skyViewProjection_);
     if (sky_.uColour >= 0) {
         gfx::uniform4(sky_.uColour, voidColour_, 1);
     }
     gfx::draw(skyVerts_.buffer(0), VertexLayout::Detail, Primitive::Quads, render::kVoidPlaneFirst,
               render::kVoidPlaneVertices);
     ++stats_.drawCalls;
+}
+
+// The half of the sky that turns: one rotation about the world's X axis, no fog,
+// and added (`glBlendFunc(GL_ONE, GL_ONE)`) rather than blended. Depth and
+// culling are as `drawSky` set them; it states its own blend again afterwards.
+void Renderer::drawCelestial()
+{
+    const float angle = celestialAngle_ * 6.28318530717958648f;
+    const float s = std::sin(angle), c = std::cos(angle);
+    Mat4 turn = Mat4::identity();  // glRotatef(celestialAngle * 360, 1, 0, 0)
+    turn.m[1][1] = c;
+    turn.m[1][2] = -s;
+    turn.m[2][1] = s;
+    turn.m[2][2] = c;
+    const Mat4 mvp = multiply(skyViewProjection_, turn);
+
+    // The target's alpha is left as it is.
+    gfx::blend(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
+
+    const Texture& sheet = entity_[view_];
+    if (hasEntitySheet_ && sheet.valid() && celestial_.sAtlas >= 0) {
+        bind(celestial_);
+        setMvp(celestial_, mvp);
+        gfx::bindTexture(celestial_.sAtlas, sheet.id(), Sampler::Nearest);
+        // The moon's quad follows the sun's in the buffer: one draw for both.
+        static_assert(render::kMoonFirst == render::kSunFirst + render::kSunVertices);
+        gfx::draw(skyVerts_.buffer(0), VertexLayout::Detail, Primitive::Quads, render::kSunFirst,
+                  render::kSunVertices + render::kMoonVertices);
+        ++stats_.drawCalls;
+    }
+
+    // Exactly zero by day, which is the original's own `if`.
+    if (starBrightness_ > 0.0f && sky_.uColour >= 0) {
+        bind(sky_);
+        setMvp(sky_, mvp);
+        if (sky_.uFog >= 0) {
+            const float none[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            gfx::uniform4(sky_.uFog, none, 1);
+        }
+        const float colour[4] = {starBrightness_, starBrightness_, starBrightness_, 1.0f};
+        gfx::uniform4(sky_.uColour, colour, 1);
+        gfx::draw(skyVerts_.buffer(0), VertexLayout::Detail, Primitive::Quads, render::kStarsFirst,
+                  render::kStarVertices);
+        ++stats_.drawCalls;
+    }
 }
 
 // **`Render.renderShadow`**, drawn for each entity right after its model in the jar and
@@ -1914,12 +2039,12 @@ void Renderer::drawHeldItem(int width, int height)
         if (!hasItemSheet_) {
             return;
         }
-        sheet = &items_;
+        sheet = &items_[view_];
     } else if (heldMesh_.sheet == render::HeldSheet::PlayerSkin) {
         if (!hasEntitySheet_) {
             return;
         }
-        sheet = &entity_;
+        sheet = &entity_[view_];
     }
 
     bind(detail_);
@@ -2021,7 +2146,7 @@ void Renderer::drawFireOverlay(int width, int height)
     gfx::blendOff();
     setAlphaTest(true);
     const int count = fireOverlayBuf_.count();
-    gfx::draw(fireOverlayBuf_.buffer(frameParity_), VertexLayout::Detail, Primitive::Quads, 0,
+    gfx::draw(fireOverlayBuf_.buffer(0), VertexLayout::Detail, Primitive::Quads, 0,
               u32(count));
     ++stats_.drawCalls;
     stats_.quads += usize(count) / 4;
@@ -2132,35 +2257,42 @@ RenderTarget* Renderer::targetFor(const Display& display)
     if (display.height <= 0) {
         return nullptr;
     }
-    // Native (0), or a height at or over the panel's, is the panel itself:
-    // no target and no blit.
-    if (display.renderHeight <= 0 || display.renderHeight >= display.height) {
+    // Native (0), or a height at or over the panel's, is the panel itself: no target
+    // and no blit. A part of the window has one always: the passes set the viewport
+    // themselves, from a corner of their own.
+    const bool part = display.windowHeight > 0;
+    const bool native = display.renderHeight <= 0 || display.renderHeight >= display.height;
+    if (native && !part) {
         return nullptr;
     }
     // The panel's aspect, so the camera matrix does not have to know about any
     // of this: 1920 x 1080 at 720 becomes 1280 x 720 and the projection is
     // unchanged.
-    const int height = display.renderHeight;
+    const int height = native ? display.height : display.renderHeight;
     const int width = (display.width * height + display.height / 2) / display.height;
-    if (worldTarget_.width() != width || worldTarget_.height() != height) {
-        if (!worldTarget_.create(width, height)) {
+    RenderTarget& own = worldTarget_[view_];
+    if (own.width() != width || own.height() != height) {
+        if (!own.create(width, height)) {
             // Out of memory for the target is not a reason not to draw: fall
             // back to the panel.
             logPrintf("renderer: no %dx%d world target; drawing at %dx%d", width, height,
                          display.width, display.height);
-            worldTarget_.destroy();
+            own.destroy();
             return nullptr;
         }
-        logPrintf("renderer: world at %dx%d onto a %dx%d panel", width, height,
+        logPrintf("renderer: view %d at %dx%d onto a %dx%d panel", view_, width, height,
                      display.width, display.height);
     }
-    return &worldTarget_;
+    return &own;
 }
 
 void Renderer::blit(const Display& display, const RenderTarget& target)
 {
-    (void)display;
     gfx::bindWindow();
+    if (display.windowHeight > 0) {
+        gfx::viewport(display.x, display.windowHeight - display.y - display.height,
+                      display.width, display.height);
+    }
     gfx::depthRange(0.0f, 1.0f);
 
     bind(blit_);
@@ -2179,6 +2311,9 @@ void Renderer::blit(const Display& display, const RenderTarget& target)
 void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& display)
 {
     RenderTarget* target = targetFor(display);
+    if (target == nullptr && display.windowHeight > 0) {
+        return;  // no room for a part's: it stays black rather than cover the others
+    }
     if (target != nullptr) {
         target->bind(fogColour_);
         worldHeight_ = target->height();

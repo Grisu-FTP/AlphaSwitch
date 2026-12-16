@@ -246,27 +246,47 @@ GLint uniformOf(const Program& program, const char* name)
 // VertexStore
 // ---------------------------------------------------------------------------
 
+bool VertexStore::add(int copy, usize bytes)
+{
+    cpu_[copy] = gpuAlloc(bytes, 64);
+    if (cpu_[copy] == nullptr) {
+        return false;
+    }
+    std::memset(cpu_[copy], 0, bytes);
+    glGenBuffers(1, &gl_[copy]);
+    glBindBuffer(GL_ARRAY_BUFFER, gl_[copy]);
+    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(bytes), nullptr, GL_STREAM_DRAW);
+    return true;
+}
+
 bool VertexStore::create(usize bytes)
 {
     destroy();
     for (int i = 0; i < 2; ++i) {
-        cpu_[i] = gpuAlloc(bytes, 64);
-        if (cpu_[i] == nullptr) {
+        if (!add(i, bytes)) {
             destroy();
             return false;
         }
-        std::memset(cpu_[i], 0, bytes);
-        glGenBuffers(1, &gl_[i]);
-        glBindBuffer(GL_ARRAY_BUFFER, gl_[i]);
-        glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(bytes), nullptr, GL_STREAM_DRAW);
     }
+    copies_ = 2;
     bytes_ = bytes;
     return true;
 }
 
+bool VertexStore::ensureCopies(int copies)
+{
+    while (copies_ > 0 && copies_ < copies && copies_ < kMaxCopies) {
+        if (!add(copies_, bytes_)) {
+            return false;
+        }
+        ++copies_;
+    }
+    return copies_ == 0 || copies_ >= copies;  // one that was never made needs none
+}
+
 void VertexStore::destroy()
 {
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < kMaxCopies; ++i) {
         gpuFree(cpu_[i]);
         cpu_[i] = nullptr;
         if (gl_[i] != 0) {
@@ -274,6 +294,7 @@ void VertexStore::destroy()
         }
         gl_[i] = 0;
     }
+    copies_ = 0;
     bytes_ = 0;
 }
 

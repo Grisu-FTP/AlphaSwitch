@@ -152,8 +152,8 @@ void PairedPads::pump(u32 nowMs)
     }
 }
 
-void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage,
-                      const std::string& pack)
+void PairedPads::tell(const play::PlayerSlots& slots, bool anyMenu, bool menuPage,
+                      const std::string& pack, u32 seated)
 {
     if (!ready()) {
         return;
@@ -172,6 +172,8 @@ void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage
             continue;
         }
         const play::PadPlace place = slots.placeOf(kPadPaired + i);
+        const bool extra = place.player && place.index > 0 && (seated >> place.index & 1u) != 0;
+        const bool menuUp = anyMenu && !extra;
         host_->setPlace(i, place.player ? place.index : -1, menuUp);
         Watch& watch = watch_[i];
         if (!place.player || (kStyles & net::pad::styleBit(host_->style(i))) == 0) {
@@ -180,8 +182,12 @@ void PairedPads::tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage
             beginScreen(i);
         }
         if (watch.screen != 0) {
+            watch.player = extra ? place.index : 0;
+            const Picture own = extra ? Picture(kPlayerTwo + place.index - 1) : kTelevision;
             // A menu is on both, but for the page that goes with one.
-            watch.picture = host_->style(i) != net::pad::Style::DualScreen ? kTelevision
+            // An extra player's own picture is either of their screens: they have the one
+            // gamepad, and `App` fills it by `hasSecondScreen`.
+            watch.picture = extra || host_->style(i) != net::pad::Style::DualScreen ? own
                             : menuUp           ? (menuPage ? kMenuPage : kTelevision)
                             : place.index == 0 ? kSecondScreen
                                                : kMapOnly;
@@ -238,7 +244,7 @@ bool PairedPads::sendWorld(void* self, int viewer, const u8* data, usize size)
     return screens != nullptr && screens->sendWorld(viewer, data, size);
 }
 
-void PairedPads::serveWorld(play::HostPlay* world, int distance)
+void PairedPads::serveWorld(play::HostPlay* world, int distance, const u8* follows)
 {
     if (world != world_) {
         for (int i = 0; i < kMax; ++i) {
@@ -260,6 +266,11 @@ void PairedPads::serveWorld(play::HostPlay* world, int distance)
         if (watch.screen == 0) {
             continue;
         }
+        const u8 whom = follows != nullptr ? follows[watch.player] : u8(0);
+        if (watch.world != 0 && watch.follows != whom) {
+            world_->setViewerFollows(i, whom);
+        }
+        watch.follows = whom;
         // **As far as it asks**, and not only as far as this console sees: the ground
         // past that is held for it, as a guest's is.
         const int wanted = std::max(
@@ -273,7 +284,7 @@ void PairedPads::serveWorld(play::HostPlay* world, int distance)
         leaveWorld(i);
         watch.world = screens_->beginWorld(i);
         watch.distance = wanted;
-        world_->addViewer(i, wanted);
+        world_->addViewer(i, wanted, whom);
         logPrintf("pads: gamepad %d is sent the world, %d chunks far", i, wanted);
     }
 }
@@ -285,10 +296,13 @@ void PairedPads::serveMaps(render::WorldStreamer& world)
     }
 }
 
-void PairedPads::show(const net::ViewState& view, u32 nowMs)
+void PairedPads::show(const net::ViewState* const* views, u32 nowMs)
 {
     if (screens_ != nullptr && ready()) {
-        screens_->setView(view);
+        for (int i = 0; i < kMax; ++i) {
+            const net::ViewState* own = views[watch_[i].player];
+            screens_->setView(i, own != nullptr ? *own : *views[0]);
+        }
         screens_->pump(nowMs, radio_.screenPort());
         pumpedMs_ = nowMs;
     }
@@ -344,7 +358,9 @@ bool PairedPads::hasSecondScreen(int pad) const
 {
     const int index = pad - kPadPaired;
     return index >= 0 && index < kMax && connected(index) && watch_[index].screen != 0
-           && watch_[index].picture == kSecondScreen;
+           && (watch_[index].picture == kSecondScreen
+               || (watch_[index].player > 0
+                   && host_->style(index) == net::pad::Style::DualScreen));
 }
 
 void PairedPads::keepAlive(u32 nowMs)

@@ -30,8 +30,11 @@ public:
     // Lets the pictures go, while there is still a GPU to let them go from.
     void shutdown() { known_.clear(); }
 
-    // Once a frame, after `inputPoll`: what is connected, and how many can play.
-    void update(int playerCount);
+    // Once a frame, after `inputPoll`: what is connected, and how many can play. Bit
+    // `id` of `playing` is set for a controller somebody beside Player 1 is in a world
+    // with: their presses are the game's, and never an answer to a Player 1 who has
+    // none.
+    void update(int playerCount, u32 playing = 0);
 
     // **+ and - together on any controller make it Player 1's**, for while the
     // Controllers screen is up. Joy-Cons touched on their way to the table are Player 1's

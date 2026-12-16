@@ -105,6 +105,9 @@ struct PreviewView {
     // The window it is really drawn over, when that is another size: a GUI laid
     // out on another console. 0 for the same.
     int windowWidth = 0, windowHeight = 0;
+    // **A part of a split screen**: `windowWidth` by `windowHeight` is then that part's
+    // size, this its corner, and `wholeHeight` the height of the window it is in.
+    int windowX = 0, windowY = 0, wholeHeight = 0;
 };
 
 class MenuPreview {

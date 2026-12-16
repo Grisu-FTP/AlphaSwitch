@@ -10,6 +10,7 @@
 // turns that into GL state and draw calls:
 //
 //   sky planes      flat colour, rotation-only view, no depth
+//   sun, moon, stars  added between the two planes, turned by the time of day
 //   cube pass       mesh::WorldVertex out of the cube atlas, back faces culled
 //   detail pass     mesh::DetailVertex out of the terrain atlas, alpha-tested
 //   entity passes   one per pool; see `drawEntities` for the order and the sheets
@@ -59,6 +60,7 @@ public:
 
     bool create(int maxVertices, usize stride);
     void destroy();
+    bool ensureCopies(int copies) { return store_.ensureCopies(copies); }
 
     // Where this frame's build goes, or null when there is no buffer.
     void* write(int parity) const { return store_.data(parity); }
@@ -94,6 +96,12 @@ public:
     struct Display {
         int width = 0;
         int height = 0;
+        // **The part of the window this is**, its corner from the top left, when the
+        // window is shared: `windowHeight` is then the whole one's. The world is
+        // drawn off-screen first, and put there; 0 is the window itself.
+        int x = 0;
+        int y = 0;
+        int windowHeight = 0;
         // **How many lines tall to rasterise the world, 0 = the window's own.**
         // The "TV resolution" row. Anything under the window's height draws the
         // world into a `RenderTarget` of that height and scales it up with one
@@ -120,6 +128,19 @@ public:
     // atlas, core/texture's layout). False with a reason in the log.
     bool init(const Config& config, const std::vector<u8>& terrainRgba);
     void shutdown();
+
+    // ---- Several views -------------------------------------------------------
+    //
+    // **A split screen is one view after another**: everything below that says what
+    // the player sees, then `prepareFrame`, then `drawWorld`, for each of them. What
+    // cannot be said again each time is kept by view: the target it is drawn into,
+    // and the sheets that have other players' skins and the compass on them, which
+    // are not the same for two people. View 0 is always there.
+    static constexpr int kMaxViews = 4;
+    // Room for `count` of them, kept from then on. False without the memory.
+    bool ensureViews(int count);
+    // Which one is meant from here on.
+    void setView(int view) { view_ = view > 0 && view < views_ ? view : 0; }
 
     // A texture pack changed: the terrain atlas and the cube atlas cut from
     // it are re-uploaded. Same 256 x 256 layout as init's.
@@ -168,7 +189,7 @@ public:
 
     // The sheet itself, for a pass of someone else's that draws a biped from it
     // (the inventory's picture of the player). Invalid until `setEntitySheet`.
-    const Texture& entityTexture() const { return entity_; }
+    const Texture& entityTexture() const { return entity_[view_]; }
     bool hasEntitySheet() const { return hasEntitySheet_; }
 
     // `art/kz.png`, 256 x 256: the nineteen paintings, indexed in absolute
@@ -201,6 +222,9 @@ public:
     // The render distance in chunks, which places the fog and the far plane --
     // and sizes the cloud grid, which is rebuilt here when that changes.
     void setMeshDistance(int chunks);
+    // ...and for one view that sees no further than that, which leaves the clouds'
+    // grid alone. Before `setCamera` and `setWorldTime`.
+    void setViewDistance(int chunks) { config_.meshDistance = chunks; }
     // **Where the fog ends, in chunks, when that is nearer than the render
     // distance** -- a guest whose host has not sent the far ground yet. 0 (the
     // default, and what every world that is not a remote one uses) means the
@@ -224,6 +248,8 @@ public:
     // Between two worlds: the next one counts its skins from the start again, and
     // would be taken to have sent the ones that are still here.
     void forgetPlayerSkins();
+    // ...for the view that is meant, which is about to show another world.
+    void forgetViewSkins();
     void setWorldTime(i64 timeTicks, float partialTicks,
                       world::FogMedium medium = world::FogMedium::Air,
                       float fogBrightness = 1.0f);
@@ -340,6 +366,7 @@ private:
     // The off-screen target for `display`, made or resized on demand, or null
     // when the panel is already at or under the cap.
     RenderTarget* targetFor(const Display& display);
+    std::vector<Scratch*> frameBuffers();
     // Puts `display` back as the render target and draws the world onto it.
     void blit(const Display& display, const RenderTarget& target);
     // **And the tile's slot in the cube atlas**, if a cube face can show it.
@@ -365,6 +392,8 @@ private:
     // `render::kEntityUnitScale` for the entity encoding -- see shaders/detail.vert.
     void setOrigin(const Pipeline& pipeline, float x, float y, float z, float unitScale = 1.0f);
     void drawSky();
+    // The sun, the moon and the stars; `drawSky` calls it between its two planes.
+    void drawCelestial();
     // RenderGlobal.renderClouds, after the translucent pass. See core/render/cloud_mesh.hpp.
     void drawClouds();
     // Builds the cloud grid for `config_.meshDistance` if its radius differs from
@@ -420,16 +449,22 @@ private:
     // This frame's vertical FOV, from the camera (see `Camera::fovDegrees`).
     float fovDegrees_ = 70.0f;
     float fogChunks_ = 0.0f;  // see setFogChunks
-    Pipeline world_, worldSolid_, detail_, sky_, outline_, blit_, cloud_, shadow_, snow_;
+    Pipeline world_, worldSolid_, detail_, sky_, celestial_, outline_, blit_, cloud_, shadow_,
+        snow_;
     // The pipeline `bind` last made current: the alpha test and the draws read it.
     const Pipeline* current_ = nullptr;
     const GlVboAllocator* allocator_ = nullptr;
-    RenderTarget worldTarget_;
+    int view_ = 0;
+    int views_ = 1;
+    RenderTarget worldTarget_[kMaxViews];
     VertexStore blitVerts_;
     // The height the world was rasterised at, which is what the seam growth is
     // measured in pixels of -- not the panel's height.
     int worldHeight_ = 0;
-    Texture terrain_, cube_, lightmap_, items_;
+    Texture terrain_, cube_, lightmap_;
+    // By view; see `ensureViews`. What the pack had is kept, for a view that comes later.
+    Texture items_[kMaxViews], entity_[kMaxViews];
+    std::vector<u8> packItems_, packEntity_;
     // shadow.png (64 x 64), the pack's or the stand-in disc; see core/render/shadow_mesh.hpp.
     Texture shadowSheet_;
     Scratch shadowBuf_;
@@ -457,16 +492,17 @@ private:
     // them is the same copy either way.
     int atlasDirtyFirst_ = -1, atlasDirtyLast_ = -1;
     int cubeDirtyFirst_ = -1, cubeDirtyLast_ = -1;
-    int itemsDirtyFirst_ = -1, itemsDirtyLast_ = -1;
+    int itemsDirtyFirst_[kMaxViews] = {-1, -1, -1, -1};
+    int itemsDirtyLast_[kMaxViews] = {-1, -1, -1, -1};
     // The three sheets the entity passes sample that the world never does, and
     // the font a sign's text comes off.
-    Texture entity_, art_, armour_, particleSheet_, font_;
+    Texture art_, armour_, particleSheet_, font_;
     bool hasItemSheet_ = false;
     // A pack with a hole in a tile meant to be solid; see `drawPass`.
     bool solidCubesNeedAlphaTest_ = false;
     bool hasEntitySheet_ = false;
     // The revision of each remote-skin slot as last written into `entity_`.
-    u32 skinRevision_[net::PlayerSkins::kSlots] = {};
+    u32 skinRevision_[kMaxViews][net::PlayerSkins::kSlots] = {};
     bool hasArtSheet_ = false;
     bool hasArmourSheet_ = false;
     bool hasParticleSheet_ = false;
@@ -494,6 +530,8 @@ private:
     float fogColour_[4] = {0, 0, 0, 1};
     float skyColour_[4] = {0, 0, 0, 1};
     float voidColour_[4] = {0, 0, 0, 1};
+    float celestialAngle_ = 0.0f;  // a fraction of a full turn
+    float starBrightness_ = 0.0f;  // 0 by day, 0.5 at most
     int lightmapSubtracted_ = -1;
     // `GL_EXP`'s density times log2(e), for the shader's exp2; zero for the
     // ordinary linear fog. Set by `setWorldTime`, read by `setFog`.

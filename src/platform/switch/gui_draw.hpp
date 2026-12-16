@@ -17,10 +17,12 @@
 // font otherwise -- data/fonts/README.md.
 
 #include "core/mesh/vertex.hpp"
+#include "core/play/split_screen.hpp"
 #include "core/texture/font.hpp"
 #include "core/util/types.hpp"
 #include "platform/switch/gpu.hpp"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,8 +56,15 @@ public:
         // over the world -- draws from `-bleedX()` across `width + 2 *
         // bleedX()` and covers the panel rather than leaving a black frame
         // around itself. Everything a player reads stays inside the border.
-        int bleedX() const { return (originX + scale - 1) / scale; }
-        int bleedY() const { return (originY + scale - 1) / scale; }
+        int bleedX() const
+        {
+            return (std::max(originX, deviceWidth - originX - width * scale) + scale - 1) / scale;
+        }
+        int bleedY() const
+        {
+            return (std::max(originY, deviceHeight - originY - height * scale) + scale - 1)
+                   / scale;
+        }
         struct Batch {
             const Texture* texture;
             Blend blend;
@@ -88,6 +97,12 @@ public:
     // original's own layout, to the pixel.
     void open(List* list, int screenWidth, int screenHeight, int borderPercent = 0,
               int scalePercent = 100);
+
+    // **...for a part of a `windowWidth` x `windowHeight` window**, whose corner is the
+    // list's (0, 0): drawn with the viewport on that part. The border is the window's,
+    // so only where the part lies along its edge.
+    void openPane(List* list, const play::Pane& pane, int windowWidth, int windowHeight,
+                  int borderPercent, int scalePercent);
 
     // A textured quad at GUI pixels (x, y, w, h), cut from (u, v, uw, vh) of a
     // `sheetWidth` x `sheetHeight` texture, tinted `argb`.

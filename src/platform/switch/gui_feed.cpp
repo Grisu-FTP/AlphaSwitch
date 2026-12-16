@@ -2,6 +2,9 @@
 
 #include "platform/switch/gui_feed.hpp"
 
+#include "core/play/split_screen.hpp"
+#include "platform/switch/input.hpp"
+
 #include "core/util/worker.hpp"
 #include "platform/switch/log.hpp"
 
@@ -333,6 +336,16 @@ void openReceived(GuiDraw& gui, const net::UiFrame& frame,
         list->originY = frame.originY;
         list->deviceWidth = frame.deviceWidth > 0 ? frame.deviceWidth : 1;
         list->deviceHeight = frame.deviceHeight > 0 ? frame.deviceHeight : 1;
+        // **A part of a split television, in the middle of this one**: it is wider or
+        // narrower than a screen, and stretched to one its letters would be too.
+        if (frame.deviceWidth > 1 && frame.deviceHeight > 1) {
+            const play::Pane box = play::boxAround(frame.deviceWidth, frame.deviceHeight,
+                                                   kTouchWidth, kTouchHeight);
+            list->originX += box.x;
+            list->originY += box.y;
+            list->deviceWidth = box.width;
+            list->deviceHeight = box.height;
+        }
     }
     usize at = 0;
     for (usize i = 0; i < frame.batches.size(); ++i) {

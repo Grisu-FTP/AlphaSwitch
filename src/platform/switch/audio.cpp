@@ -174,14 +174,12 @@ void AudioOutBackend::mix(i16* out, u32 frames)
                 continue;
             }
             if (voice.positional) {
-                const double dx = voice.sx - listenerX_;
-                const double dy = voice.sy - listenerY_;
-                const double dz = voice.sz - listenerZ_;
-                voice.gain = audio::positionalGain(
-                    voice.volume, float(std::sqrt(dx * dx + dy * dy + dz * dz)),
-                    voice.soundVolume);
-                audio::panGains(audio::positionalPan(dx, dy, dz, listenerYaw_), &voice.left,
-                                &voice.right);
+                float distance = 0.0f;
+                float pan = 0.0f;
+                audio::heardFrom(listeners_, listenerCount_, voice.sx, voice.sy, voice.sz,
+                                 &distance, &pan);
+                voice.gain = audio::positionalGain(voice.volume, distance, voice.soundVolume);
+                audio::panGains(pan, &voice.left, &voice.right);
             }
             for (u32 i = 0; i < frames; ++i) {
                 const u64 whole = u64(voice.position);
@@ -414,13 +412,13 @@ void AudioOutBackend::playSampleAt(audio::SampleId id, float pitch, float volume
     voice->sz = z;
 }
 
-void AudioOutBackend::setListener(double x, double y, double z, float yawDegrees)
+void AudioOutBackend::setListeners(const audio::Listener* listeners, int count)
 {
     std::lock_guard<std::mutex> lock(voiceMutex_);
-    listenerX_ = x;
-    listenerY_ = y;
-    listenerZ_ = z;
-    listenerYaw_ = yawDegrees;
+    listenerCount_ = count > audio::kMaxListeners ? audio::kMaxListeners : count;
+    for (int i = 0; i < listenerCount_; ++i) {
+        listeners_[i] = listeners[i];
+    }
 }
 
 }  // namespace mc::nx

@@ -81,9 +81,8 @@ the player slots, 4 docked and 2 in the hand (`kPlayersDocked`/`kPlayersHandheld
 only place with those numbers), over one unassigned slot per connected controller. The rules are the
 core's `play/player_slots`, the layout and the cursor `gui/controller_menu`, both with host tests.
 
-* **The game and its menus read Player 1's controller only** (`Players::activePad`). Other players
-  are kept track of and do nothing yet: split screen is what this is for. `PlayerSlots::join` is
-  there for `+` in a world, and not bound.
+* **The menus read Player 1's controller only** (`Players::activePad`). The others play in a split
+  screen, below; a place on this screen does not put anybody into a world by itself.
 * With the screen open, `+` and `-` together on **any** controller make it Player 1's, changing
   places with the one that was (`PlayerSlots::takeOver`). Otherwise a pair of Joy-Cons touched by accident would be
   the only thing that moves the cursor.
@@ -109,6 +108,29 @@ core's `play/player_slots`, the layout and the cursor `gui/controller_menu`, bot
 * A Joy-Con of the mouse's side moves the pointer only while it is Player 1's. If two players hold
   one of that side, both move it: the console merges them.
 
+## Split screen
+
+A world opens with Player 1 alone. `+` on a controller nobody plays on shows "Press + to Join" for four
+seconds (`play::JoinPrompt`), and `+` again while it is there joins: into the slot it has, or the first free
+one. Whoever has no user yet picks one first. The same press says so when there is no room.
+
+* **The layout is the core's** (`play/split_screen`, host tests), between the players *on the television*,
+  lowest first, and not between the slots: 1 and 3 have a half each. Of three the first has a half and the
+  others a quarter. Graphics > **Split screen** says whether halves lie on top of each other or side by side.
+  A player whose gamepad is in Gamepad Only is not in the list (`App::layPanes`, `PairedPads::leavesScreen`).
+* **`PlayerView` is everything one player has** (game, world, HUD, windows). Player 1's is `App::one_`; a
+  `Seat` has another and its own small screens (who, pause, death). `WorldView` is the ground they see: each
+  has their own columns and meshes, out of `planSeat`, 8 chunks far for one extra player and 6 for more.
+* **An extra player is a guest without a radio.** `HostPlay::addSeat` gives them a body, a save
+  (`alpha-guests.dat`) and a stream in memory; in single player the server is `App::viewers_`. From a guest's
+  console they go over its one link (`net::link::SeatJoin`, only when both ends say `kFeatureSeats`), and to a
+  Java server each is a connection of their own.
+* **Pausing stops the world only for somebody alone in it.**
+* `Renderer` draws one view after another (`setView`, `prepareFrame`, `drawWorld`), each into a target of its
+  own. Anything that binds the window in a part has to put the part's viewport back.
+* Out again: Leave in their own `+` menu, the world closing, their slot going (undocking leaves two), or 30 s
+  without their controller.
+
 ## Local wireless
 
 Multiplayer's Host Game and Join ask **Local or Internet**, in 3DAlpha's words. Local is LDN, the
@@ -128,6 +150,10 @@ cannot reach a 3DS.
   title lists the same ID can join; any other gets 2203-0097 (seen on hardware, both ways between a
   Switch and a Switch 2). The ID is in the authentication frame and the announcement's key, so the
   joiner cannot substitute its own. Scans filter by scene ID, so such a session is still listed.
+* **Controllers beside the radio**: by default the console allows two with a local network up, and a pair
+  of Joy-Cons is two (seen on hardware). `startLdn` switches LDN's wireless controller restriction off on both
+  ends, which by switchbrew changes the mode Bluetooth is put in. Whether that is enough is not known yet. With
+  more than two on, a failure says so.
 * Both consoles use LDN's `NX` protocol (libnx and libounce set it), the one a Switch 1 has.
 * While the radio is up the console is off its access point. The menu stops the AlphaComputer login
   before making a `LocalLink` and destroys it on the way out. The radio goes when its last user lets
@@ -147,11 +173,11 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
 
 * **World**: the gamepad is a *viewer* of the server a Local guest is served by (`WorldServer::addViewer`):
   no body, no name, no save, no say. A hosted world uses its `HostPlay`; in single player `App` makes one
-  with no session (`HostPlay::openForViewers`), so pausing still stops the world. That one stays until the
+  with no session (`HostPlay::openLocal`), so pausing still stops the world. That one stays until the
   world closes, because items and mobs keep the ids it gave them. At the other end `play/watch_play`
   stands where the game would.
 * **View** (`net/view_state`): camera, time, hand, aimed block, cracks, what lies over the eye. One small
-  message a frame, newest wins. `App::describeView` fills it and `App::showView` draws from it, **on both
+  message a frame, newest wins. `PlayerView::describeView` fills it and `PlayerView::prepareDraw` draws from it, **on both
   consoles**. Anything new that the renderer is told each frame belongs in those two.
 * **GUI** (`net/ui_stream`, `gui_feed.*`): the finished `GuiDraw` lists and the textures they use, packed
   by a worker, only when they change. A screen needs nothing special to appear on a gamepad, as long as it
@@ -167,7 +193,7 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
 * The GUI looks as it does on the host. The world uses the host's pack if one of that name is on the
   gamepad's card, else the built-in textures. Both consoles need the same version, or they are refused.
 * Styles: **Mirror Screen**, and **Gamepad Only**, where the GUI is laid out for 1280 x 720 and the
-  television shows a notice while Player 1 plays (there is no split screen to give the room to). With a
+  television is the other players', or shows a notice when there are none. With a
   menu up both show the television's layout, scaled. The style button (bottom right) and Disconnect (top
   right, `gui::padCorners`) are on the gamepad while a menu is up, never in the game; Y on the Controllers
   screen changes the style too. A new gamepad starts in Dual Screen.
@@ -186,8 +212,9 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
     back (on its release: with Y it is the debug menu). X does it with the inventory, B gives them back too;
     the page stays. L/R change tabs, Y is the palette in Creative. A chest opens there and takes
     the buttons. With the buttons on the map: left stick scrolls, d-pad up/down zoom, left/right grid.
-  * With the second screen up (`App::secondUp_`) windows are measured in `windowList()`, not `list_`.
-  * Players 2 to 4 get the map alone.
+  * With the second screen up (`PlayerView::secondUp`) windows are measured in `windowList()`, not `list`.
+  * Players 2 to 4 have the same second screen once they are in the game (`PlayerView::secondInput`,
+    `buildSecond`). Before they join it is the map alone.
   * **With a menu up** it has 3DAlpha's bottom screen (`menu_second.cpp`, `PairedPads::kMenuPage`): what the
     row under the cursor does (`Menu::explainLong`), or on the world list the world as a turning table. A
     finger does nothing on that page. Questions, loading, Info and the controller screens

@@ -22,6 +22,7 @@
 #include "core/play/host_play.hpp"
 #include "core/play/map_service.hpp"
 #include "core/play/player_slots.hpp"
+#include "core/play/split_screen.hpp"
 #include "platform/switch/gui_feed.hpp"
 #include "platform/switch/input.hpp"
 #include "platform/switch/ldn_radio.hpp"
@@ -47,11 +48,13 @@ public:
                                   | net::pad::styleBit(net::pad::Style::GamepadOnly);
 
     // **The GUIs there are to show**, by the player and the style. Player 1's second
-    // screen is bottom_screen.hpp's; another player has nothing of their own to
-    // open yet, and gets the map and no more. A menu has a page of its own for a
-    // Dual Screen, where there is something to say about its rows (menu_second.cpp).
-    enum Picture { kTelevision, kSecondScreen, kMapOnly, kMenuPage };
-    static_assert(kMenuPage < GuiFeed::kPictures);
+    // screen is bottom_screen.hpp's. A menu has a page of its own for a Dual Screen,
+    // where there is something to say about its rows (menu_second.cpp). An extra player
+    // who is in the game has one picture, from `kPlayerTwo` on: their second screen if
+    // they play with one, or else what is on their part of the television. `kMapOnly`
+    // is for a Dual Screen whose player has not joined yet.
+    enum Picture { kTelevision, kSecondScreen, kMapOnly, kMenuPage, kPlayerTwo };
+    static_assert(kPlayerTwo + play::kMaxPanes - 1 == GuiFeed::kPictures);
 
     explicit PairedPads(LdnRadio& radio) : radio_(radio) {}
     ~PairedPads() { shutdown(); }
@@ -79,8 +82,10 @@ public:
     void pump(u32 nowMs);
     // ...and after the players are settled: who each of them is told it is, and
     // whose screen it is sent. `menuPage` says the menu that is up has a page for a
-    // second screen; `pack` is the texture pack in use, by name.
-    void tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage, const std::string& pack);
+    // second screen; `pack` is the texture pack in use, by name. Bit `n` of `seated` is
+    // set for an extra player who is here, and whom the menu is not up for.
+    void tell(const play::PlayerSlots& slots, bool menuUp, bool menuPage,
+              const std::string& pack, u32 seated);
     // Keeps the links alive through something that blocks the frame loop. What is
     // pressed meanwhile is dropped.
     void keepAlive(u32 nowMs);
@@ -107,13 +112,16 @@ public:
     bool watched() const;
     // **The world they are sent**, once a frame: `distance` is the furthest any of
     // them may see. Null for none, and before it goes away.
-    void serveWorld(play::HostPlay* world, int distance);
+    // `follows` is who they watch, by the player they are: the id the world has for that
+    // player, and 0 for Player 1. `play::kMaxPanes` of them, or null for nobody else.
+    void serveWorld(play::HostPlay* world, int distance, const u8* follows = nullptr);
     // ...and its map past that, as they ask for it: after `serveWorld`, with the
     // same world. `worldClosed` is for when the streamer has closed it.
     void serveMaps(render::WorldStreamer& world);
     void worldClosed() { maps_.worldClosed(); }
-    // This frame's camera and what goes with it, sent at once.
-    void show(const net::ViewState& view, u32 nowMs);
+    // This frame's cameras and what goes with them, sent at once: `play::kMaxPanes` of
+    // them by the player, null for one who sees what Player 1 does.
+    void show(const net::ViewState* const* views, u32 nowMs);
     // Whether anybody is shown `picture`, as of this frame's `tell`.
     bool shows(Picture picture) const;
     // This frame's GUIs, `GuiFeed::kPictures` of them by `Picture`, and whatever else
@@ -138,6 +146,8 @@ private:
         u8 world = 0;       // the world it is being sent, 0 for none
         int distance = 0;   // ...and how far of it
         Picture picture = kTelevision;
+        int player = 0;     // who plays on it
+        u8 follows = 0;     // whom its world is sent for
     };
 
     static bool sendWorld(void* self, int viewer, const u8* data, usize size);

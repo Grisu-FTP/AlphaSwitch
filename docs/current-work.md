@@ -27,6 +27,24 @@ To check:
 * Y with a folder and a packed world: progress, `<name> Backup` in the list with its dot, the original opens.
   A full card says so and opens nothing.
 
+## Local profiles (2026-12-17), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Options > Local Profiles; how it works: `switch-port.md`, *Local
+profiles*. Core gained `play/local_profiles`, `UserRef::isGuest`, `PlayerSlots::setGuests`, `SeatJoin::guest`
+and `Player::guestOf`; `guestProfile` takes the first player's profile now. Host tests pass and both NROs build.
+To check:
+
+* Add, rename and delete, from the title and from the pause menu; all of it still there after a restart, as NRO
+  and as NSP. All four guests deleted and the game restarted: none come back.
+* Somebody is playing as one: Delete is off. They had the list open when it was deleted: it is put up again.
+* No profile left and every account playing: `+` says so instead of showing a list.
+* Guest 1 to 4 find the packs they had before this build, also after being renamed.
+
+**AlphaComputer knows about them** (`online-play.md`, *Split screen*): protocol 8, uncommitted there too.
+**Deploy the server before this build**: an older one refuses it at `Hello`. To check, hosting and joined: a guest
+sits down and the profile page on the website has them under *Playing now* after a reload; they leave and it
+does not.
+
 ## Split screen (2026-12-16), not on hardware
 
 **Uncommitted, here and in `AlphaCore/`.** How it works: `switch-port.md`, *Split screen*. Host tests
@@ -169,7 +187,7 @@ libjpeg-turbo, and the screen was looked at as rendered on a PC. How it works: `
 hardware. Guests' places and packs are now kept in `<world>/alpha-guests.dat` (they used to be lost when the world
 closed), per account when the console is linked: [online-play.md](online-play.md), *A guest's save*.
 
-* **Deploy AlphaComputer first.** This build sends protocol 7 and an older server refuses it at `Hello`.
+* **Deploy AlphaComputer first.** It needs protocol 7; this build sends 8 (*Local profiles*).
 * To check on two consoles: both join unlinked, link both, and the newer pack is on both; unlink, and the older
   one is back. Joining from the second while the first is in the world sends the first one out.
 

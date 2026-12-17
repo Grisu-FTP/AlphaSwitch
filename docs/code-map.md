@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 366 modules, 174,768 lines.**
+**26 directories, 369 modules, 175,611 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -175,10 +175,11 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `ac_client.{hpp,cpp}` | 942 | The console's side of AlphaComputer: logging in, staying logged in, opening a session, finding one, and the two account errands the Profile screen runs. |
+| `ac_client.{hpp,cpp}` | 956 | The console's side of AlphaComputer: logging in, staying logged in, opening a session, finding one, and the two account errands the Profile screen runs. |
 | `ac_identity.{hpp,cpp}` | 433 | Who this console is to AlphaComputer, and the one secret it keeps. |
 | `ac_link.{hpp,cpp}` | 712 | One socket, three kinds of traffic, and the thing that sorts them out. |
-| `ac_wire.{hpp,cpp}` | 839 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
+| `ac_wire.{hpp,cpp}` | 855 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
+| `beside.hpp` | 52 | Who is playing on a console beside its first player, in split screen: what an online session tells AlphaComputer along with "I am still playing" (`ac::ClientKind::StillPlayingWith`), gathered by whichever half of a session runs the world. |
 | `chunk_payload.{hpp,cpp}` | 363 | Map Chunk (0x33) payloads: inflating them, writing them into columns, and making them, the last for tests and the host harness. |
 | `client_session.{hpp,cpp}` | 476 | One connection to a protocol-2 server, run on a thread of its own and talked to through two queues. |
 | `dns.{hpp,cpp}` | 363 | **A DNS resolver of our own**, because the console's is not reliably one. |
@@ -186,7 +187,7 @@ weight is, not what is important.
 | `frame_stream.{hpp,cpp}` | 418 | **A picture, many times a second, over a radio that loses things.** What a host sends the consoles that are its gamepads (core/net/pad_screen.hpp): each picture is complete in itself, cut into datagrams, and put together again at the other end. host gamepad -- Part 0, 1, 2 ... n --------------> <-- Need 1, 7 (parts that never came) -- Part 1, 7 -----------------------> <-- Got **A picture gives way to the next as soon as all of it has gone out once.** It is only worth asking again for a part of one that nothing follows -- a menu nobody is moving in -- and that one is brought home whole: the gamepad asks until it has it, and the host tries again when it hears nothing at all. |
 | `guest_identity.hpp` | 50 | Whose save a guest plays, as AlphaComputer tells the host that is being introduced to them. |
 | `guest_saves.{hpp,cpp}` | 558 | What a host remembers about everybody who has played in its world: where they were and what they were carrying. |
-| `link.{hpp,cpp}` | 1292 | The link two 3DAlpha sessions talk over when they have found each other directly -- console to console -- rather than through a Java server. |
+| `link.{hpp,cpp}` | 1304 | The link two 3DAlpha sessions talk over when they have found each other directly -- console to console -- rather than through a Java server. |
 | `local_beacon.{hpp,cpp}` | 167 | What a host puts on the air about its session: the few bytes a scan in the same room can read before anybody joins. |
 | `local_channel.{hpp,cpp}` | 355 | The guest's end of a local session, as a protocol-2 stream. |
 | `packet_channel.hpp` | 77 | A protocol-2 stream, whichever wire it runs over. |
@@ -218,16 +219,17 @@ weight is, not what is important.
 | `debug_overlay.{hpp,cpp}` | 154 | **The debug menu's rows over the world**, as text: where the player is, what is alive, and what the frame and the memory pools look like. |
 | `entities.{hpp,cpp}` | 968 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
 | `game.{hpp,cpp}` | 2894 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
-| `guest_play.{hpp,cpp}` | 571 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
-| `host_play.{hpp,cpp}` | 1689 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
+| `guest_play.{hpp,cpp}` | 587 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
+| `host_play.{hpp,cpp}` | 1707 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
 | `local_player.hpp` | 39 | The player a multiplayer session reaches into, and no more of it than that: where a server's teleport lands and which way the player faces after it, and the inventory a server rewrites. |
+| `local_profiles.{hpp,cpp}` | 255 | **The local profiles**: the names a console keeps for the people who play beside its first player without an account of their own on it. |
 | `map_service.{hpp,cpp}` | 162 | **The map of a world, for the gamepads that draw it** (core/net/pad_screen.hpp). |
 | `net_play.{hpp,cpp}` | 827 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
 | `online.{hpp,cpp}` | 581 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
-| `player_profile.{hpp,cpp}` | 165 | **Who a local player is**, for a console that several people play on at once. |
-| `player_slots.{hpp,cpp}` | 683 | **Which controller is which player**: the controllers a console has connected, the player slots they sit in, the unassigned ones beside them, and the one a Controllers screen has picked up. |
-| `session_link.hpp` | 76 | What a session runs over, whichever radio that turns out to be. |
+| `player_profile.{hpp,cpp}` | 177 | **Who a local player is**, for a console that several people play on at once. |
+| `player_slots.{hpp,cpp}` | 728 | **Which controller is which player**: the controllers a console has connected, the player slots they sit in, the unassigned ones beside them, and the one a Controllers screen has picked up. |
+| `session_link.hpp` | 84 | What a session runs over, whichever radio that turns out to be. |
 | `split_screen.{hpp,cpp}` | 222 | **Several players on one screen**: which part of it is whose, the "press + to join" a controller without a player gets, and how wide a part may look. |
 | `view_matrix.{hpp,cpp}` | 193 | A `Camera` turned into matrices, for a renderer whose clip space is GL's (-w <= z <= w): row-major `Mat4`, clip = M * p. |
 | `watch_play.{hpp,cpp}` | 266 | **The host's world on a console that only watches it**: another console used as a gamepad, which draws what its player sees without playing (core/net/pad_screen.hpp). |
@@ -463,7 +465,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3799 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3805 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 548 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `bottom_screen.{hpp,cpp}` | 212 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
 | `clock.hpp` | 36 | The console's clocks. |
@@ -485,24 +487,25 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 719 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 5288 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
-| `menu_controllers.cpp` | 383 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
+| `menu.{hpp,cpp}` | 5352 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu_controllers.cpp` | 388 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 21 | 3DAlpha's menu palette, from platform/ctr/menu.cpp. |
 | `menu_preview.{hpp,cpp}` | 1981 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
-| `menu_second.cpp` | 135 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
+| `menu_profiles.cpp` | 216 | The Local Profiles screens, off Options: the names there are for the players beside the first in a split screen, one of them, and the question before it is deleted. |
+| `menu_second.cpp` | 136 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
 | `menu_version.cpp` | 227 | The version warning: what comes up instead of a world that was last saved by another version of the game, and the copy it offers to make first. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 343 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
 | `paired_pads.{hpp,cpp}` | 589 | **Other Switches as this one's controllers**: the host's end of core/net/pad_link.hpp on the console's own radio (ldn_radio.hpp). |
 | `perf.{hpp,cpp}` | 246 | Where a frame goes on this console. |
 | `player_view.{hpp,cpp}` | 1642 | **Everything that is one player's**: their game, the world they see, the overlay and the windows over it, and what their controller means to each of them. |
-| `players.{hpp,cpp}` | 223 | **The people at this console**: which controller is whose (`play::PlayerSlots`), who each of them is, and their pictures. |
+| `players.{hpp,cpp}` | 312 | **The people at this console**: which controller is whose (`play::PlayerSlots`), who each of them is, and their pictures. |
 | `profile_picture.{hpp,cpp}` | 166 | **An account's picture, ready to draw**, round: the JPEG the system keeps for it, decoded once (libjpeg-turbo) and scaled to the exact pixels of the two sizes the Controllers screen has. |
 | `renderer.{hpp,cpp}` | 2993 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
-| `seat.{hpp,cpp}` | 687 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
+| `seat.{hpp,cpp}` | 694 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
-| `user.{hpp,cpp}` | 446 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
+| `user.{hpp,cpp}` | 453 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
 | `worker.{hpp,cpp}` | 180 | Where each background thread runs on the Switch. |
 | `world_view.{hpp,cpp}` | 115 | **The part of a world one player sees**: the columns around them, the meshes made of those, and the memory both live in. |
 

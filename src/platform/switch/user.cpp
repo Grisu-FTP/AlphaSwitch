@@ -291,6 +291,11 @@ std::string userIdentityKeyPath()
     return filesIn(folderOf(gUser)).identityKeyPath;
 }
 
+std::string userProfilesPath()
+{
+    return (gSaveMounted ? std::string("save:") : folderOf(gUser)) + "/profiles.ini";
+}
+
 void listUsers(std::vector<User>* out)
 {
     out->clear();

@@ -443,6 +443,17 @@ account that already has a save keeps it, whatever is linked later.
 * A conversion between folder and packed carries the file and does not put it in the manifest.
 * The host's own player is `level.dat`'s, linked or not.
 
+## Split screen
+
+**The server is told who else is at a console**, by name, while a world is on screen: `StillPlayingWith`
+(0x14, protocol 8) goes out in `StillPlaying`'s place when there is anybody. `HostPlay` and `GuestPlay` gather
+it from their own seats (`core/net/beside.hpp`), so each console speaks for its own players only and no port
+has to do anything. A change is sent at once.
+
+It is for the player count in the session list and for *Playing now* on the player's own profile page. The
+server keeps it in memory, gives them no hours, and they never make a session full
+(`AlphaComputer/docs/protocol.md`, *Players beside the first*). A world that is not online tells it nothing.
+
 ## Testing
 
 ```sh

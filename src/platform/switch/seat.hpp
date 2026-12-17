@@ -68,7 +68,7 @@ public:
     // How long their controller has been gone. 0 while it is there.
     float lostFor = 0.0f;
 
-    // Puts the list of people up.
+    // Puts the list of people up, or says that there is nobody left to be.
     void chooseUser();
 
     // ---- The world -------------------------------------------------------------

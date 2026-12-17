@@ -181,6 +181,11 @@ public:
         EditServer,
         Disconnected,
         Profile,
+        // The names for the players beside the first in a split screen, one of them,
+        // and the question before it goes. See menu_profiles.cpp.
+        LocalProfiles,
+        EditProfile,
+        DeleteProfile,
         // **Local or Internet**, asked once for whichever of Host Game and Join
         // was pressed -- 3DAlpha's screen of the same name. See `netHosting_`.
         NetMode,
@@ -444,7 +449,7 @@ public:
     // with what was typed.
     enum class Edit {
         None, Name, Seed, ServerName, ServerAddress, ServerPort, Chat, ServerUrl, JoinCode,
-        ImportWorldName, TransferCode, RenameWorld, Teleport
+        ImportWorldName, TransferCode, RenameWorld, Teleport, ProfileName
     };
     Edit pendingEdit() const { return edit_; }
     std::string editInitial() const;
@@ -529,6 +534,21 @@ private:
     // False when the controller the list is for is no longer one to choose for.
     bool updateUserPicker();
     void chooseUserRow(int id);
+    // The Local Profiles screens (menu_profiles.cpp).
+    static bool profileScreen(Screen screen)
+    {
+        return screen == Screen::LocalProfiles || screen == Screen::EditProfile
+               || screen == Screen::DeleteProfile;
+    }
+    void profileRows(Screen screen, std::vector<Row>* out) const;
+    MenuResult activateProfile(int id);
+    void backFromProfile();
+    void showProfileRow(int number);
+    void applyProfileName(const std::string& text);
+    // The one being edited; empty for a new one.
+    std::string profileName() const;
+    std::string explainProfile(int id) const;
+    void buildProfileText(GuiDraw& gui, GuiDraw::List* list) const;
     // The pairing screens. What the Controllers screen offers, why pairing is not
     // possible now (or empty), and which paired console a controller is (or -1).
     gui::ControllerMenuOffer controllerOffer() const;
@@ -648,6 +668,7 @@ private:
     bool editingLive_ = false;
 
     Players* players_ = nullptr;
+    int editingProfile_ = 0;  // its number; 0 is a new one
     Overlay overlay_ = Overlay::None;
     LdnRadio* radio_ = nullptr;
     PairedPads* paired_ = nullptr;

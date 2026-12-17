@@ -1428,12 +1428,18 @@ void App::frame(float dt)
     // Before the players: a paired console is a controller among the others.
     pairedPads_.pump(nowMs);
     u32 playing = 0, seated = 0;  // by the controller, and by the player
+    play::UserRef inWorld[Seat::kMax];
+    int inWorldCount = 0;
     for (const std::unique_ptr<Seat>& seat : seats_) {
         if (seat != nullptr) {
             playing |= seat->pad() >= 0 ? 1u << seat->pad() : 0u;
             seated |= 1u << seat->player();
         }
+        if (seat != nullptr && seat->inWorld()) {
+            inWorld[inWorldCount++] = seat->user();
+        }
     }
+    players_.setInWorld(inWorld, inWorldCount);
     players_.update(gfx::docked() ? kPlayersDocked : kPlayersHandheld, playing);
     if (menu_->controllersOpen()) {
         players_.takeOverOnCombo();

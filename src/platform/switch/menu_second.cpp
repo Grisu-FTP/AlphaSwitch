@@ -44,6 +44,7 @@ bool Menu::hasSecondPage() const
     case Screen::GameOver:
     case Screen::ConfirmDelete:
     case Screen::ConfirmConvert:
+    case Screen::DeleteProfile:
     case Screen::VersionWarning:
     case Screen::Disconnected:
         return false;

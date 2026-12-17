@@ -75,6 +75,13 @@ void Seat::chooseUser()
 {
     players_.refreshAccounts();
     show(State::Choosing);
+    for (const Row& row : rows_) {
+        if (row.enabled) {
+            return;
+        }
+    }
+    explain("There is no free profile",
+            "Player 1 can add one in Options, under Local Profiles.");
 }
 
 // Everybody there is, and who is playing already is there to be seen and not chosen.
@@ -89,8 +96,8 @@ void Seat::listPeople()
     for (const User& user : players_.accounts()) {
         person(user.name, Players::refOf(user));
     }
-    for (int i = 0; i < Players::kGuests; ++i) {
-        person(play::guestName(i + 1), play::UserRef::guest(i + 1));
+    for (const play::LocalProfile& profile : players_.profiles().list()) {
+        person(profile.name, play::UserRef::guest(profile.number));
     }
     while (cursor_ + 1 < int(rows_.size()) && !rows_[usize(cursor_)].enabled) {
         ++cursor_;
@@ -321,8 +328,8 @@ Seat::Want Seat::accept()
     click(1.0f, 1.0f);
     switch (state_) {
     case State::Choosing:
-        if (players_.slots().taken(row.who, pad_)) {
-            show(State::Choosing);  // somebody else was quicker
+        if (players_.slots().taken(row.who, pad_) || !players_.exists(row.who)) {
+            chooseUser();  // somebody else was quicker, or Player 1 deleted them
             return Want::Nothing;
         }
         players_.choose(pad_, row.who);

@@ -125,6 +125,7 @@ enum : int {
     kOptMisc,
     kOptGraphics,
     kOptSplitLayout,
+    kOptLocalProfiles,
 
     kMiscVersion = 1700,
     kMiscBack,
@@ -777,6 +778,7 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
                         + "s",
               true, 4);
         value(kOptProfile, "Profile", profileAccountText(), !padsHoldRadio(), 4);
+        button(kOptLocalProfiles, "Local Profiles...", players_ != nullptr, 4);
         button(kOptInfo, "Info", true, 4);
         button(kOptMisc, "Misc. Settings", true, 4);
         button(kOptBack, "Back", true, 5);
@@ -1048,6 +1050,12 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         break;
     }
 
+    case Screen::LocalProfiles:
+    case Screen::EditProfile:
+    case Screen::DeleteProfile:
+        profileRows(screen, out);
+        break;
+
     case Screen::ConfirmDelete:
         button(kConfirmYes, "Delete");
         button(kConfirmNo, "Cancel");
@@ -1112,6 +1120,9 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
 // same thing on its bottom screen.
 std::string Menu::explainRow(int id) const
 {
+    if (profileScreen(shown())) {
+        return explainProfile(id);
+    }
     switch (id) {
     case kTitleSingle:
         return "Play a world on this console.";
@@ -1242,6 +1253,9 @@ std::string Menu::explainRow(int id) const
                "OFF still saves when you leave the world.";
     case kOptProfile:
         return "Your account on an AlphaComputer server.\n\xC2\xA7\x37" "Comes with multiplayer.";
+    case kOptLocalProfiles:
+        return "Who can play beside you in a split screen\n\xC2\xA7\x37"
+               "without a user of their own on this console.";
     case kMpName:
         return "The name other players see.\n\xC2\xA7\x37"
                "Your AlphaComputer name once linked, this\n\xC2\xA7\x37"
@@ -1519,6 +1533,11 @@ std::string Menu::explainLong(int id) const
         return "Who you are on other consoles.\n" + grey
                + "The server that introduces this console to others, and the account it plays "
                  "under.";
+    case kOptLocalProfiles:
+        return "Who can play beside you in a split screen without a user of their own on this "
+               "console.\n"
+               + grey + "They play under your identity, as guests. Each has a place and a pack "
+                        "of their own in every world.";
 
     // ---- Profile -------------------------------------------------------------
     case kProfServer:
@@ -1771,6 +1790,8 @@ std::string Menu::editInitial() const
         return std::string();
     case Edit::Teleport:
         return teleportText_;
+    case Edit::ProfileName:
+        return editingProfile_ == 0 ? players_->profiles().freeName() : profileName();
     case Edit::Seed:
     case Edit::None:
         break;
@@ -1810,6 +1831,8 @@ int Menu::editMaxLength() const
     case Edit::Teleport:
         // Three signed numbers with room for decimals.
         return 48;
+    case Edit::ProfileName:
+        return play::LocalProfiles::kMaxNameChars;
     case Edit::Seed:
     case Edit::None:
         break;
@@ -1880,6 +1903,8 @@ void Menu::applyEdit(const std::string& text)
         } else if (!text.empty()) {
             message_ = "Type three numbers: x y z, like 10 50 1000.";
         }
+    } else if (edit_ == Edit::ProfileName) {
+        applyProfileName(text);
     } else if (edit_ == Edit::JoinCode) {
         std::string code;
         for (const char c : text) {
@@ -2575,6 +2600,9 @@ MenuResult Menu::activate(int id, int step)
         chooseUserRow(id);
         return MenuResult::None;
     }
+    if (profileScreen(shown())) {
+        return activateProfile(id);
+    }
     const int forward = step == 0 ? 1 : step;
     switch (id) {
     case kTitleSingle:
@@ -2879,6 +2907,9 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::None;
     case kOptProfile:
         open(Screen::Profile);
+        return MenuResult::None;
+    case kOptLocalProfiles:
+        open(Screen::LocalProfiles);
         return MenuResult::None;
     case kOptInfo:
         open(Screen::Info);
@@ -3273,6 +3304,7 @@ void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* 
 {
     const bool buttons = shown() == Screen::Title || shown() == Screen::Pause
                          || shown() == Screen::GameOver || shown() == Screen::ConfirmDelete
+                         || shown() == Screen::DeleteProfile
                          || shown() == Screen::ConfirmConvert || shown() == Screen::Info
                          || shown() == Screen::Disconnected || shown() == Screen::NetMode;
     *pitch = buttons ? kMenuButtonHeight + 6 : kRowPitch;
@@ -3637,6 +3669,11 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             stopOnline();
             open(Screen::Options);
             break;
+        case Screen::LocalProfiles:
+        case Screen::EditProfile:
+        case Screen::DeleteProfile:
+            backFromProfile();
+            break;
         case Screen::NetMode:
             open(Screen::Multiplayer);
             break;
@@ -3865,6 +3902,11 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     case Screen::Profile:
         gui.centredText(list, w / 2, 16, "Profile", kInk);
         break;
+    case Screen::LocalProfiles:
+    case Screen::EditProfile:
+    case Screen::DeleteProfile:
+        buildProfileText(gui, list);
+        break;
     case Screen::ConfirmConvert: {
         const bool toPacked = convertTarget_ == world::WorldFormat::Packed;
         gui.centredText(list, w / 2, 16, "Convert World", kInk);
@@ -4022,6 +4064,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
 
     const bool buttons = shown() == Screen::Title || shown() == Screen::Pause
                          || shown() == Screen::GameOver || shown() == Screen::ConfirmDelete
+                         || shown() == Screen::DeleteProfile
                          || shown() == Screen::ConfirmConvert || shown() == Screen::NetMode;
     // The question's two halves carry a caption each, so they get the wider row.
     const int rowWidth = buttons && shown() != Screen::NetMode ? kButtonWidth : kSettingsWidth;

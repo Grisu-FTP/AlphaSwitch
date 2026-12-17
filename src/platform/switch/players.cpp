@@ -4,6 +4,8 @@
 #include "platform/switch/log.hpp"
 #include "platform/switch/network.hpp"
 
+#include <algorithm>
+
 namespace mc::nx {
 
 play::UserRef Players::refOf(const User& user)
@@ -22,6 +24,66 @@ void Players::init(io::FileSystem& fs)
     first->profile.identityKeyPath = userIdentityKeyPath();
     slots_.setPrimaryUser(first->profile.user);
     known_.push_back(std::move(first));
+    const bool kept = profiles_.load(fs, userProfilesPath());
+    logPrintf("players: %d local profiles (%s)", int(profiles_.list().size()),
+              kept ? "kept" : "the first ones");
+    applyProfiles();
+}
+
+void Players::applyProfiles()
+{
+    guests_.clear();
+    std::vector<play::UserRef> refs;
+    for (const play::LocalProfile& profile : profiles_.list()) {
+        guests_.push_back(
+            play::guestProfile(profile.number, profile.name, known_.front()->profile));
+        refs.push_back(guests_.back().user);
+    }
+    slots_.setGuests(refs);
+}
+
+Players::ProfileChange Players::keepProfiles(play::LocalProfiles::Refusal refusal)
+{
+    ProfileChange change;
+    change.refusal = refusal;
+    change.done = refusal == play::LocalProfiles::Refusal::None;
+    if (change.done) {
+        applyProfiles();
+        change.saved = profiles_.save(*fs_, userProfilesPath());
+        userCommit();
+        if (!change.saved) {
+            logPrintf("players: the profiles could not be written");
+        }
+    }
+    return change;
+}
+
+Players::ProfileChange Players::addProfile(const std::string& name, int* number)
+{
+    return keepProfiles(profiles_.add(name, number));
+}
+
+Players::ProfileChange Players::renameProfile(int number, const std::string& name)
+{
+    return keepProfiles(profiles_.rename(number, name));
+}
+
+Players::ProfileChange Players::removeProfile(int number)
+{
+    if (inWorld(play::UserRef::guest(number)) || !profiles_.remove(number)) {
+        return ProfileChange{};
+    }
+    return keepProfiles(play::LocalProfiles::Refusal::None);
+}
+
+bool Players::inWorld(const play::UserRef& who) const
+{
+    return std::find(inWorld_.begin(), inWorld_.end(), who) != inWorld_.end();
+}
+
+bool Players::exists(const play::UserRef& who) const
+{
+    return !who.isGuest() || profiles_.find(who.number) != nullptr;
 }
 
 void Players::update(int playerCount, u32 playing)
@@ -99,15 +161,17 @@ void Players::choose(int pad, const play::UserRef& who)
 
 const play::PlayerProfile* Players::profileOf(const play::UserRef& who) const
 {
+    for (const play::PlayerProfile& guest : guests_) {
+        if (guest.user == who) {
+            return &guest;
+        }
+    }
     const Known* known = find(who);
     return known != nullptr ? &known->profile : nullptr;
 }
 
 std::string Players::nameOf(const play::UserRef& who) const
 {
-    if (who.kind == play::UserRef::Kind::Guest) {
-        return play::guestName(who.number);
-    }
     const play::PlayerProfile* profile = profileOf(who);
     return profile != nullptr ? profile->name : std::string();
 }

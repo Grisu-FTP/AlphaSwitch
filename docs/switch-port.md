@@ -43,7 +43,7 @@ submodule at `AlphaCore/`.
 | `worker.*` | `worker.*` | libnx threads via the core's seam |
 | — | `user.*` | account selection, per-user save data |
 | — | `input.*`, `log.*`, `clock.*` | libnx wrappers |
-| — | `players.*`, `menu_controllers.cpp`, `controller_art.*`, `profile_picture.*` | the Controllers screen; see *Controllers and players* |
+| — | `players.*`, `menu_controllers.cpp`, `menu_profiles.cpp`, `controller_art.*`, `profile_picture.*` | the Controllers screen; see *Controllers and players* |
 
 ## The one-display arrangement
 
@@ -135,6 +135,21 @@ one. Whoever has no user yet picks one first. The same press says so when there 
   own. Anything that binds the window in a part has to put the part's viewport back.
 * Out again: Leave in their own `+` menu, the world closing, their slot going (undocking leaves two), or 30 s
   without their controller.
+
+### Local profiles
+
+Who a player beside the first can be without an account on this console: `play::LocalProfiles`, edited in
+Options > **Local Profiles** (`menu_profiles.cpp`) and kept by `Players`.
+
+* The file is `profiles.ini` beside the first player's `settings.ini`, so each user has their own list.
+  **Without a file there are Guest 1 to 4**, ordinary profiles; the first change writes it, and from then on
+  it is all there is. An emptied list stays empty.
+* A world knows a profile by its number (`userTag`), so a new name keeps the pack. A number is never used again.
+* **A guest plays under the first player's identity**: `guestProfile` copies it, and `isGuest` tells the two
+  apart. There is one login. In a session `SeatJoin::guest` says so to the host, whose list of players names
+  the one they are a guest of (`Player::guestOf`). Somebody with an account is nobody's guest.
+* A guest that a slot merely shows for want of anybody is free to be picked by somebody else
+  (`PlayerSlots::taken`), because there may be fewer profiles than slots.
 
 ## Local wireless
 

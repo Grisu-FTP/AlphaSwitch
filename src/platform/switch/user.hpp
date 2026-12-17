@@ -51,6 +51,8 @@ bool userSaveMounted();
 std::string userSettingsPath();
 // Where this user's online identity key lives.
 std::string userIdentityKeyPath();
+// Where the profiles they made for the players beside them live.
+std::string userProfilesPath();
 
 // **The console's accounts**, for giving one to a player beside the first.
 void listUsers(std::vector<User>* out);

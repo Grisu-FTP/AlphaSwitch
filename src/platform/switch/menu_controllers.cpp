@@ -20,8 +20,8 @@ namespace {
 // 500).
 enum : int {
     kUserBack = 530,
-    kUserGuest = 531,    // ..., `Players::kGuests` of them
     kUserAccount = 540,  // ..., one per account on the console
+    kUserProfile = 1900,  // ..., `LocalProfiles::kMax` of them, in the list's order
 };
 
 constexpr int kIconsLeft = 6;
@@ -249,12 +249,14 @@ void Menu::buildControllers(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
                 } else {
                     drawNobody(gui, list, sheets.controllers, in.pictureX, in.pictureY,
                                in.pictureEdge);
-                    // A guest's number on its chest. Where there is no room for
-                    // a chest, the number alone, or an account's first letter.
-                    const bool guest = who.kind == play::UserRef::Kind::Guest;
-                    const std::string mark = guest          ? std::to_string(who.number)
+                    // "Guest 2" has its number on its chest. Where there is no
+                    // room for a chest, the number alone, or a name's first letter.
+                    const std::string name = players_->nameOf(who);
+                    const bool numbered =
+                        who.isGuest() && name == play::guestName(who.number);
+                    const std::string mark = numbered       ? std::to_string(who.number)
                                              : place.player ? std::string()
-                                                            : initialOf(players_->nameOf(who));
+                                                            : initialOf(name);
                     gui.centredText(list, in.pictureX + in.pictureEdge / 2,
                                     in.pictureY + (place.player ? in.pictureEdge - 8
                                                                 : (in.pictureEdge - 8) / 2),
@@ -341,8 +343,10 @@ void Menu::userRows(std::vector<Row>* out) const
         Row row{id, name, taken ? "in use" : who == now ? "this one" : " ", !taken, group, true};
         out->push_back(std::move(row));
     };
-    for (int i = 0; i < Players::kGuests; ++i) {
-        person(kUserGuest + i, play::guestName(i + 1), play::UserRef::guest(i + 1), 0);
+    const std::vector<play::LocalProfile>& profiles = players_->profiles().list();
+    for (usize i = 0; i < profiles.size(); ++i) {
+        person(kUserProfile + int(i), profiles[i].name, play::UserRef::guest(profiles[i].number),
+               0);
     }
     const std::vector<User>& accounts = players_->accounts();
     for (usize i = 0; i < accounts.size(); ++i) {
@@ -370,10 +374,11 @@ bool Menu::updateUserPicker()
 void Menu::chooseUserRow(int id)
 {
     const int pad = controllerMenu_.chosenPad();
-    const int guest = id - kUserGuest;
+    const std::vector<play::LocalProfile>& profiles = players_->profiles().list();
+    const int profile = id - kUserProfile;
     const int account = id - kUserAccount;
-    if (guest >= 0 && guest < Players::kGuests) {
-        players_->choose(pad, play::UserRef::guest(guest + 1));
+    if (profile >= 0 && usize(profile) < profiles.size()) {
+        players_->choose(pad, play::UserRef::guest(profiles[usize(profile)].number));
     } else if (account >= 0 && usize(account) < players_->accounts().size()) {
         players_->choose(pad, Players::refOf(players_->accounts()[usize(account)]));
     }

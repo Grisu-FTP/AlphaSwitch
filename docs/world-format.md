@@ -102,7 +102,9 @@ The two version strings are ours (not the port's rNN releases). Decoding keeps a
 absent so a real level.dat still round-trips byte for byte; the storages stamp on write: a new
 world gets this build's id for both, a world with no creation record gets `???`, and every save
 sets `3DAlphaSavedIn`. Packing a real world rewrites its level.dat once to record `???` for
-whichever is missing. Real Alpha ignores the unknown tags.
+whichever is missing. Real Alpha ignores the unknown tags. A world whose `3DAlphaSavedIn` is
+another version than the build's is asked about before it is opened (`core/gui/version_warning`;
+so far only AlphaSwitch has the screen); one without a known version is not.
 
 ### Decoding rule: preserve the unknown, reject the mistyped
 

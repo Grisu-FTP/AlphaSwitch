@@ -94,28 +94,29 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-337 lines, ~5,759 tokens.
+350 lines, ~5,957 tokens.
 
 - **6-16** State
-- **17-56** Split screen (2026-12-16), not on hardware
-- **57-67** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **68-74** The hand slot in the palette (2026-12-16), not on hardware
-- **75-80** Sun, moon and stars (2026-12-16), not on hardware
-- **81-130** Switches as gamepads (2026-12-13), being tried on hardware
-- **131-152** The Controllers screen (2026-12-13), not on hardware
-- **153-162** A guest's save follows their account (2026-12-12)
-- **163-174** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **175-191** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **192-200** AlphaCore `8d1862f`, not run on hardware
-- **201-219** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **220-230** Debug Menu commands (2026-12-10), not on hardware
-- **231-237** Creative reach and tower (2026-12-10), not on hardware
-- **238-249** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **250-275** Controls screen and the mouse (2026-12-11)
-- **276-293** Local multiplayer over LDN (2026-12-11)
-- **294-301** Title override and the per-user files (2026-12-11), not on hardware
-- **302-323** Not checked on hardware: console-to-console play
-- **324-337** Not done
+- **17-29** The version warning (2026-12-17), not on hardware
+- **30-69** Split screen (2026-12-16), not on hardware
+- **70-80** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **81-87** The hand slot in the palette (2026-12-16), not on hardware
+- **88-93** Sun, moon and stars (2026-12-16), not on hardware
+- **94-143** Switches as gamepads (2026-12-13), being tried on hardware
+- **144-165** The Controllers screen (2026-12-13), not on hardware
+- **166-175** A guest's save follows their account (2026-12-12)
+- **176-187** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **188-204** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **205-213** AlphaCore `8d1862f`, not run on hardware
+- **214-232** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **233-243** Debug Menu commands (2026-12-10), not on hardware
+- **244-250** Creative reach and tower (2026-12-10), not on hardware
+- **251-262** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **263-288** Controls screen and the mouse (2026-12-11)
+- **289-306** Local multiplayer over LDN (2026-12-11)
+- **307-314** Title override and the per-user files (2026-12-11), not on hardware
+- **315-336** Not checked on hardware: console-to-console play
+- **337-350** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -381,22 +382,22 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/world-format.md`
 
-419 lines, ~6,147 tokens.
+421 lines, ~6,199 tokens.
 
 - **12-21** On disk: the Alpha level format
   - **22-52** Directory naming
   - **53-58** session.lock
-  - **59-106** level.dat
-  - **107-122** Decoding rule: preserve the unknown, reject the mistyped
-  - **123-181** Chunk files
-- **182-216** In memory: palette-compressed sections
-  - **217-245** Measured on a real world
-  - **246-267** compact()
-  - **268-280** Conversion
-- **281-351** Storage layer behaviour on the 3DS
-  - **352-371** session.lock, and one deliberate deviation
-- **372-388** Round-trip guarantee
-  - **389-419** Result on a real a1.1.2 world
+  - **59-108** level.dat
+  - **109-124** Decoding rule: preserve the unknown, reject the mistyped
+  - **125-183** Chunk files
+- **184-218** In memory: palette-compressed sections
+  - **219-247** Measured on a real world
+  - **248-269** compact()
+  - **270-282** Conversion
+- **283-353** Storage layer behaviour on the 3DS
+  - **354-373** session.lock, and one deliberate deviation
+- **374-390** Round-trip guarantee
+  - **391-421** Result on a real a1.1.2 world
 
 ## `docs/worldgen-a1.1.2.md`
 

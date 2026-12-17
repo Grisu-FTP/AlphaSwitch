@@ -37,6 +37,7 @@
 
 #include "core/audio/sound_engine.hpp"
 #include "core/gui/controller_menu.hpp"
+#include "core/gui/version_warning.hpp"
 #include "core/entity/mob.hpp"
 #include "core/io/file_system.hpp"
 #include "core/net/server_list.hpp"
@@ -125,6 +126,9 @@ enum class MenuResult {
     // The confirm screen's Convert was pressed: call `runConvert`, which blocks
     // and draws its own progress through the callback it is given.
     ConvertWorld,
+    // "Copy World and Continue": call `runBackup`, which blocks and draws its
+    // progress the same way, and go on with what it returns.
+    BackupWorld,
     // A Debug Menu row asked the world for something: `takeDebugCommand`.
     DebugCommand,
 };
@@ -169,6 +173,10 @@ public:
         // What converting this world between its two storage shapes will cost,
         // before anything is written. See `beginConvert`.
         ConfirmConvert,
+        // The world that was picked was last saved by another version of the
+        // game: go on, go back, look at the fixes, or copy it first. See
+        // menu_version.cpp.
+        VersionWarning,
         Multiplayer,
         EditServer,
         Disconnected,
@@ -258,6 +266,12 @@ public:
     // Settings with the result said.
     using ConvertFrame = void (*)(void* context, const char* stage, u32 done, u32 total);
     void runConvert(ConvertFrame frame, void* context);
+    // **Copying the chosen world and then opening it**, which the version
+    // warning asks for with `MenuResult::BackupWorld`. The copy keeps the old
+    // version and is never opened; the world itself goes on. Returns what
+    // pressing Continue would have, or None with the reason on the screen when
+    // the copy failed, and then the world is not opened.
+    MenuResult runBackup(ConvertFrame frame, void* context);
     bool inGameScreen() const
     {
         return screen_ == Screen::Pause || screen_ == Screen::Debug
@@ -492,6 +506,15 @@ private:
 
     void rows(Screen screen, std::vector<Row>* out) const;
 
+    // The version warning (menu_version.cpp). `openChosen` is what the world
+    // list does with a world nobody has to be asked about: play it, or host it.
+    MenuResult openChosen();
+    void showVersionWarning(const world::WorldEntry& entry);
+    MenuResult updateVersionWarning(const MenuInput& input, int scale, int w, int h, int originX,
+                                    int originY);
+    MenuResult activateVersion(gui::VersionAction action);
+    void buildVersionWarning(GuiDraw& gui, GuiDraw::List* list) const;
+
     // Whether this screen has the two icons, and - opens the Controllers one.
     bool controllersOffered() const;
     void buildControllersIcons(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets) const;
@@ -658,6 +681,13 @@ private:
     world::WorldFormat chosenFormat_ = world::WorldFormat::Unknown;
     world::WorldFormat convertTarget_ = world::WorldFormat::Unknown;
     world::format::ConvertEstimate convertEstimate_;
+    // The version warning: which way, from what, the row to go back to, and the
+    // button under the finger or the pointer.
+    gui::VersionChange versionChange_ = gui::VersionChange::None;
+    std::string versionFrom_;
+    int versionRow_ = 0, versionScroll_ = 0;
+    gui::VersionAction versionHot_ = gui::VersionAction::None;
+    gui::VersionAction versionPressed_ = gui::VersionAction::None;
     void beginConvert();
     // Measures the chosen world off the frame, for the World Settings row.
     world::SizeScan sizeScan_;

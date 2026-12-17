@@ -1058,6 +1058,9 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         button(kConvertNo, "Cancel");
         break;
 
+    case Screen::VersionWarning:
+        break;  // its buttons are its own: menu_version.cpp
+
     case Screen::Pause:
         // **a1.1.2's `ie` has a different set of buttons with a server behind
         // it**, and so does this: there is a line to type, the world's rules
@@ -3237,23 +3240,32 @@ MenuResult Menu::activate(int id, int step)
             creating_ = false;
             chosenName_ = worlds_[index].name;
             chosenPath_ = worlds_[index].path;
-            // **Hosting: the lobby, not the world.** See `pickingHost_`.
-            if (pickingHost_) {
-                pickingHost_ = false;
-                hostWorldPath_ = chosenPath_;
-                hostWorldName_ = chosenName_;
-                hostWanted_ = true;
-                open(Screen::Session);
-                if (sessionLocal_) {
-                    local_ = std::make_unique<LocalLink>(*radio_);
-                    local_->host(hostWorldName_, username());
-                }
+            if (gui::versionChange(worlds_[index].savedIn) != gui::VersionChange::None) {
+                showVersionWarning(worlds_[index]);
                 return MenuResult::None;
             }
-            return MenuResult::PlayWorld;
+            return openChosen();
         }
     }
     return MenuResult::None;
+}
+
+MenuResult Menu::openChosen()
+{
+    // **Hosting: the lobby, not the world.** See `pickingHost_`.
+    if (pickingHost_) {
+        pickingHost_ = false;
+        hostWorldPath_ = chosenPath_;
+        hostWorldName_ = chosenName_;
+        hostWanted_ = true;
+        open(Screen::Session);
+        if (sessionLocal_) {
+            local_ = std::make_unique<LocalLink>(*radio_);
+            local_->host(hostWorldName_, username());
+        }
+        return MenuResult::None;
+    }
+    return MenuResult::PlayWorld;
 }
 
 void Menu::layoutRows(const std::vector<Row>& list, int width, int height, int* top, int* pitch,
@@ -3421,6 +3433,9 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
     if (shown() == Screen::Controllers) {
         updateControllers(input, scale, w, h, originX, originY);
         return MenuResult::None;
+    }
+    if (shown() == Screen::VersionWarning) {
+        return updateVersionWarning(input, scale, w, h, originX, originY);
     }
     if (shown() == Screen::ControllerUser && !updateUserPicker()) {
         return MenuResult::None;
@@ -3711,6 +3726,10 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         buildControllers(gui, list, sheets);
         return;
     }
+    if (shown() == Screen::VersionWarning) {
+        buildVersionWarning(gui, list);
+        return;
+    }
     if (controllersOffered()) {
         buildControllersIcons(gui, list, sheets);
     }
@@ -3910,6 +3929,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     case Screen::Info:
     case Screen::Loading:
     case Screen::Controllers:
+    case Screen::VersionWarning:
         break;
     }
 

@@ -14,6 +14,19 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## The version warning (2026-12-17), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** A world last saved by another game version opens
+`Screen::VersionWarning` first, to play or to host (`menu_version.cpp`; words, layout and pictures in
+`core/gui/version_warning`, `core/gui/button_art`). Host tests pass and both NROs build. AlphaU and 3DAlpha
+have no screen for it yet. There is only a1.1.2 so far, so it takes a world whose `3DAlphaSavedIn` was edited.
+To check:
+
+* Both questions, A, B, X and Y, by touch and by mouse; B goes back to the same row.
+* X, switch a fix on, Back: the count goes down, and at none the X button and its line are gone.
+* Y with a folder and a packed world: progress, `<name> Backup` in the list with its dot, the original opens.
+  A full card says so and opens nothing.
+
 ## Split screen (2026-12-16), not on hardware
 
 **Uncommitted, here and in `AlphaCore/`.** How it works: `switch-port.md`, *Split screen*. Host tests
@@ -329,8 +342,8 @@ port) was not deployed on ac.grisu-ftp.de.
 * The inventory figure's light directions are the raw vectors; the jar turns them 135 degrees.
 * Raising `WorldServer::kViewDistance` (6) needs a ring-by-ring owed list in `rebuildView` first,
   and both ends must ship the same constant.
-* `3DAlphaCreatedIn`/`SavedIn` and a pack's game version are recorded but not shown or acted on
-  beyond the red/green version dots.
+* `3DAlphaCreatedIn` and a pack's game version are recorded but not acted on beyond the pack's
+  red/green dot.
 * Switch 2: there is no Switch 2 NSP.
 * The diorama, skins and pack preview screens (`menu_preview.*`) are switched off, kept for a
   planned Wii U GamePad-style second-screen mode.

@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 363 modules, 174,055 lines.**
+**26 directories, 366 modules, 174,768 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -87,6 +87,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
+| `button_art.hpp` | 99 | **The A, B, X and Y buttons, and what they do, as small pictures**: ours, written as rows of characters for a port to draw with its own rectangles (pixel_art.hpp). |
 | `chat_log.{hpp,cpp}` | 244 | **The lines of text in the bottom left of the game screen** -- `GuiIngame`'s chat list (`GuiIngame.chatMessageList`, field `e`) and the part of `GuiIngame`'s method that draws it. |
 | `container_art.{hpp,cpp}` | 391 | **a1.1.2's own container windows**: where the pack's `gui/*.png` goes and where the slots are inside it. |
 | `container_layout.{hpp,cpp}` | 493 | **Where an open container screen's slots are on the bottom screen**, as rectangles in the order `item::ContainerSession` numbers them -- so a touch, a d-pad step and a redraw all name a slot by the same index the click takes. a1.1.2 lays its four screens out in an 176-pixel-wide window with 18-pixel slots and a mouse to point at them (`hx`, `id`, `ea`, `lo`). |
@@ -110,6 +111,7 @@ weight is, not what is important.
 | `stick_pointer.{hpp,cpp}` | 162 | A thumbstick read as a pointer over a container window. |
 | `text.{hpp,cpp}` | 157 | **Text in a pack's font, drawn into a software surface**: the tooltips on the bottom screen under the menu's settings lists. |
 | `version_dot.hpp` | 48 | **The dot on a world or a pack from another version of the game**: red for an older one, green for a newer one, as pixels for a port to draw with its own rectangles. |
+| `version_warning.{hpp,cpp}` | 292 | **The question before a world from another version of the game is opened**: what it says, where its lines and buttons go, and what each button is. |
 
 ## `AlphaCore/src/core/io/` -- Filesystem abstraction
 
@@ -389,7 +391,7 @@ weight is, not what is important.
 | `tile_entity.{hpp,cpp}` | 408 | **The `TileEntities` list, modelled rather than preserved** -- `ic`, and the four subclasses a1.1.2 registers. |
 | `view_fog.{hpp,cpp}` | 118 | **What the fog does when the player's head is in water or lava**, and the fog brightness that dims it every other time -- the two parts of `EntityRenderer` that `daylight.hpp`'s viewFogColour leaves out. |
 | `world_format.{hpp,cpp}` | 83 | Which of the two on-disk shapes a world folder is in. |
-| `world_list.{hpp,cpp}` | 500 | The saves folder as a list, for the world-select screen. |
+| `world_list.{hpp,cpp}` | 531 | The saves folder as a list, for the world-select screen. |
 | `world_peek.{hpp,cpp}` | 471 | **Reading a world without opening it**: its level and its chunks, and never one byte written back. |
 | `world_transfer.{hpp,cpp}` | 400 | A world, flattened into files that can cross a link, and the staging directory the far end assembles one in. |
 
@@ -461,7 +463,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3786 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3799 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 548 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `bottom_screen.{hpp,cpp}` | 212 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
 | `clock.hpp` | 36 | The console's clocks. |
@@ -483,12 +485,13 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 719 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 5238 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 5288 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 383 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 21 | 3DAlpha's menu palette, from platform/ctr/menu.cpp. |
 | `menu_preview.{hpp,cpp}` | 1981 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
-| `menu_second.cpp` | 134 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
+| `menu_second.cpp` | 135 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
+| `menu_version.cpp` | 227 | The version warning: what comes up instead of a world that was last saved by another version of the game, and the copy it offers to make first. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 343 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
 | `paired_pads.{hpp,cpp}` | 589 | **Other Switches as this one's controllers**: the host's end of core/net/pad_link.hpp on the console's own radio (ldn_radio.hpp). |

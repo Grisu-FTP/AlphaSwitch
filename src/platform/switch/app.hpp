@@ -98,9 +98,11 @@ private:
     // phases that are counted in columns.
     static void onSaveProgress(void* context, const char* stage, u32 done, u32 total);
     void drawSaving(const char* stage, u32 done, u32 total);
-    // A world conversion's frame: the same loading screen, with the converter's
-    // own stage and file count. See `Menu::runConvert`.
+    // A frame of a world being converted or copied: the same loading screen, under
+    // `busyTitle_`, with the job's own stage and file count. See
+    // `Menu::runConvert` and `Menu::runBackup`.
     static void onConvertProgress(void* context, const char* stage, u32 done, u32 total);
+    const char* busyTitle_ = "";
     // Reports why a world would not open, on screen and in the log.
     void failed(const char* what);
     void applyWorldRules();

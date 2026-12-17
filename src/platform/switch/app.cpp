@@ -759,7 +759,7 @@ void App::onConvertProgress(void* context, const char* stage, u32 done, u32 tota
     } else {
         std::snprintf(line, sizeof(line), "%s", stage);
     }
-    self->menu_->setLoading("Converting the world", line,
+    self->menu_->setLoading(self->busyTitle_, line,
                             total == 0 ? -1 : int((u64(done) * 100) / total));
     self->pairedPads_.keepAlive(u32(monotonicNanos() / 1000000));
     self->draw();
@@ -1560,8 +1560,18 @@ void App::frame(float dt)
 
     // The menus take the pad whenever one is up.
     if (mode_ == Mode::Menu || mode_ == Mode::Paused || mode_ == Mode::Dead) {
-        const MenuResult result = menu_->update(menuInput(pad, dt), one_.list.scale, one_.list.width, one_.list.height,
-                                                   one_.list.originX, one_.list.originY);
+        MenuResult result = menu_->update(menuInput(pad, dt), one_.list.scale, one_.list.width, one_.list.height,
+                                          one_.list.originX, one_.list.originY);
+        if (result == MenuResult::BackupWorld) {
+            // Blocks and draws as it goes, like ConvertWorld below; what comes
+            // back is what Continue would have been.
+            busyTitle_ = "Copying the world";
+            menu_->open(Menu::Screen::Loading);
+            menu_->setLoading(busyTitle_, "Starting", -1);
+            draw();
+            ++frame_;
+            result = menu_->runBackup(&App::onConvertProgress, this);
+        }
         switch (result) {
         case MenuResult::PlayWorld:
             if (openWorld()) {
@@ -1592,8 +1602,9 @@ void App::frame(float dt)
             // **Blocks until it is done, drawing as it goes**: the world is
             // closed, so there is nothing else to run, and the converter never
             // touches the original until its copy is verified.
+            busyTitle_ = "Converting the world";
             menu_->open(Menu::Screen::Loading);
-            menu_->setLoading("Converting the world", "Starting", -1);
+            menu_->setLoading(busyTitle_, "Starting", -1);
             draw();
             ++frame_;
             menu_->runConvert(&App::onConvertProgress, this);

@@ -33,6 +33,8 @@ struct Placement {
     int priority;
     int core;
     const char* name;
+    // Other cores the kernel may move it to when they have nothing to do, as bits.
+    u32 spare = 0;
 };
 
 Placement placementFor(WorkerRole role);
@@ -59,11 +61,15 @@ constexpr int kCoreMesh = 2;
 constexpr int kCoreAudio = 3;
 constexpr int kCoreIo = 4;
 constexpr int kCoreNet = 5;
+// Where a mesher may go besides its own core: anywhere but the main thread's.
+constexpr u32 kMeshSpare =
+    1u << kCoreGeneration | 1u << kCoreAudio | 1u << kCoreIo | 1u << kCoreNet;
 #else
 // Mesh, audio, chunk I/O and net share core 2: mostly blocked, audio outranks the rest.
 constexpr int kCoreAudio = 2;
 constexpr int kCoreIo = 2;
 constexpr int kCoreNet = 2;
+constexpr u32 kMeshSpare = 1u << kCoreGeneration;
 #endif
 static_assert(kCoreMain != kCoreGeneration, "generation must not share the main thread's core");
 
@@ -77,13 +83,19 @@ Placement placementFor(WorkerRole role)
         // generating world stuttered exactly while it was generating.
         return {kMainPriority + 3, kCoreGeneration, "AlphaSwitch generation"};
     case WorkerRole::Mesh:
-        // Core 2, under audio and I/O but with generation's priority. It used to
-        // sit on core 1 one step under generation, and the kernel is strictly
-        // priority-ordered: generation takes its next job the moment it finishes
-        // one, so on a new world with a long column queue the mesher never ran
-        // and nothing was visible until generation drained. Audio, I/O and net
-        // spend their lives blocked, so this core has the slack.
-        return {kMainPriority + 3, kCoreMesh, "AlphaSwitch mesh"};
+        // Core 2, under everything else there. It used to have core 1 alone, one step
+        // under generation, and the kernel is strictly priority-ordered: generation
+        // takes its next job the moment it finishes one, so on a new world with a long
+        // column queue the mesher never ran and nothing was visible until generation
+        // drained. Audio, I/O and net spend their lives blocked, so this core has the
+        // slack.
+        //
+        // **And any idle one besides.** Every player of a split screen has a mesher,
+        // so there are up to four on this core, while generation's has nothing to do
+        // once the ground is made. A step under generation, which takes its core back
+        // the moment it wants it; the kernel only moves a thread to a core that is
+        // idle, so the mesher that lost its turn goes on here.
+        return {kMainPriority + 4, kCoreMesh, "AlphaSwitch mesh", kMeshSpare};
     case WorkerRole::Audio:
         return {kMainPriority - 1, kCoreAudio, "AlphaSwitch audio"};
     case WorkerRole::Io:
@@ -117,6 +129,15 @@ void* spawn(void (*entry)(void*), void* arg, WorkerRole role)
                                   placement.priority, core))) {
             logPrintf("worker: %s thread would not start on core %d", placement.name, core);
             continue;
+        }
+        if (placement.spare != 0 && core >= 0) {
+            // Refused where the process has fewer cores, and then it stays on its own.
+            const Result spread = svcSetThreadCoreMask(worker->thread.handle, core,
+                                                       1u << core | placement.spare);
+            if (R_FAILED(spread)) {
+                logPrintf("worker: %s thread stays on core %d (0x%x)", placement.name, core,
+                          unsigned(spread));
+            }
         }
         if (R_FAILED(threadStart(&worker->thread))) {
             logPrintf("worker: %s thread would not run on core %d", placement.name, core);

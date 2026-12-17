@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 namespace mc::nx {
 
@@ -26,6 +27,21 @@ constexpr map::MapPixel kTileGrid = map::rgb565(120, 60, 60);
 constexpr map::MapPixel kMarkerFill = map::rgb565(255, 255, 255);
 constexpr map::MapPixel kMarkerOutline = map::rgb565(0, 0, 0);
 constexpr float kMarkerLength = 11.0f;
+// The arrow's own little picture: room for it and its outline at any angle about the
+// middle, and a colour nothing in it has for where there is none.
+constexpr int kMarkerEdge = 28;
+constexpr int kMarkerCentre = kMarkerEdge / 2;
+constexpr map::MapPixel kMarkerNone = map::rgb565(255, 0, 255);
+// How finely the arrow is placed inside a pixel.
+constexpr int kMarkerParts = 4;
+
+// How much further than the view the picture reaches, in its own pixels. At a walk that
+// is seven seconds, and at the stick's fastest scroll a fifth of one.
+constexpr int kMargin = 32;
+// **Ground that came in, or was dug up, waits this long for more of it**: while a map
+// fills there is something new every frame, and each of those would be the whole
+// picture again.
+constexpr i64 kContentNanos = 100000000;
 
 // How long a frame may spend sampling, and the larger allowance a cold map
 // gets until it has caught up once. The clock is read *after* each chunk, so a
@@ -43,8 +59,9 @@ i32 chunkOf(double block)
 // and at zoom -1 it covers four times the ground. A store that cannot hold the
 // window thrashes rather than degrading -- the ring walk touches the centre
 // first, so the least-recently-used entry would be the ground under the
-// player. 2,048 chunks is 3 MB, on a console with 1 GB.
-constexpr int kStoreChunks = 2048;
+// player. At zoom -1 the picture and its margin are some 1,850 chunks; 4,096 is
+// 6 MB, on a console with 1 GB.
+constexpr int kStoreChunks = 4096;
 
 u32 microsSince(i64 began)
 {
@@ -86,12 +103,18 @@ bool MapScreen::configure(int guiWidth, int guiHeight)
     shutdown();
     width_ = width;
     height_ = height;
-    pixels_.assign(usize(width) * usize(height), kUnexplored);
+    const int wide = width + 2 * kMargin, tall = height + 2 * kMargin;
+    pixels_.assign(usize(wide) * usize(tall), kUnexplored);
+    placed_ = false;
+    markerShown_ = Marker{};
+    bool made = marker_.create(kMarkerEdge, kMarkerEdge);
     for (Texture& page : pages_) {
-        if (!page.create(width, height)) {
-            logPrintf("map: no texture for %d x %d", width, height);
-            return false;
-        }
+        made = made && page.create(wide, tall);
+    }
+    if (!made) {
+        logPrintf("map: no texture for %d x %d", wide, tall);
+        shutdown();
+        return false;
     }
     store_.setCapacity(kStoreChunks);
     // The queue holds a whole cold window with room to spare; an overflow is
@@ -106,6 +129,7 @@ void MapScreen::shutdown()
     for (Texture& page : pages_) {
         page.destroy();
     }
+    marker_.destroy();
 }
 
 void MapScreen::reset()
@@ -117,12 +141,13 @@ void MapScreen::reset()
     primed_ = false;
     resync_ = false;
     touched_ = false;
+    placed_ = false;
     clearPan();
 }
 
 void MapScreen::pan(double blocksEast, double blocksSouth)
 {
-    // A guard on the `i32` floor in `windowFor` rather than a limit on where
+    // A guard on the `i32` floor in `viewFor` rather than a limit on where
     // the map may look: a million blocks is past the Far Lands and further
     // than a focused stick can be pushed in an afternoon.
     constexpr double kLimit = 1048576.0;
@@ -201,39 +226,32 @@ const char* MapScreen::zoomName() const
     }
 }
 
-map::MapWindow MapScreen::windowFor(const play::Camera& camera) const
+// Centred on where the player is, so the marker sits in the middle and the ground
+// scrolls under it, a pixel at a time.
+//
+// **Everything that asks where the map is looking comes through here** -- the picture
+// and what is sampled for it, the part of it that is shown and the marker -- which is
+// what makes the pan one addition rather than a flag threaded through four callers. See
+// the header.
+map::MapView MapScreen::viewFor(const play::Camera& camera) const
 {
-    map::MapWindow window;
-    window.width = width_;
-    window.height = height_;
-    window.zoom = zoom_;
+    return map::mapViewAround(camera.x + panX_, camera.z + panZ_, width_, height_, zoom_);
+}
 
-    const i32 blocksWide = map::mapWindowBlocks(width_, zoom_);
-    const i32 blocksHigh = map::mapWindowBlocks(height_, zoom_);
-
-    // Centred on the block the player is standing in, so the marker sits in
-    // the middle and the ground scrolls under it. Shrunk, the origin is
-    // snapped to the sampling step as well: at two blocks per pixel an
-    // unsnapped origin would flip between the even and the odd blocks as the
-    // player walked, and the picture would shimmer rather than scroll.
-    //
-    // **Everything that asks where the map is looking comes through here** --
-    // the sampling rings, the redraw signature, the picture and the coordinate
-    // column -- which is what makes the pan one addition rather than a flag
-    // threaded through four callers. See the header.
-    const i32 step = map::mapBlocksPerPixel(zoom_);
-    const double centreX = camera.x + panX_;
-    const double centreZ = camera.z + panZ_;
-    window.originBlockX = floorDiv(i32(std::floor(centreX)) - blocksWide / 2, step) * step;
-    window.originBlockZ = floorDiv(i32(std::floor(centreZ)) - blocksHigh / 2, step) * step;
-    return window;
+void MapScreen::follow(const play::Camera& camera)
+{
+    const map::MapView view = viewFor(camera);
+    int x = 0, y = 0;
+    if (!placed_ || !map::mapViewIn(picture_, view, &x, &y)) {
+        picture_ = map::mapPictureFor(view, kMargin);
+        placed_ = true;
+    }
 }
 
 void MapScreen::centre(const play::Camera& camera, i32* blockX, i32* blockZ) const
 {
-    const map::MapWindow window = windowFor(camera);
-    *blockX = window.originBlockX + map::mapWindowBlocks(width_, zoom_) / 2;
-    *blockZ = window.originBlockZ + map::mapWindowBlocks(height_, zoom_) / 2;
+    *blockX = i32(std::floor(camera.x + panX_));
+    *blockZ = i32(std::floor(camera.z + panZ_));
 }
 
 bool MapScreen::sampleOne(render::WorldStreamer& world, i32 chunkX, i32 chunkZ,
@@ -265,18 +283,18 @@ void MapScreen::update(render::WorldStreamer& world, const play::Camera& camera)
         return;
     }
     const i64 began = monotonicNanos();
-    const map::MapWindow window = windowFor(camera);
+    follow(camera);
+    const map::MapWindow window = picture_;
 
     i32 minChunkX = 0, minChunkZ = 0, maxChunkX = 0, maxChunkZ = 0;
     map::windowChunkRange(window, &minChunkX, &minChunkZ, &maxChunkX, &maxChunkZ);
 
-    // Keeping what is on screen alive costs a lookup per visible chunk, so it
-    // happens when the view has moved rather than every frame: the answer
-    // cannot change while the player stands still.
-    const bool moved = window.originBlockX != touchedOriginX_
-                       || window.originBlockZ != touchedOriginZ_ || !touched_;
-    touchedOriginX_ = window.originBlockX;
-    touchedOriginZ_ = window.originBlockZ;
+    // Keeping what is on screen alive costs a lookup per chunk of the picture, so it
+    // happens when that has others in it rather than every frame.
+    const bool moved = !touched_ || minChunkX != touchedMin_.x || minChunkZ != touchedMin_.z
+                       || maxChunkX != touchedMax_.x || maxChunkZ != touchedMax_.z;
+    touchedMin_ = {minChunkX, minChunkZ};
+    touchedMax_ = {maxChunkX, maxChunkZ};
     touched_ = true;
 
     // **The world's own list of what it wrote into.** This is the whole of
@@ -374,6 +392,7 @@ void MapScreen::fetch(net::pad::ScreenClient& screen, const render::WorldStreame
     if (width_ <= 0) {
         return;
     }
+    follow(camera);
     for (const net::pad::MapChunk& chunk : screen.mapChunks()) {
         fetch_.answered(chunk.at, chunk.found);
         // **Serial 0, which no column has**: should the world come this way after
@@ -391,7 +410,7 @@ void MapScreen::fetch(net::pad::ScreenClient& screen, const render::WorldStreame
     } coming{world, chunkOf(camera.x), chunkOf(camera.z), distance};
     map::ChunkAt wanted[map::MapFetch::kOutstanding];
     const int count = fetch_.pick(
-        windowFor(camera), store_,
+        picture_, store_,
         [](void* ctx, i32 x, i32 z) {
             const Coming& c = *static_cast<const Coming*>(ctx);
             return (std::abs(x - c.x) <= c.distance && std::abs(z - c.z) <= c.distance)
@@ -403,26 +422,29 @@ void MapScreen::fetch(net::pad::ScreenClient& screen, const render::WorldStreame
     }
 }
 
-bool MapScreen::refresh(const play::Camera& camera, bool force)
+bool MapScreen::refresh(const play::Camera& camera)
 {
     if (width_ <= 0 || !pages_[0].valid()) {
         return false;
     }
-    const map::MapWindow window = windowFor(camera);
+    follow(camera);
+    refreshMarker(camera);
 
     Signature now;
-    now.originX = window.originBlockX;
-    now.originZ = window.originBlockZ;
-    now.yawStep = map::yawStep(camera.yaw);
+    now.originX = picture_.originBlockX;
+    now.originZ = picture_.originBlockZ;
     now.stored = store_.stats().stored;
     now.grid = grid_;
     now.zoom = zoom_;
     now.stamp = stamp_;
     now.valid = true;
-    if (!force && now == shown_) {
+    const i64 nanos = monotonicNanos();
+    if (now.samePlace(shown_)
+        && (now.stored == shown_.stored || nanos - drawnAt_ < kContentNanos)) {
         return false;
     }
     shown_ = now;
+    drawnAt_ = nanos;
 
     map::MapStyle style;
     style.unexplored = kUnexplored;
@@ -433,39 +455,72 @@ bool MapScreen::refresh(const play::Camera& camera, bool force)
     map::MapSurface target;
     target.pixels = pixels_.data();
     target.strideX = 1;
-    target.strideZ = width_;
+    target.strideZ = picture_.width;
 
     // Two steps, and the second is what a redraw costs most of the time:
     // refreshing draws the patches that went stale, and the copy is the rest.
     {
         MC_SECTION("map.refreshPatches");
-        map::refreshMapWindow(store_, palette_, window, style, stamp_);
+        map::refreshMapWindow(store_, palette_, picture_, style, stamp_);
     }
     {
         MC_SECTION("map.render");
-        map::renderMapWindow(store_, window, style, target);
+        map::renderMapWindow(store_, picture_, style, target);
     }
-
-    // The marker is drawn at the *quantised* yaw the signature was taken at,
-    // so what is on the screen and what the screen thinks is on it can never
-    // disagree. `drawMarker` clips against the window, which is what will let
-    // a scrolled map keep showing where the player actually is.
-    map::drawMarker(target, window, camera.x, camera.z, map::yawFromStep(now.yawStep),
-                    kMarkerLength, kMarkerFill, kMarkerOutline);
 
     MC_SECTION("map.upload");
     upload();
     return true;
 }
 
+// **The arrow is a picture of its own**, drawn again when it turns a step or has moved
+// a part of a pixel: three kilobytes, where it used to be the whole map.
+void MapScreen::refreshMarker(const play::Camera& camera)
+{
+    const map::MapView view = viewFor(camera);
+    const double x = map::mapPixelOf(camera.x, zoom_) - double(view.left);
+    const double y = map::mapPixelOf(camera.z, zoom_) - double(view.top);
+    markerX_ = int(std::floor(x));
+    markerY_ = int(std::floor(y));
+    Marker now;
+    now.yawStep = map::yawStep(camera.yaw);
+    now.partX = int((x - double(markerX_)) * kMarkerParts);
+    now.partZ = int((y - double(markerY_)) * kMarkerParts);
+    if (now == markerShown_) {
+        return;
+    }
+    markerShown_ = now;
+
+    map::MapPixel pixels[kMarkerEdge * kMarkerEdge];
+    std::fill(std::begin(pixels), std::end(pixels), kMarkerNone);
+    map::MapWindow window;
+    window.width = kMarkerEdge;
+    window.height = kMarkerEdge;
+    map::drawMarker(map::MapSurface{pixels, 1, kMarkerEdge}, window,
+                    kMarkerCentre + double(now.partX) / kMarkerParts,
+                    kMarkerCentre + double(now.partZ) / kMarkerParts,
+                    map::yawFromStep(now.yawStep), kMarkerLength, kMarkerFill, kMarkerOutline);
+    for (int row = 0; row < kMarkerEdge; ++row) {
+        u8* out = marker_.row(row);
+        for (int column = 0; column < kMarkerEdge; ++column) {
+            const map::MapPixel p = pixels[row * kMarkerEdge + column];
+            const u8 level = p == kMarkerFill ? 255 : 0;
+            out[column * 4 + 0] = out[column * 4 + 1] = out[column * 4 + 2] = level;
+            out[column * 4 + 3] = p == kMarkerNone ? 0 : 255;
+        }
+    }
+    marker_.flush();
+}
+
 void MapScreen::upload()
 {
     current_ ^= 1;
     Texture& page = pages_[current_];
-    for (int y = 0; y < height_; ++y) {
+    const int wide = page.width(), tall = page.height();
+    for (int y = 0; y < tall; ++y) {
         u8* out = page.row(y);
-        const map::MapPixel* in = &pixels_[usize(y) * usize(width_)];
-        for (int x = 0; x < width_; ++x) {
+        const map::MapPixel* in = &pixels_[usize(y) * usize(wide)];
+        for (int x = 0; x < wide; ++x) {
             const map::MapPixel p = in[x];
             // RGB565 to RGBA8, the top bits repeated into the low ones so
             // white stays white. The map is opaque everywhere: unexplored
@@ -541,9 +596,22 @@ void MapScreen::build(GuiDraw& gui, GuiDraw::List* list, const play::Camera& cam
 
     const Texture& picture = pages_[current_];
     gui.fill(list, left_ - 1, top_ - 1, width_ + 2, height_ + 2, kOutline);
-    if (picture.valid()) {
-        gui.quad(list, &picture, GuiDraw::Blend::Alpha, left_, top_, width_, height_, 0, 0,
-                 width_, height_, picture.width(), picture.height());
+    int x = 0, y = 0;
+    if (!picture.valid() || !map::mapViewIn(picture_, viewFor(camera), &x, &y)) {
+        return;
+    }
+    gui.quad(list, &picture, GuiDraw::Blend::Alpha, left_, top_, width_, height_, x, y, width_,
+             height_, picture.width(), picture.height());
+    // The arrow, cut off where the map ends: scrolled, the player may be past it.
+    const int left = std::max(markerX_ - kMarkerCentre, 0);
+    const int upper = std::max(markerY_ - kMarkerCentre, 0);
+    const int east = std::min(markerX_ - kMarkerCentre + kMarkerEdge, width_);
+    const int lower = std::min(markerY_ - kMarkerCentre + kMarkerEdge, height_);
+    if (left < east && upper < lower) {
+        gui.quad(list, &marker_, GuiDraw::Blend::Alpha, left_ + left, top_ + upper, east - left,
+                 lower - upper, left - (markerX_ - kMarkerCentre),
+                 upper - (markerY_ - kMarkerCentre), east - left, lower - upper, kMarkerEdge,
+                 kMarkerEdge);
     }
 }
 

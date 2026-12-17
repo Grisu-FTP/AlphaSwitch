@@ -97,8 +97,8 @@ public:
         int width = 0;
         int height = 0;
         // **The part of the window this is**, its corner from the top left, when the
-        // window is shared: `windowHeight` is then the whole one's. The world is
-        // drawn off-screen first, and put there; 0 is the window itself.
+        // window is shared: `windowHeight` is then the whole one's, and 0 is the
+        // window itself. The others' parts are left as they are.
         int x = 0;
         int y = 0;
         int windowHeight = 0;
@@ -411,16 +411,16 @@ private:
     void drawBreak();
     void drawSelection();
     // The hand, in its own projection and its own sliver of the depth buffer.
-    // `width`/`height` are what the world was actually rasterised at, because
-    // restating the viewport is how that sliver is asked for.
-    void drawHeldItem(int width, int height);
+    // **No pass sets a viewport**: `drawWorld` has, and it may be one player's part
+    // of the window.
+    void drawHeldItem();
     // The flames over the screen while burning -- `ItemRenderer`'s method, straight after
     // the hand. See core/render/fire_overlay.hpp.
-    void drawFireOverlay(int width, int height);
-    void drawInsideBlockOverlay(int width, int height);
+    void drawFireOverlay();
+    void drawInsideBlockOverlay();
     // The water over the screen, straight after the flames -- `ItemRenderer`'s method, the
     // last thing `renderOverlays` draws. See core/render/water_overlay.hpp.
-    void drawWaterOverlay(int width, int height);
+    void drawWaterOverlay();
     void writeLightmap(int subtracted);
 
     // ---- the entities ----------------------------------------------------

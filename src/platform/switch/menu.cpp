@@ -599,6 +599,9 @@ void Menu::setWorld(settings::WorldSettings* world, const std::string& dir, cons
     live_ = world;
     liveDir_ = dir;
     liveName_ = name;
+    // **Made, so no longer being made.** Left on, `target` would hand the pause menu's World
+    // Settings the Create World screen's draft: rows that change and neither apply nor save.
+    creating_ = false;
 }
 
 bool Menu::wantsLogin(Screen screen) const

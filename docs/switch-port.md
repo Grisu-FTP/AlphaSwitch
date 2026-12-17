@@ -131,8 +131,13 @@ one. Whoever has no user yet picks one first. The same press says so when there 
 * **Pausing stops the world only for somebody alone in it.**
 * **The gamemode is the world's, so one for everybody.** Player 1 has World Settings, as a host too; the others
   a Gamemode row in their `+` menu (`Seat::ownWorld`). In somebody else's world or on a server nobody has either.
-* `Renderer` draws one view after another (`setView`, `prepareFrame`, `drawWorld`), each into a target of its
-  own. Anything that binds the window in a part has to put the part's viewport back.
+* `Renderer` draws one view after another (`setView`, `prepareFrame`, `drawWorld`), each **straight into its
+  part of the window** (viewport and scissor). Only a render resolution below the part's goes through an
+  off-screen target. No pass sets a viewport; anything that binds the window in a part has to put the part's back.
+* **Every player has a mesher**: they start on core 2 and the kernel may move them to the generator's core
+  while that is idle (`worker.cpp`, `kMeshSpare`).
+* Ground for a player of this console is not deflated (`WorldServer::addPlayer`, `sameConsole`): it is the same
+  zlib stream, stored. Anybody at the other end of a radio or the internet gets it packed as before.
 * Out again: Leave in their own `+` menu, the world closing, their slot going (undocking leaves two), or 30 s
   without their controller.
 
@@ -225,6 +230,9 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
   (`bottom_screen.*`). Tabs and windows are a second GUI picture, laid out by the host at 1280 x 720 and
   sent like the first (`PairedPads::Picture`, `ScreenHost::setPicture`); the map is drawn by the gamepad from
   its own world copy (`map_screen.*`, `App::mapInput`), which the host only leaves room for (`UiKind::Map`).
+  * **The map's picture is 32 pixels larger than what is seen of it, on every side** (`map/map_scroll`), and the
+    arrow is a texture of its own: walking, scrolling and turning move two quads. It is drawn again when the
+    view leaves it, and at most ten times a second for ground that changed.
   * **The map past the gamepad's render distance** is asked for, a chunk at a time (`map/map_fetch`, the `Map`
     channel of `net/pad_screen`), and the host answers from its loaded columns or from the card
     (`play/map_service` over `WorldStreamer::surveyColumn`, behind every read of the world's own).

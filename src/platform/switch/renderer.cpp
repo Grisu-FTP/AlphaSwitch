@@ -2024,7 +2024,7 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
 //
 // **Three: its own slice of the depth buffer**, which is this port's answer to
 // the `glClear(GL_DEPTH_BUFFER_BIT)` the original does first. See the constants.
-void Renderer::drawHeldItem(int width, int height)
+void Renderer::drawHeldItem()
 {
     if (heldMesh_.vertices < 4 || !heldBuf_.valid()) {
         return;
@@ -2075,7 +2075,6 @@ void Renderer::drawHeldItem(int width, int height)
     // already run under: the sprite's two faces and its sixty-four edge strips
     // are wound the class file's way rather than this renderer's, and depth is
     // what sorts them instead.
-    gfx::viewport(0, 0, width, height);
     gfx::depthRange(kHeldDepthNear, kHeldDepthFar);
     gfx::depth(true, true, gfx::Compare::Less);
     gfx::cull(false);
@@ -2085,9 +2084,8 @@ void Renderer::drawHeldItem(int width, int height)
               u32(heldMesh_.vertices));
     ++stats_.drawCalls;
     stats_.quads += usize(heldMesh_.vertices) / 4;
-    // The whole range back, for whatever is drawn onto this panel next -- the
-    // blit, the GUI, or the other screen's world.
-    gfx::viewport(0, 0, width, height);
+    // The whole range back, for whatever is drawn next -- the blit, the GUI, or
+    // another player's world.
     gfx::depthRange(0.0f, 1.0f);
 }
 
@@ -2111,7 +2109,7 @@ void Renderer::drawHeldItem(int width, int height)
 // fire and the held item: fully opaque rather than 10 % see-through. Not
 // measured against a Cemu capture; the shape and the tiles it animates with
 // are the same either way.
-void Renderer::drawFireOverlay(int width, int height)
+void Renderer::drawFireOverlay()
 {
     if (!burning_ || fireOverlayBuf_.count() < 4 || !fireOverlayBuf_.valid()) {
         return;
@@ -2139,7 +2137,6 @@ void Renderer::drawFireOverlay(int width, int height)
     // original draws this after the hand's depth clear with the test still on,
     // so a held item nearer than the sheets covers them; writing no depth is
     // what keeps the flames from mattering to anything drawn after.
-    gfx::viewport(0, 0, width, height);
     gfx::depthRange(kHeldDepthNear, kHeldDepthFar);
     gfx::depth(true, false, gfx::Compare::Less);
     gfx::cull(false);
@@ -2151,14 +2148,13 @@ void Renderer::drawFireOverlay(int width, int height)
     ++stats_.drawCalls;
     stats_.quads += usize(count) / 4;
     // The whole range back, for whatever draws onto this panel next.
-    gfx::viewport(0, 0, width, height);
     gfx::depthRange(0.0f, 1.0f);
 }
 
 // **The block over the view** while the eye is inside an opaque one -- the quad the
 // jar draws with the colour 0.1 and blending off, after the flames and before the
 // water. Depth-tested against the hand's slice like the flames, writing none.
-void Renderer::drawInsideBlockOverlay(int width, int height)
+void Renderer::drawInsideBlockOverlay()
 {
     if (insideBlockTile_ < 0 || !insideBlockBuf_.valid()) {
         return;
@@ -2188,7 +2184,6 @@ void Renderer::drawInsideBlockOverlay(int width, int height)
     if (detail_.sAtlas >= 0) {
         gfx::bindTexture(detail_.sAtlas, terrain_.id(), Sampler::Nearest);
     }
-    gfx::viewport(0, 0, width, height);
     gfx::depthRange(0.0f, 1.0f);
     gfx::depth(false, false, gfx::Compare::Always);
     gfx::cull(false);
@@ -2208,7 +2203,7 @@ void Renderer::drawInsideBlockOverlay(int width, int height)
 // in front of everything, the hand included; and real alpha blending rather
 // than a cutout, since the point is to see the world through it. See
 // core/render/water_overlay.hpp.
-void Renderer::drawWaterOverlay(int width, int height)
+void Renderer::drawWaterOverlay()
 {
     if (!underwater_ || !hasWaterOverlay_ || !waterOverlayBuf_.valid()) {
         return;
@@ -2239,7 +2234,6 @@ void Renderer::drawWaterOverlay(int width, int height)
     if (detail_.sAtlas >= 0) {
         gfx::bindTexture(detail_.sAtlas, waterOverlay_.id(), Sampler::Repeat);
     }
-    gfx::viewport(0, 0, width, height);
     gfx::depthRange(0.0f, 1.0f);
     gfx::depth(false, false, gfx::Compare::Always);
     gfx::cull(false);
@@ -2257,18 +2251,16 @@ RenderTarget* Renderer::targetFor(const Display& display)
     if (display.height <= 0) {
         return nullptr;
     }
-    // Native (0), or a height at or over the panel's, is the panel itself: no target
-    // and no blit. A part of the window has one always: the passes set the viewport
-    // themselves, from a corner of their own.
-    const bool part = display.windowHeight > 0;
-    const bool native = display.renderHeight <= 0 || display.renderHeight >= display.height;
-    if (native && !part) {
+    // Native (0), or a height at or over the panel's, is the panel itself, or the
+    // player's part of it: no target and no blit, and nothing kept for one.
+    if (display.renderHeight <= 0 || display.renderHeight >= display.height) {
+        worldTarget_[view_].destroy();
         return nullptr;
     }
     // The panel's aspect, so the camera matrix does not have to know about any
     // of this: 1920 x 1080 at 720 becomes 1280 x 720 and the projection is
     // unchanged.
-    const int height = native ? display.height : display.renderHeight;
+    const int height = display.renderHeight;
     const int width = (display.width * height + display.height / 2) / display.height;
     RenderTarget& own = worldTarget_[view_];
     if (own.width() != width || own.height() != height) {
@@ -2311,12 +2303,22 @@ void Renderer::blit(const Display& display, const RenderTarget& target)
 void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& display)
 {
     RenderTarget* target = targetFor(display);
-    if (target == nullptr && display.windowHeight > 0) {
-        return;  // no room for a part's: it stays black rather than cover the others
-    }
+    const bool part = display.windowHeight > 0;
     if (target != nullptr) {
         target->bind(fogColour_);
         worldHeight_ = target->height();
+    } else if (part) {
+        // **Straight into this player's part of the window.** It used to be drawn
+        // off-screen and copied there, which is every pixel of the television once
+        // more. The viewport is what the passes draw in, and none of them sets one; the
+        // scissor is for the clear, which knows no viewport, and for the selection's
+        // wide lines, which may reach a pixel past it.
+        gfx::bindWindow();
+        gfx::viewport(display.x, display.windowHeight - display.y - display.height,
+                      display.width, display.height);
+        gfx::scissor(display.x, display.y, display.width, display.height, display.windowHeight);
+        gfx::clearScissored(fogColour_[0], fogColour_[1], fogColour_[2], 1.0f);
+        worldHeight_ = display.height;
     } else {
         gfx::bindWindow();
         gfx::clear(fogColour_[0], fogColour_[1], fogColour_[2], 1.0f);
@@ -2354,19 +2356,17 @@ void Renderer::drawWorld(const render::ChunkRenderer& chunks, const Display& dis
     // **The last thing in the world and the first thing in front of it**, which
     // is where `EntityRenderer.renderWorld` leaves it: after everything the
     // world has and before the GUI.
-    drawHeldItem(target != nullptr ? target->width() : display.width,
-                 target != nullptr ? target->height() : display.height);
-    drawFireOverlay(target != nullptr ? target->width() : display.width,
-                    target != nullptr ? target->height() : display.height);
-    drawInsideBlockOverlay(target != nullptr ? target->width() : display.width,
-                           target != nullptr ? target->height() : display.height);
-    drawWaterOverlay(target != nullptr ? target->width() : display.width,
-                     target != nullptr ? target->height() : display.height);
+    drawHeldItem();
+    drawFireOverlay();
+    drawInsideBlockOverlay();
+    drawWaterOverlay();
     MC_GPU_MARK("hand");
 
     if (target != nullptr) {
         blit(display, *target);
         MC_GPU_MARK("blit");
+    } else if (part) {
+        gfx::scissorOff();
     }
 }
 

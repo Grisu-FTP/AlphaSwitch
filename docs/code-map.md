@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 369 modules, 175,611 lines.**
+**26 directories, 370 modules, 175,900 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -141,11 +141,12 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `map_fetch.{hpp,cpp}` | 205 | **Which chunks a map should ask somebody else for**: the ones its window shows, it has no picture of, and no column is coming for. |
+| `map_fetch.{hpp,cpp}` | 203 | **Which chunks a map should ask somebody else for**: the ones its window shows, it has no picture of, and no column is coming for. |
 | `map_palette.{hpp,cpp}` | 191 | What colour a block is on the map, and the three brightnesses every one of them comes in. |
 | `map_render.{hpp,cpp}` | 810 | Turning stored samples into pixels. |
 | `map_sample.{hpp,cpp}` | 216 | One chunk, reduced to what a map draws: the block you would see looking straight down, how high it is, and how deep the water over it goes. |
-| `map_store.{hpp,cpp}` | 457 | The map's memory: every chunk that has been sampled, and the patch of pixels it was last drawn as. |
+| `map_scroll.{hpp,cpp}` | 100 | **Scrolling a map without drawing it again.** What is on the screen is a part of a picture that is a margin larger on every side, so a player who walks moves the part and not the picture; that is drawn again when the part would leave it. |
+| `map_store.{hpp,cpp}` | 465 | The map's memory: every chunk that has been sampled, and the patch of pixels it was last drawn as. |
 
 ## `AlphaCore/src/core/mesh/` -- Section -> quads
 
@@ -180,7 +181,7 @@ weight is, not what is important.
 | `ac_link.{hpp,cpp}` | 712 | One socket, three kinds of traffic, and the thing that sorts them out. |
 | `ac_wire.{hpp,cpp}` | 855 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
 | `beside.hpp` | 52 | Who is playing on a console beside its first player, in split screen: what an online session tells AlphaComputer along with "I am still playing" (`ac::ClientKind::StillPlayingWith`), gathered by whichever half of a session runs the world. |
-| `chunk_payload.{hpp,cpp}` | 363 | Map Chunk (0x33) payloads: inflating them, writing them into columns, and making them, the last for tests and the host harness. |
+| `chunk_payload.{hpp,cpp}` | 405 | Map Chunk (0x33) payloads: inflating them, writing them into columns, and making them, the last for tests and the host harness. |
 | `client_session.{hpp,cpp}` | 476 | One connection to a protocol-2 server, run on a thread of its own and talked to through two queues. |
 | `dns.{hpp,cpp}` | 363 | **A DNS resolver of our own**, because the console's is not reliably one. |
 | `entities.{hpp,cpp}` | 1786 | The entities a server owns: the other players, and the items on the ground. |
@@ -207,7 +208,7 @@ weight is, not what is important.
 | `view_state.{hpp,cpp}` | 408 | **What the host sees through its player's eyes, once a frame**, for a console that draws the same world from its own copy (core/net/pad_screen.hpp): where the camera is, what is in the hand, what is aimed at and being dug, and what lies over the view. |
 | `wire.{hpp,cpp}` | 430 | Big-endian primitives and Java's modified UTF-8, which is everything a protocol-2 packet is built from. a1.1.2 writes packets through `DataOutputStream` and reads them back through `DataInputStream`, so the wire is Java's own: big-endian integers, IEEE-754 floats in the same order, and strings as `writeUTF` -- a *byte* length and **modified** UTF-8. |
 | `world_copy.{hpp,cpp}` | 810 | One world crossing a link, from the console that has it to one that wants a copy of it. |
-| `world_server.{hpp,cpp}` | 3997 | The host's half of a playable session: the world it has open, described to the other consoles in protocol-2 packets. |
+| `world_server.{hpp,cpp}` | 4011 | The host's half of a playable session: the world it has open, described to the other consoles in protocol-2 packets. |
 | `world_share.{hpp,cpp}` | 1477 | A world shared through AlphaComputer: one console uploads it and gets a code, and any console that types the code downloads a copy. |
 
 ## `AlphaCore/src/core/play/` -- The session a frame loop drives: Game, Entities, multiplayer and AlphaComputer
@@ -474,7 +475,7 @@ weight is, not what is important.
 | `creative.{hpp,cpp}` | 821 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 298 | The one thing behind the debug overlay's switches that needs a machine to ask: the performance readout. |
 | `gamepad_mode.{hpp,cpp}` | 661 | **This console as another one's controller**: the other end of paired_pads.hpp. |
-| `gpu.{hpp,cpp}` | 1488 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
+| `gpu.{hpp,cpp}` | 1495 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
 | `gui_draw.{hpp,cpp}` | 566 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
 | `gui_feed.{hpp,cpp}` | 427 | **The GUI on its way to a gamepad**: the finished lists of a frame and the textures they use, packed for core/net/pad_screen.hpp. |
 | `gui_sheets.{hpp,cpp}` | 357 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
@@ -485,9 +486,9 @@ weight is, not what is important.
 | `local_link.{hpp,cpp}` | 180 | A local session's share of the radio (ldn_radio.hpp): the world's beacon, the list of them in the room, and the frames the link layer talks through. |
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
-| `map_screen.{hpp,cpp}` | 719 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
+| `map_screen.{hpp,cpp}` | 815 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 5352 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 5355 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 388 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 21 | 3DAlpha's menu palette, from platform/ctr/menu.cpp. |
@@ -506,6 +507,6 @@ weight is, not what is important.
 | `seat.{hpp,cpp}` | 694 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
 | `user.{hpp,cpp}` | 453 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
-| `worker.{hpp,cpp}` | 180 | Where each background thread runs on the Switch. |
+| `worker.{hpp,cpp}` | 201 | Where each background thread runs on the Switch. |
 | `world_view.{hpp,cpp}` | 115 | **The part of a world one player sees**: the columns around them, the meshes made of those, and the memory both live in. |
 

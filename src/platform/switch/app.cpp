@@ -3085,7 +3085,7 @@ void App::drawGamepad()
     }
     gamepad_.buildReceived(*gui_, &receivedList_, &one_.cursorList);
     if (mapShown) {
-        map_.refresh(mapAt_, false);
+        map_.refresh(mapAt_);
         mapList_ = receivedList_;  // laid out as the page is
         mapList_.batches.clear();
         map_.build(*gui_, &mapList_, mapAt_, kind == net::UiKind::MapFocused);

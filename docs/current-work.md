@@ -14,6 +14,25 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## World Settings in a new world (2026-12-17), not on hardware
+
+**Uncommitted.** The pause menu's World Settings and Extra Settings edited the Create World draft until the world
+was left and opened again (`Menu::setWorld` clears `creating_` now). AlphaU's `menu.cpp` has the same bug. To check:
+create a world, change gamemode, difficulty and an Extra Setting from `+`; they apply at once and are there after a reload.
+
+## Split screen and map speed (2026-12-17), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** How it works: `switch-port.md`, *Split screen* and *Dual Screen*. Host
+tests pass and both NROs build; no frame time was measured on a console. To check:
+
+* Parts are drawn straight into the window: 2 to 4 players, both layouts, docked and in the hand, at native and
+  at a lower render resolution. Held item, flames, water and the aimed block's lines stay in their own part.
+* The mesher may use core 1 and is a step below the generator: a new world still appears while it is
+  generated, in the split and alone. A `worker: ... stays on core` line means the console refused.
+* The map: no jerk while walking, scrolling or turning at each zoom, the arrow on the player when scrolled,
+  cut off at the edge, and ground filling in at the edges before it is reached.
+* Ground for extra players comes in at least as fast as before.
+
 ## The version warning (2026-12-17), not on hardware
 
 **Uncommitted, here and in `AlphaCore/`.** A world last saved by another game version opens

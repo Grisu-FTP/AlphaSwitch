@@ -920,6 +920,11 @@ void bindWindow()
 void clear(float r, float g, float b, float a)
 {
     glDisable(GL_SCISSOR_TEST);
+    clearScissored(r, g, b, a);
+}
+
+void clearScissored(float r, float g, float b, float a)
+{
     glDepthMask(GL_TRUE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(r, g, b, a);

@@ -9,6 +9,11 @@
 // here is when to sample, when to redraw, the texture, and the column of numbers
 // beside the picture. As in AlphaU's map_screen, which it comes from.
 //
+// **The picture is larger than what is seen of it** (core/map/map_scroll.hpp), and the
+// player's arrow is not in it: walking, scrolling and turning move two quads, and the
+// picture is drawn and uploaded again only when the view leaves it or the ground in it
+// has changed.
+//
 // Ground is found in three ways: the world's own list of columns it wrote into, a
 // walk outward from the player for what the map has never had, and, past where the
 // world is sent to, a question to the other console, which has the rest of it on
@@ -21,6 +26,7 @@
 #include "core/map/map_palette.hpp"
 #include "core/map/map_render.hpp"
 #include "core/map/map_sample.hpp"
+#include "core/map/map_scroll.hpp"
 #include "core/map/map_store.hpp"
 #include "core/net/pad_screen.hpp"
 #include "core/render/world_streamer.hpp"
@@ -80,7 +86,7 @@ public:
     // the window still follows them, so a player who scrolls a screen north
     // and then walks keeps the same ground ahead of them rather than watching
     // the map drift back. Everything that asks where the map is looking goes
-    // through `windowFor`, so this is one addition and not a flag threaded
+    // through `viewFor`, so this is one addition and not a flag threaded
     // through four callers.
     void pan(double blocksEast, double blocksSouth);
     // Back to the player. Letting the focus go calls this, because a map left
@@ -101,14 +107,12 @@ public:
                const play::Camera& camera, int distance, u32 nowMs);
 
     // Redraws the texture when anything that decides a pixel has moved, and
-    // returns true when it did. Most frames it does not: the map is a picture
-    // of a block grid, so a player moving inside one block has not changed it.
-    bool refresh(const play::Camera& camera, bool force);
+    // returns true when it did. Most frames it does not, and ground that changed
+    // waits for a few others to change with it (`kContentNanos`).
+    bool refresh(const play::Camera& camera);
 
     // The middle of the picture in blocks, which is the player unless the map
-    // is panned. What the coordinate column prints. Derived from the same
-    // `windowFor` the picture is, so the numbers and the picture cannot
-    // disagree about where the map is looking.
+    // is panned. What the coordinate column prints.
     void centre(const play::Camera& camera, i32* blockX, i32* blockZ) const;
 
 private:
@@ -116,22 +120,36 @@ private:
     struct Signature {
         i32 originX = 0;
         i32 originZ = 0;
-        int yawStep = -1;
         u32 stored = 0;
         Grid grid = Grid::None;
         int zoom = 0;
         u32 stamp = 0;
         bool valid = false;
 
-        bool operator==(const Signature& other) const
+        // All but the ground itself.
+        bool samePlace(const Signature& other) const
         {
             return valid && other.valid && originX == other.originX && originZ == other.originZ
-                   && yawStep == other.yawStep && stored == other.stored && grid == other.grid
-                   && zoom == other.zoom && stamp == other.stamp;
+                   && grid == other.grid && zoom == other.zoom && stamp == other.stamp;
+        }
+    };
+    // ...and of the arrow: which way, and where in its pixel.
+    struct Marker {
+        int yawStep = -1;
+        int partX = 0;
+        int partZ = 0;
+
+        bool operator==(const Marker& other) const
+        {
+            return yawStep == other.yawStep && partX == other.partX && partZ == other.partZ;
         }
     };
 
-    map::MapWindow windowFor(const play::Camera& camera) const;
+    map::MapView viewFor(const play::Camera& camera) const;
+    // Makes `picture_` one that has the view in it.
+    void follow(const play::Camera& camera);
+    // The arrow, at its pixel of the view.
+    void refreshMarker(const play::Camera& camera);
     // One chunk, if the streamer can answer for it and the store's sample is
     // out of date. True when a sample was taken.
     bool sampleOne(render::WorldStreamer& world, i32 chunkX, i32 chunkZ,
@@ -143,12 +161,22 @@ private:
     ChunkQueue pending_;
     map::MapFetch fetch_;
     Signature shown_;
+    i64 drawnAt_ = 0;
+
+    // What the picture is of. Everything that asks for ground asks for all of it, so
+    // the margin is there before it is scrolled to.
+    map::MapWindow picture_;
+    bool placed_ = false;
 
     std::vector<map::MapPixel> pixels_;
     int left_ = 0, top_ = 0;     // the picture's corner on the page
     int bottom_ = 0;             // ...and where the page ends
     Texture pages_[2];  // alternated, so a redraw never lands under the GPU
     int current_ = 0;
+    Texture marker_;
+    Marker markerShown_;
+    int markerX_ = 0, markerY_ = 0;  // the pixel of the view its centre is in
+    // What is seen of the picture.
     int width_ = 0;
     int height_ = 0;
 
@@ -161,9 +189,9 @@ private:
     u32 stamp_ = 1;
     bool primed_ = false;
     bool resync_ = false;
+    // The chunks the picture was last looked through for.
     bool touched_ = false;
-    i32 touchedOriginX_ = 0;
-    i32 touchedOriginZ_ = 0;
+    map::ChunkAt touchedMin_, touchedMax_;
 };
 
 }  // namespace mc::nx

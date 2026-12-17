@@ -273,6 +273,8 @@ void viewport(int x, int y, int w, int h);
 // `targetHeight` tall -- the GUI's convention, which GL's bottom-left origin is not.
 void scissor(int x, int y, int w, int h, int targetHeight);
 void scissorOff();
+// `clear`, of the scissor's rectangle and no more.
+void clearScissored(float r, float g, float b, float a);
 // Clears the depth buffer alone.
 void clearDepth();
 void depthRange(float nearValue, float farValue);

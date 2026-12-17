@@ -195,6 +195,8 @@ public:
     // buffer are dropped and made again, lazily, at the new size.
     void resize(usize arenaBytes);
     usize arenaBytes() const { return arenaBytes_; }
+    // The arena has been made, and is no longer to be had from the heap.
+    bool made() const;
 
     void* allocate(usize bytes, render::VboTier tier) override;
     void release(void* pointer, usize bytes, render::VboTier tier) override;

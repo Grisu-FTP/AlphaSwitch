@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-16. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -37,6 +37,15 @@ NROs build. To check:
   * Player 2 to 4's compass has its face, in the hotbar and the windows.
   * Dual Screen as Player 2 to 4: the sticks walk and the map stays; `-` takes the buttons and gives them
     back; tabs, X, B, L/R, touch and chests as for Player 1. Their `+` menu is on both screens.
+* Third round (2026-12-17), bugs found by reading; host tests for the first three, none tried on a console.
+  **Uncommitted, here and in `AlphaCore/`**:
+  * Pick something up and leave at once: it is there after joining again.
+  * Player 1 and 2 changing places (`+` and `-`, or by hand): Player 2 plays on as who they were.
+  * Guest 1 to 4 have the same save in single player and hosting, also with an online name. Guests' saves from
+    a hosted world under a name unlike the console user's are not found any more; renaming the user loses them too.
+  * A controller lost and another picked up for the same user, in the same slot or another: they go on where
+    they stood, without loading the world again.
+  * `seatPlan` counts what every extra player may still take, so a fourth may be refused in applet mode.
 * Frame rate and memory with 2 to 4, on both consoles and in applet mode: `seat:` lines in the log. The
   distances (`kSeatDistance`, 8 and 6) are guesses.
 * Chests, signs, dying, skins, sound from either player's side; a pack kept after leaving and after closing

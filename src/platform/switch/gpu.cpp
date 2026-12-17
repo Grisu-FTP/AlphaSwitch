@@ -436,6 +436,15 @@ const GlVboAllocator::State* GlVboAllocator::state() const
     return state_;
 }
 
+bool GlVboAllocator::made() const
+{
+    if (state_ == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> guard(state_->lock);
+    return state_->cpu != nullptr;
+}
+
 void GlVboAllocator::resize(usize arenaBytes)
 {
     arenaBytes_ = arenaBytes;

@@ -17,12 +17,24 @@ void WorldView::prepare(const MemoryPlan& plan, int distance, bool snowHidesFloo
     streamer = std::make_unique<render::WorldStreamer>();
     streamer->setSnowHidesFloor(snowHidesFloor, *chunks);
     streamer->setMemoryBudget(plan.columnBudgetBytes);
+    columnBudget_ = plan.columnBudgetBytes;
     fog.reset();
 }
 
 usize WorldView::reclaimable() const
 {
-    return allocator.arenaBytes() * 2 + (streamer != nullptr ? streamer->stats().blockBytes : 0);
+    return (allocator.made() ? allocator.arenaBytes() * 2 : 0)
+           + (streamer != nullptr ? streamer->stats().blockBytes : 0);
+}
+
+usize WorldView::promised() const
+{
+    if (streamer == nullptr) {
+        return 0;
+    }
+    const usize held = streamer->stats().blockBytes;
+    return (columnBudget_ > held ? columnBudget_ - held : 0)
+           + (allocator.made() ? 0 : allocator.arenaBytes() * 2);
 }
 
 void WorldView::drop()

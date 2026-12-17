@@ -480,6 +480,7 @@ bool App::openHostedWorld()
         menu_->showMultiplayer();
         return false;
     }
+    host_->setConsoleName(currentUser().name);  // not `username()`, which a login changes
 
     // **The gap the lobby's guests are about to sit through, announced before
     // it starts.** Nothing pumps the session between here and the game loop's
@@ -582,6 +583,7 @@ bool App::openGuestWorld()
         menu_->showMultiplayer();
         return false;
     }
+    guest_->setConsoleName(loginName());  // not `username()`, which a login changes
 
     worldDir_.clear();
     worldSettings_ = settings::WorldSettings{};
@@ -2038,6 +2040,7 @@ play::HostPlay& App::localServer()
     }
     if (viewers_ == nullptr) {
         viewers_ = std::make_unique<play::HostPlay>();
+        viewers_->setConsoleName(currentUser().name);
         // The extra players' saves are read here, as the guests' of a session are.
         viewers_->bindWorld(one_.world.streamer.get());
         viewers_->openLocal(currentUser().name);
@@ -2113,6 +2116,16 @@ bool App::seatOn(int pad) const
     return false;
 }
 
+bool App::seatWaits(const play::UserRef& who) const
+{
+    for (const std::unique_ptr<Seat>& seat : seats_) {
+        if (seat != nullptr && seat->inWorld() && seat->pad() < 0 && seat->user() == who) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int App::seatDistance(int count) const
 {
     return std::min(meshDistance(), count <= 1 ? kSeatDistance : kSeatDistanceOfMany);
@@ -2120,17 +2133,19 @@ int App::seatDistance(int count) const
 
 // What is free, less what the first player's budgets and the others' may still grow
 // into.
-MemoryPlan App::seatPlan(int distance, usize reclaimable) const
+MemoryPlan App::seatPlan(int distance, const Seat* resized) const
 {
-    const auto unused = [](usize budget, const WorldView& world) {
-        const usize held = world.streamer->stats().blockBytes;
-        return budget > held ? budget - held : usize(0);
-    };
-    usize promised = unused(livePlan_.columnBudgetBytes, one_.world);
+    usize promised = one_.world.promised();
     if (one_.net == nullptr) {
         promised += livePlan_.cleanCacheBytes + livePlan_.dirtyCacheBytes;
     }
-    usize free = heapFreeBytes() + reclaimable;
+    for (const std::unique_ptr<Seat>& seat : seats_) {
+        if (seat != nullptr && seat.get() != resized && seat->inWorld()) {
+            promised += seat->view().world.promised();
+        }
+    }
+    usize free = heapFreeBytes()
+                 + (resized != nullptr ? resized->view().world.reclaimable() : 0);
     if (isAppletMode()) {
         free = std::min(free, heapTotalBytes() / 100 * kAppletHeapPercent);
     }
@@ -2148,7 +2163,7 @@ void App::resizeSeats()
         if (seat == nullptr || !seat->inWorld() || seat->distance() == distance) {
             continue;
         }
-        const MemoryPlan plan = seatPlan(distance, seat->view().world.reclaimable());
+        const MemoryPlan plan = seatPlan(distance, seat.get());
         if (plan.meshArenaBytes > 0) {
             seat->setDistance(distance, plan);
         }
@@ -2216,7 +2231,7 @@ std::string App::serverNameOf(const Seat& seat) const
 void App::enterSeat(Seat& seat)
 {
     const int distance = seatDistance(seatsIn() + 1);
-    const MemoryPlan plan = seatPlan(distance, 0);
+    const MemoryPlan plan = seatPlan(distance, nullptr);
     if (plan.meshArenaBytes == 0 || !renderer_->ensureViews(seat.view().view + 1)) {
         seat.explain("Not enough memory",
                      isAppletMode() ? "Start the game from its icon, or over a game, for more."
@@ -2403,10 +2418,16 @@ void App::joinWith(int pad, int player)
         }
         // Somebody whose controller is gone: they go on with this one
         // (`followControllers`), unless it is another person's.
-        if (seats_[i]->pad() >= 0 || !players_.slots().userChosen(pad)) {
+        if (seats_[i]->pad() >= 0 || !players_.slots().userChosen(pad)
+            || players_.slots().userOf(pad) == seats_[i]->user()) {
             return;
         }
         removeSeat(i);
+        resizeSeats();
+    }
+    // They were in another place, and go on from there.
+    if (players_.slots().userChosen(pad) && seatWaits(players_.slots().userOf(pad))) {
+        return;
     }
     int free = -1;
     bool viewTaken[Renderer::kMaxViews] = {true};
@@ -2476,7 +2497,13 @@ void App::seatFrame(float dt, u32 nowMs)
         case Seat::Want::Nothing:
             break;
         case Seat::Want::Enter:
-            enterSeat(seat);
+            if (seatWaits(seat.user())) {
+                // Back with another controller: that is theirs now, and they go on
+                // where they stand (`followControllers`).
+                removeSeat(i);
+            } else {
+                enterSeat(seat);
+            }
             break;
         case Seat::Want::Leave:
             removeSeat(i);

@@ -125,6 +125,9 @@ one. Whoever has no user yet picks one first. The same press says so when there 
   (`alpha-guests.dat`) and a stream in memory; in single player the server is `App::viewers_`. From a guest's
   console they go over its one link (`net::link::SeatJoin`, only when both ends say `kFeatureSeats`), and to a
   Java server each is a connection of their own.
+* **Their last words are `Seat::leave`'s**: the pack goes out every twentieth tick only, so it is said once more
+  (`NetPlay::reportInventory`). A guest's save hangs on the console user's name (`setConsoleName`), not on the
+  session's, which a login changes.
 * **Pausing stops the world only for somebody alone in it.**
 * **The gamemode is the world's, so one for everybody.** Player 1 has World Settings, as a host too; the others
   a Gamemode row in their `+` menu (`Seat::ownWorld`). In somebody else's world or on a server nobody has either.

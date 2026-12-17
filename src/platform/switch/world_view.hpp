@@ -28,6 +28,8 @@ struct WorldView {
     void resize(int distance, Plan&& plan);
     // What the open world holds that a `resize` would give back.
     usize reclaimable() const;
+    // What it was planned and has not taken from the heap yet.
+    usize promised() const;
     // Everything goes. The streamer is closed by now, if it was ever open.
     void drop();
 
@@ -36,6 +38,9 @@ struct WorldView {
     std::unique_ptr<render::WorldStreamer> streamer;
     // The fog a world that arrives over a link is seen through, reset outside one.
     render::GuestFog fog;
+
+private:
+    usize columnBudget_ = 0;
 };
 
 template <typename Plan>
@@ -53,6 +58,7 @@ void WorldView::resize(int distance, Plan&& plan)
     allocator.resize(wanted.meshArenaBytes);
     config.budget = {0, wanted.meshBudgetBytes};
     streamer->setMemoryBudget(wanted.columnBudgetBytes);
+    columnBudget_ = wanted.columnBudgetBytes;
     chunks->reset(&allocator, config);
     streamer->setMeshDistance(distance, *chunks);
 }

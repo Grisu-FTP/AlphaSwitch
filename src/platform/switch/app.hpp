@@ -146,10 +146,13 @@ private:
     // How many are in the world beside Player 1, and the seat on a controller.
     int seatsIn() const;
     bool seatOn(int pad) const;
+    // `who` is in the world already, waiting for their controller to come back.
+    bool seatWaits(const play::UserRef& who) const;
     // **How far each of them sees**, with `count` in the world: every one costs what a
     // whole game does.
     int seatDistance(int count) const;
-    MemoryPlan seatPlan(int distance, usize reclaimable) const;
+    // `resized` is the one it is for, when that is in the world already.
+    MemoryPlan seatPlan(int distance, const Seat* resized) const;
     void resizeSeats();
     // Signs say nothing over a stream, and these two players share a card.
     void shareSigns(Seat& seat);

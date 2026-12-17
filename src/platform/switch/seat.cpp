@@ -160,8 +160,10 @@ void Seat::leave()
     view_.setSecondUp(false);
     if (view_.net->placed() && !view_.net->closed()) {
         // What the screens held is on the ground now, and the world is told with the
-        // tick: that, where they stand and what they carry.
+        // tick: that, and where they stand. What they carry goes only every twentieth
+        // one, so it is said besides.
         view_.game->tick(play::GameInput{}, 1);
+        view_.net->reportInventory(view_.game->inventory());
     }
     view_.game->end();
     view_.pendingTile = PlayerView::PendingTile{};

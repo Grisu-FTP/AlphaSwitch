@@ -142,7 +142,7 @@ struct NewWorld {
     settings::WorldSettings extras;  // the Extra Settings rows
     // How the chunks are stored, chosen per world: one file per chunk like the
     // original, or packed region files. Either can be converted afterwards.
-    world::WorldFormat format = world::WorldFormat::Folder;
+    world::WorldFormat format = world::WorldFormat::Packed;
 };
 
 class Menu {

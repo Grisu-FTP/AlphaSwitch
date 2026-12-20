@@ -14,6 +14,12 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Picking an item up with a container window open (2026-12-20), not on hardware
+
+**Uncommitted.** The new stack had no icon until a click moved something: the window's icon sheet was redrawn for its own
+clicks only. `ContainerScreen::build` takes `Game::inventorySerial` now, as the creative page does. AlphaU has the same fix, uncommitted there.
+To check: walk or be given items into an empty slot with the inventory, a chest and a furnace open, alone and as a guest.
+
 ## Throwing from a container window (2026-12-20), not on hardware
 
 **Uncommitted.** A press on the window's own picture, between the slots, threw the stack on the cursor; only one outside

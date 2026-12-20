@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 370 modules, 175,924 lines.**
+**26 directories, 370 modules, 175,930 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -470,7 +470,7 @@ weight is, not what is important.
 | `audio.{hpp,cpp}` | 548 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `bottom_screen.{hpp,cpp}` | 212 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
 | `clock.hpp` | 36 | The console's clocks. |
-| `container.{hpp,cpp}` | 1169 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
+| `container.{hpp,cpp}` | 1175 | **The container screen**: a1.1.2's own 176 x 166 window, drawn out of the texture pack's `gui/inventory.png` and its three neighbours. |
 | `controller_art.{hpp,cpp}` | 652 | **The controllers as small pictures**, for the Controllers screen and for the two icons that say how to get there: ours, written in the code in the menus' palette, and painted once onto a sheet `GuiSheets` keeps. |
 | `creative.{hpp,cpp}` | 821 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 298 | The one thing behind the debug overlay's switches that needs a machine to ask: the performance readout. |

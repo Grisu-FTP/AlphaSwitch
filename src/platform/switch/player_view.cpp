@@ -1096,8 +1096,8 @@ void PlayerView::buildSecond()
     int originX = 0, originY = 0;
     if (container->isOpen()) {
         containerOrigin(&originX, &originY);
-        container->build(gui, &secondList, *shared->sheets, game->inventory(), false, originX,
-                         originY);
+        container->build(gui, &secondList, *shared->sheets, game->inventory(),
+                         game->inventorySerial(), false, originX, originY);
         gui.open(&cursorList, kSecondWidth, kSecondHeight);
         container->buildCursor(gui, &cursorList, originX, originY);
     } else if (creativeOpen()) {
@@ -1209,8 +1209,8 @@ PlayerView::Screens PlayerView::buildScreens(i64 tickCount, float partial)
     int originX = 0, originY = 0;
     if (up.window) {
         containerOrigin(&originX, &originY);
-        container->build(*shared->gui, &list, *shared->sheets, game->inventory(), true, originX,
-                         originY);
+        container->build(*shared->gui, &list, *shared->sheets, game->inventory(),
+                         game->inventorySerial(), true, originX, originY);
         openList(&cursorList);
         container->buildCursor(*shared->gui, &cursorList, originX, originY);
     }

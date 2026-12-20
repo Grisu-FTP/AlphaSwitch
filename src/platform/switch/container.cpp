@@ -766,8 +766,8 @@ void ContainerScreen::drawIcon(GuiDraw& gui, GuiDraw::List* list, int cell, int 
 }
 
 void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,
-                            const item::Inventory& inventory, bool dim, int originX,
-                            int originY)
+                            const item::Inventory& inventory, u32 inventorySerial, bool dim,
+                            int originX, int originY)
 {
     if (!session_.isOpen()) {
         return;
@@ -775,9 +775,11 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
     // **The compass only where there is one.** Its needle moves with every step of
     // a player who walks with this open, and the sheet goes over the air each time
     // it is drawn (gui_feed.hpp).
-    if (serial_ != drawnSerial_ || (animatedDue_ && showsAnimatedTile(inventory))) {
+    if (serial_ != drawnSerial_ || inventorySerial != drawnInventory_
+        || (animatedDue_ && showsAnimatedTile(inventory))) {
         redrawIcons(inventory);
         drawnSerial_ = serial_;
+        drawnInventory_ = inventorySerial;
     }
     animatedDue_ = false;
 

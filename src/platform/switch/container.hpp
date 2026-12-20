@@ -173,9 +173,12 @@ public:
     // Appends the window to `list` with its top-left corner at (originX,
     // originY). `dim` draws a1.1.2's darkened backdrop behind it first, which
     // is what a screen over the world wants and a page on the GamePad, which
-    // has nothing behind it, does not.
+    // has nothing behind it, does not. `inventorySerial` is the caller's count
+    // of inventory edits: a stack picked up while the window is open moves it
+    // and no click of this screen's, and the icon sheet is redrawn for either.
     void build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,
-               const item::Inventory& inventory, bool dim, int originX, int originY);
+               const item::Inventory& inventory, u32 inventorySerial, bool dim, int originX,
+               int originY);
 
     // The stack on the cursor and the pointer, for a list drawn over the
     // inventory's player; `build` no longer draws them.
@@ -256,6 +259,7 @@ private:
     gui::SmoothScroll scroll_;
     u32 serial_ = 1;
     u32 drawnSerial_ = 0;
+    u32 drawnInventory_ = 0;  // the caller's `inventorySerial` at the last redraw
     int animatedTile_ = -1;  // the last `setAnimatedItemsTile`, not drawn yet if due
     bool animatedDue_ = false;
     std::vector<u8> terrain_, items_;

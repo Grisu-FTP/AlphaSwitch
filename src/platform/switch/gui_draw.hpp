@@ -83,6 +83,10 @@ public:
     void setFont(const texture::FontImage& font);
     bool hasFont() const { return fontTexture_.valid(); }
 
+    // The 256 x 256 sheet `button` cuts from, laid out as a1.1.2's `gui/gui.png`:
+    // a pack's, or the stand-in (gui_sheets.hpp). Kept, not copied.
+    void setButtons(const Texture* sheet) { buttons_ = sheet; }
+
     // Once a frame, before any list is filled; end() once they all are.
     void begin();
     void end();
@@ -111,6 +115,12 @@ public:
     // A solid rectangle, and a1.1.2's drawGradientRect (top colour to bottom).
     void fill(List* list, int x, int y, int w, int h, u32 argb);
     void gradient(List* list, int x, int y, int w, int h, u32 topArgb, u32 bottomArgb);
+    // **A button's picture, outline and all, at any size.** a1.1.2 draws the left
+    // half of the sheet's 200 x 20 row and then the right half, so both ends keep
+    // their edges; the same is done downwards here, and what is larger than the
+    // sheet repeats the inside of it.
+    enum class ButtonState { Disabled, Normal, Hovered };  // the sheet's order
+    void button(List* list, int x, int y, int w, int h, ButtonState state);
     // Vertices already in this space (hud_mesh's), four per quad.
     void raw(List* list, const Texture* texture, Blend blend, const mesh::DetailVertex* verts,
              int count);
@@ -159,6 +169,7 @@ private:
 
     Texture white_;
     Texture fontTexture_;
+    const Texture* buttons_ = nullptr;
     u8 fontWidths_[256] = {};
 
     VertexStore store_;

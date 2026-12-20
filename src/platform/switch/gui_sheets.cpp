@@ -32,17 +32,22 @@ void put(std::vector<u8>& rgba, int x, int y, u8 r, u8 g, u8 b, u8 a)
     p[3] = a;
 }
 
-// One 200 x 20 button row: a flat face with a one-pixel dark outline and a
-// light bevel inside it. `face` and `bevel` differ by state.
-void buttonRow(std::vector<u8>& rgba, int top, u8 face, u8 bevel, u8 outline)
+// One 200 x 20 button row in a1.1.2's shape: a one-pixel outline, a light edge
+// along the top and left, and a dark one along the right and, two pixels thick,
+// the bottom. The corners where the two meet are the face's. `light` and `dark`
+// equal to `face` make the flat, disabled one.
+void buttonRow(std::vector<u8>& rgba, int top, u32 face, u32 light, u32 dark)
 {
+    constexpr int kRight = kButtonSheetWidth - 1, kBottom = kButtonHeight - 1;
     for (int y = 0; y < kButtonHeight; ++y) {
         for (int x = 0; x < kButtonSheetWidth; ++x) {
-            const bool edge = x == 0 || y == 0 || x == kButtonSheetWidth - 1 || y == kButtonHeight - 1;
-            const bool light = !edge && (x == 1 || y == 1);
-            const bool dark = !edge && (x == kButtonSheetWidth - 2 || y == kButtonHeight - 2);
-            const u8 v = edge ? outline : (light ? bevel : (dark ? u8(face / 2) : face));
-            put(rgba, x, top + y, v, v, u8(v + (v < 250 ? 4 : 0)), 255);
+            const bool lit = x == 1 || y == 1;
+            const bool shaded = x == kRight - 1 || y >= kBottom - 2;
+            u32 c = lit == shaded ? face : lit ? light : dark;
+            if (x == 0 || y == 0 || x == kRight || y == kBottom) {
+                c = 0;
+            }
+            put(rgba, x, top + y, u8(c >> 16), u8(c >> 8), u8(c), 255);
         }
     }
 }
@@ -88,9 +93,11 @@ void buildGuiStandIn(std::vector<u8>* out)
         }
     }
     // The three button rows.
-    buttonRow(rgba, kButtonDisabledV, 44, 60, 0);
-    buttonRow(rgba, kButtonNormalV, 110, 160, 0);
-    buttonRow(rgba, kButtonHoveredV, 130, 190, 240);
+    // Plain colours as light and as far apart as a1.1.2's, so the menus read the
+    // same with a pack and without.
+    buttonRow(rgba, kButtonDisabledV, 0x2C2C2C, 0x2C2C2C, 0x2C2C2C);
+    buttonRow(rgba, kButtonNormalV, 0x6F6F6F, 0xAAAAAA, 0x565656);
+    buttonRow(rgba, kButtonHoveredV, 0x7E88BF, 0xBEC7FF, 0x5C669D);
 }
 
 // Core's heart/armour/bubble stand-in, plus the crosshair `icons.png` keeps

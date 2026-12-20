@@ -18,4 +18,11 @@ inline constexpr u32 kFillDisabled = 0xFF4A4A4Au;
 inline constexpr u32 kBevelLight = 0x30FFFFFFu;
 inline constexpr u32 kBevelDark = 0x40000000u;
 
+// What a1.1.2 writes on a button in (`fk`): grey, pale yellow under the cursor,
+// and darker on one that is off.
+inline constexpr u32 buttonInk(bool selected, bool enabled = true)
+{
+    return !enabled ? 0xFFA0A0A0u : selected ? 0xFFFFFFA0u : 0xFFE0E0E0u;
+}
+
 }  // namespace mc::nx

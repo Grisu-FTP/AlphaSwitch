@@ -250,6 +250,7 @@ bool App::init()
     const bool ok = renderer_->init(config, atlas) && gui_->init() && sheets_->init(atlas)
                     && one_.init(shared_, atlas, itemSheet);
     gui_->setFont(sheets_->font);
+    gui_->setButtons(&sheets_->gui);
     // **The list laid out once here**, so everything that measures in GUI
     // pixels -- a centred container window -- has real numbers on the first
     // frame rather than on the first draw.

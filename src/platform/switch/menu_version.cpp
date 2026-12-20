@@ -152,10 +152,7 @@ void Menu::buildVersionWarning(GuiDraw& gui, GuiDraw::List* list) const
     for (int i = 0; i < buttons.count; ++i) {
         const gui::VersionAction action = buttons.list[i].action;
         const gui::MenuRect& r = buttons.list[i].rect;
-        gui.fill(list, r.x - 2, r.y - 2, r.w + 4, r.h + 4, kOutline);
-        gui.fill(list, r.x, r.y, r.w, r.h, action == versionHot_ ? kFillSelected : kFill);
-        gui.fill(list, r.x, r.y, r.w, 2, kBevelLight);
-        gui.fill(list, r.x, r.y + r.h - 2, r.w, 2, kBevelDark);
+        drawButtonFace(gui, list, r.x, r.y, r.w, r.h, action == versionHot_);
 
         const gui::VersionButtonParts parts =
             gui::versionButtonParts(r, gui.textWidth(gui::versionActionLabel(action)));
@@ -165,7 +162,8 @@ void Menu::buildVersionWarning(GuiDraw& gui, GuiDraw::List* list) const
             drawArt(gui, list, parts.pictureX, r.y + (r.h - gui::kActionArtEdge) / 2,
                     gui::versionActionPicture(action), gui::actionArtPalette);
         }
-        gui.text(list, parts.labelX, r.y + (r.h - 8) / 2, gui::versionActionLabel(action), kInk);
+        gui.text(list, parts.labelX, r.y + (r.h - 8) / 2, gui::versionActionLabel(action),
+                 buttonInk(action == versionHot_));
     }
 }
 

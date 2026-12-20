@@ -424,11 +424,12 @@ void GamepadMode::buildOwnScreen(GuiDraw& gui, GuiDraw::List* list, const GuiShe
     gui.centredText(list, middle, at.statusY, standing(), kInkDim);
 
     const auto square = [&](const gui::MenuRect& r, bool raised, bool selected) {
-        gui.fill(list, r.x - 2, r.y - 2, r.w + 4, r.h + 4, kOutline);
-        gui.fill(list, r.x, r.y, r.w, r.h,
-                 selected ? kFillSelected : raised ? kFill : kFillDisabled);
-        gui.fill(list, r.x, r.y, r.w, 2, raised ? kBevelLight : kBevelDark);
-        gui.fill(list, r.x, r.y + r.h - 2, r.w, 2, raised ? kBevelDark : kBevelLight);
+        if (raised) {
+            drawButtonFace(gui, list, r.x, r.y, r.w, r.h, selected);
+        } else {
+            drawSunkenFace(gui, list, r.x, r.y, r.w, r.h,
+                           selected ? kFillSelected : kFillDisabled);
+        }
     };
     const auto icon = [](const gui::MenuRect& r, int size, bool across) {
         return across ? r.x + (r.w - size) / 2 : r.y + (r.h - size) / 2;

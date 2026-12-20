@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 370 modules, 175,930 lines.**
+**26 directories, 370 modules, 176,011 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -466,7 +466,7 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `app.{hpp,cpp}` | 3805 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
+| `app.{hpp,cpp}` | 3806 | The whole program between appletMainLoop's first and last turn: the menus, the world they open and the frame loop that runs whichever is up. |
 | `audio.{hpp,cpp}` | 548 | The Switch's audio output behind core/audio/backend.hpp: libnx's `audout` service, with a small software mixer in front of it, in place of the Wii U's AX voices and the 3DS's ndsp. |
 | `bottom_screen.{hpp,cpp}` | 212 | **The second screen of a paired Switch in Dual Screen**: the tabs, and the page under them. |
 | `clock.hpp` | 36 | The console's clocks. |
@@ -474,11 +474,11 @@ weight is, not what is important.
 | `controller_art.{hpp,cpp}` | 652 | **The controllers as small pictures**, for the Controllers screen and for the two icons that say how to get there: ours, written in the code in the menus' palette, and painted once onto a sheet `GuiSheets` keeps. |
 | `creative.{hpp,cpp}` | 821 | **The Creative palette**: the catalogue a Creative player takes things out of, drawn as a window in a1.1.2's own visual language beside the nine slots they land in. |
 | `debug_stats.{hpp,cpp}` | 298 | The one thing behind the debug overlay's switches that needs a machine to ask: the performance readout. |
-| `gamepad_mode.{hpp,cpp}` | 661 | **This console as another one's controller**: the other end of paired_pads.hpp. |
+| `gamepad_mode.{hpp,cpp}` | 662 | **This console as another one's controller**: the other end of paired_pads.hpp. |
 | `gpu.{hpp,cpp}` | 1495 | The Switch's graphics layer: an OpenGL ES 3.0 context on libnx's EGL, and the handful of GPU objects the renderer is built from -- textures, an off-screen target, programs, and vertex buffers that quads are drawn out of. |
-| `gui_draw.{hpp,cpp}` | 566 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
+| `gui_draw.{hpp,cpp}` | 623 | 2D drawing for everything that is not the world: the in-game overlay and the menus. |
 | `gui_feed.{hpp,cpp}` | 427 | **The GUI on its way to a gamepad**: the finished lists of a frame and the textures they use, packed for core/net/pad_screen.hpp. |
-| `gui_sheets.{hpp,cpp}` | 357 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
+| `gui_sheets.{hpp,cpp}` | 364 | The images every 2D screen draws from, uploaded once: a field of another original class (hotbar, selection, buttons), `icons.png` (crosshair, hearts, armour, air), the dirt backdrop, and the font. |
 | `hud.{hpp,cpp}` | 376 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
 | `input.{hpp,cpp}` | 765 | The controls, as the rest of the platform layer reads them: one snapshot per frame of the buttons, the sticks and the touch screen. |
 | `keyboard.{hpp,cpp}` | 101 | The Switch's own on-screen keyboard (libnx's swkbd applet), for the text rows -- Create World's name and seed, the server address, the chat line, a sign line. |
@@ -488,14 +488,14 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 815 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 5355 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
-| `menu_controllers.cpp` | 388 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
+| `menu.{hpp,cpp}` | 5366 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu_controllers.cpp` | 384 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
-| `menu_palette.hpp` | 21 | 3DAlpha's menu palette, from platform/ctr/menu.cpp. |
+| `menu_palette.hpp` | 28 | 3DAlpha's menu palette, from platform/ctr/menu.cpp. |
 | `menu_preview.{hpp,cpp}` | 1981 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `menu_profiles.cpp` | 216 | The Local Profiles screens, off Options: the names there are for the players beside the first in a split screen, one of them, and the question before it is deleted. |
 | `menu_second.cpp` | 136 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
-| `menu_version.cpp` | 227 | The version warning: what comes up instead of a world that was last saved by another version of the game, and the copy it offers to make first. |
+| `menu_version.cpp` | 225 | The version warning: what comes up instead of a world that was last saved by another version of the game, and the copy it offers to make first. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 343 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |
 | `paired_pads.{hpp,cpp}` | 589 | **Other Switches as this one's controllers**: the host's end of core/net/pad_link.hpp on the console's own radio (ldn_radio.hpp). |
@@ -504,7 +504,7 @@ weight is, not what is important.
 | `players.{hpp,cpp}` | 312 | **The people at this console**: which controller is whose (`play::PlayerSlots`), who each of them is, and their pictures. |
 | `profile_picture.{hpp,cpp}` | 166 | **An account's picture, ready to draw**, round: the JPEG the system keeps for it, decoded once (libjpeg-turbo) and scaled to the exact pixels of the two sizes the Controllers screen has. |
 | `renderer.{hpp,cpp}` | 2993 | The Switch world renderer: what 3DAlpha's platform/ctr/renderer does for the terrain and the entities, on OpenGL ES 3.0 (platform/switch/gpu). |
-| `seat.{hpp,cpp}` | 694 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
+| `seat.{hpp,cpp}` | 697 | **An extra player of a split screen**, 2 to 4: who they are, what they see and the few screens of their own. |
 | `splash_defaults.{hpp,cpp}` | 75 | The Switch's own splash texts, shown on the title screen only when the active texture pack carries no `title/splashes.txt` of its own. |
 | `user.{hpp,cpp}` | 453 | Who is playing: the Switch account this run belongs to, and the save data that account owns. |
 | `worker.{hpp,cpp}` | 201 | Where each background thread runs on the Switch. |

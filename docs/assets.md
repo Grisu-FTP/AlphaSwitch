@@ -17,7 +17,7 @@ extract or convert game data, and no feature is gated behind having a jar.
 | Fire, water and lava tiles | **Always generated, even from a pack** — the six `TextureFX` the client registers against `terrain.png` overwrite what the pack holds there, which is what the original does (`core/texture/texture_fx.cpp`, `core/texture/fluid_fx.cpp`) | Same picture either way |
 | Font | A pack's `default.png` is the menu's font when it has one. The fallback **is** bundled: libctru's 8x8 console font, `data/fonts/` (zlib) | The menu draws with that font |
 | Menu backdrop | Not bundled. A pack's `dirt.png`, tiled and darkened as `GuiScreen` does it | The dirt tile of whatever `terrain.png` is live, Dev Art's included |
-| GUI widgets | Not bundled and not read yet | Buttons are drawn rectangles |
+| GUI widgets | Not bundled. A pack's `gui/gui.png`, scaled to 256×256: the hotbar, its selection and the three button rows | **Generated** — a stand-in laid out on the same coordinates (`platform/switch/gui_sheets.cpp`) |
 | Particle sprites | Not bundled. A pack's root `particles.png`, scaled to 128×128 | **Generated** — white discs on the tiles a1.1.2 names, tinted by the quad as the real sheet is (`core/texture/particle_sheet.cpp`) |
 | Sounds | No — a1.1.2 never shipped them | Game runs silently |
 | DSP firmware | **Not needed on the Wii U** — AX is part of the system software | Not applicable |

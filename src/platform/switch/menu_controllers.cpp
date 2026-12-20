@@ -32,12 +32,11 @@ constexpr int kIconsTouch = 6;  // a finger may miss them by this much
 void drawSquare(GuiDraw& gui, GuiDraw::List* list, const gui::MenuRect& r, bool filled,
                 bool selected)
 {
-    gui.fill(list, r.x, r.y, r.w, r.h, kOutline);
-    gui.fill(list, r.x + 1, r.y + 1, r.w - 2, r.h - 2,
-             selected ? kFillSelected : filled ? kFill : kFillDisabled);
-    gui.fill(list, r.x + 1, r.y + 1, r.w - 2, 1, filled || selected ? kBevelLight : kBevelDark);
-    gui.fill(list, r.x + 1, r.y + r.h - 2, r.w - 2, 1,
-             filled || selected ? kBevelDark : kBevelLight);
+    if (filled || selected) {
+        drawButtonFace(gui, list, r.x + 1, r.y + 1, r.w - 2, r.h - 2, selected);
+    } else {
+        drawSunkenFace(gui, list, r.x + 1, r.y + 1, r.w - 2, r.h - 2, kFillDisabled);
+    }
 }
 
 std::string initialOf(const std::string& name)
@@ -313,10 +312,7 @@ void Menu::buildControllers(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
             return;
         }
         const bool fits = gui.textWidth(label) <= r.w - 6;
-        drawMenuButton(gui, list, r.x, r.y, r.w, r.h, fits ? label : shorter, false);
-        if (!on) {
-            gui.fill(list, r.x, r.y, r.w, r.h, 0x90000000u);
-        }
+        drawMenuButton(gui, list, r.x, r.y, r.w, r.h, fits ? label : shorter, false, on);
     };
     side(layout.pair, "L: Pair Switch Consoles", "L: Pair Consoles",
          offer.pair && pairRefusal().empty());

@@ -5,6 +5,7 @@
 #include "core/render/hud_mesh.hpp"
 #include "core/settings/settings_file.hpp"
 
+#include "platform/switch/gui_sheets.hpp"
 #include "platform/switch/log.hpp"
 #include "platform/switch/shader_sources.hpp"
 
@@ -26,6 +27,32 @@ void setColour(mesh::DetailVertex* v, u32 argb)
     v->g = u8(argb >> 8);
     v->b = u8(argb);
     v->light = u8(argb >> 24);
+}
+
+// A button's edges on the sheet: the outline and the bevel inside it, whose
+// shade along the bottom is two pixels.
+constexpr int kButtonNear = 2;  // left and top
+constexpr int kButtonRight = 2;
+constexpr int kButtonBottom = 3;
+
+struct ButtonSpan {
+    int from;  // on the sheet
+    int size;
+};
+
+// What covers a button from `at` on, along one axis: its near half, its far half,
+// or the sheet's inside for what neither reaches.
+ButtonSpan buttonSpan(int at, int size, int sheet, int farEdge)
+{
+    const int head = std::min(size - size / 2, sheet - farEdge);
+    const int tail = std::min(size / 2, sheet - kButtonNear);
+    if (at < head) {
+        return {at, head - at};
+    }
+    if (at >= size - tail) {
+        return {sheet - (size - at), size - at};
+    }
+    return {kButtonNear, std::min(size - tail - at, sheet - kButtonNear - farEdge)};
 }
 
 }  // namespace
@@ -182,6 +209,25 @@ void GuiDraw::quad(List* list, const Texture* texture, Blend blend, int x, int y
 void GuiDraw::fill(List* list, int x, int y, int w, int h, u32 argb)
 {
     quad(list, &white_, Blend::Alpha, x, y, w, h, 0, 0, 4, 4, 4, 4, argb);
+}
+
+void GuiDraw::button(List* list, int x, int y, int w, int h, ButtonState state)
+{
+    if (buttons_ == nullptr) {
+        return;
+    }
+    const int row = kButtonDisabledV + int(state) * kButtonHeight;
+    for (int dy = 0; dy < h;) {
+        const ButtonSpan down = buttonSpan(dy, h, kButtonHeight, kButtonBottom);
+        for (int dx = 0; dx < w;) {
+            const ButtonSpan across = buttonSpan(dx, w, kButtonSheetWidth, kButtonRight);
+            quad(list, buttons_, Blend::Alpha, x + dx, y + dy, across.size, down.size,
+                 across.from, row + down.from, across.size, down.size, kGuiSheetEdge,
+                 kGuiSheetEdge);
+            dx += across.size;
+        }
+        dy += down.size;
+    }
 }
 
 void GuiDraw::gradient(List* list, int x, int y, int w, int h, u32 topArgb, u32 bottomArgb)

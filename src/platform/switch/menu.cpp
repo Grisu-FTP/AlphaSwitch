@@ -381,14 +381,32 @@ std::string whenLabel(i64 millis)
 
 }  // namespace
 
-void drawMenuButton(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
-                    std::string_view label, bool selected)
+void drawButtonFace(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
+                    bool selected, bool enabled)
 {
-    gui.fill(list, x - 2, y - 2, w + 4, h + 4, kOutline);
-    gui.fill(list, x, y, w, h, selected ? kFillSelected : kFill);
-    gui.fill(list, x, y, w, 2, kBevelLight);
-    gui.fill(list, x, y + h - 2, w, 2, kBevelDark);
-    gui.centredText(list, x + w / 2, y + (h - 8) / 2, label, kInk);
+    gui.button(list, x - 1, y - 1, w + 2, h + 2,
+               !enabled   ? GuiDraw::ButtonState::Disabled
+               : selected ? GuiDraw::ButtonState::Hovered
+                          : GuiDraw::ButtonState::Normal);
+}
+
+void drawMenuButton(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
+                    std::string_view label, bool selected, bool enabled)
+{
+    drawButtonFace(gui, list, x, y, w, h, selected, enabled);
+    gui.centredText(list, x + w / 2, y + (h - 8) / 2, label,
+                    buttonInk(selected, enabled));
+}
+
+void drawSunkenFace(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h, u32 fill)
+{
+    gui.fill(list, x - 1, y - 1, w + 2, h + 2, kOutline);
+    gui.fill(list, x, y, w, h, fill);
+    // A button's bevels the other way round; the two meet at the corners.
+    gui.fill(list, x, y, w - 1, 1, kBevelDark);
+    gui.fill(list, x, y + 1, 1, h - 2, kBevelDark);
+    gui.fill(list, x + 1, y + h - 1, w - 1, 1, kBevelLight);
+    gui.fill(list, x + w - 1, y + 1, 1, h - 2, kBevelLight);
 }
 
 void Menu::init(io::FileSystem& fs, const std::string& savesDir, settings::GameSettings* settings,
@@ -4074,17 +4092,11 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     const int rowHeight = buttons ? kMenuButtonHeight : kRowHeight;
     const int x = (w - rowWidth) / 2;
 
-    // One button: 3DAlpha's outline, fill and two bevels, at whatever width
-    // the line gives it. Pulled out of the loop so a paired line can draw two.
+    // One button, at whatever width the line gives it. Pulled out of the loop so
+    // a paired line can draw two.
     const auto drawRow = [&](const Row& row, int bx, int bw, int by) {
-        const bool selected = row.id == shownCursor();
-        gui.fill(list, bx - 2, by - 2, bw + 4, rowHeight + 4, kOutline);
-        gui.fill(list, bx, by, bw, rowHeight,
-                 !row.enabled ? kFillDisabled : (selected ? kFillSelected : kFill));
-        gui.fill(list, bx, by, bw, 2, kBevelLight);
-        gui.fill(list, bx, by + rowHeight - 2, bw, 2, kBevelDark);
-        gui.centredText(list, bx + bw / 2, by + (rowHeight - 8) / 2, row.name,
-                        row.enabled ? kInk : kInkDim);
+        drawMenuButton(gui, list, bx, by, bw, rowHeight, row.name, row.id == shownCursor(),
+                       row.enabled);
     };
 
     int y = top;
@@ -4135,15 +4147,10 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
             y += pitch;
             continue;
         }
-        const bool selected = row.id == shownCursor();
-        // 3DAlpha's button: an outline, a fill, and two bevels.
-        gui.fill(list, x - 2, y - 2, rowWidth + 4, rowHeight + 4, kOutline);
-        gui.fill(list, x, y, rowWidth, rowHeight,
-                 !row.enabled ? kFillDisabled : (selected ? kFillSelected : kFill));
-        gui.fill(list, x, y, rowWidth, 2, kBevelLight);
-        gui.fill(list, x, y + rowHeight - 2, rowWidth, 2, kBevelDark);
+        drawButtonFace(gui, list, x, y, rowWidth, rowHeight, row.id == shownCursor(),
+                       row.enabled);
 
-        const u32 ink = row.enabled ? kInk : kInkDim;
+        const u32 ink = buttonInk(row.id == shownCursor(), row.enabled);
         if (row.value.empty()) {
             gui.centredText(list, x + rowWidth / 2, y + (rowHeight - 8) / 2, row.name, ink);
         } else {

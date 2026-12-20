@@ -14,6 +14,13 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Buttons from the pack (2026-12-20), not on hardware
+
+**Uncommitted.** Every menu button is cut from the live `gui/gui.png` (`GuiDraw::button`, `drawMenuButton`); they were fills
+with a bevel along the top and bottom only. The stand-in has a1.1.2's shape: light top and left, dark right, two dark pixels
+at the bottom, a flat disabled row. To check: with a pack and with Dev Art, the title, options, a paired line, the
+Controllers screen, the sign editor, changing the pack in the menu, and Dual Screen on a paired Switch.
+
 ## Picking an item up with a container window open (2026-12-20), not on hardware
 
 **Uncommitted.** The new stack had no icon until a click moved something: the window's icon sheet was redrawn for its own

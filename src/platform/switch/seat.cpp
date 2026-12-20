@@ -526,8 +526,11 @@ PlayerView::Screens Seat::build(const Menu& menu, i64 tickCount, float partial)
     }
     for (int i = firstRow(), end = i + rowsShown(); i < end; ++i) {
         const gui::MenuRect r = rowRect(i);
-        drawMenuButton(gui, list, r.x, r.y, r.w, r.h, rows_[usize(i)].label, i == cursor_);
-        if (!rows_[usize(i)].enabled) {
+        // The cursor may rest on a row that is off, so that one stays lit, under a shade.
+        const bool enabled = rows_[usize(i)].enabled, here = i == cursor_;
+        drawMenuButton(gui, list, r.x, r.y, r.w, r.h, rows_[usize(i)].label, here,
+                       enabled || here);
+        if (here && !enabled) {
             gui.fill(list, r.x, r.y, r.w, r.h, 0x90000000u);
         }
     }

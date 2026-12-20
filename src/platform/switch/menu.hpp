@@ -12,9 +12,9 @@
 // sensitivity, controls, pack, skin, audio, music, sound, autosave, profile,
 // info, back.
 //
-// The look is 3DAlpha's too -- its palette, its bevelled buttons, a name on the
-// left of a settings row and the value on the right -- drawn as plain fills
-// rather than out of a field of another original class, which is what the 3DS build does with citro2d.
+// The look is 3DAlpha's too -- its palette, a name on the left of a settings row
+// and the value on the right -- but for the buttons, which are cut from the
+// pack's `gui/gui.png` or its stand-in (`drawMenuButton`).
 // The one thing the Wii U adds is where the explanation goes: 3DAlpha writes it
 // on the bottom screen, and the GamePad is that screen here.
 //
@@ -74,11 +74,15 @@ class GamepadMode;
 class LdnRadio;
 class PairedPads;
 
-// **The menus' button** -- 3DAlpha's outline, fill and two bevels -- for a
-// screen outside the menus that wants one that looks the same (the sign
-// editor's Done).
+// **The menus' button**, off the pack's `gui/gui.png`, also for a screen outside
+// the menus that wants one that looks the same (the sign editor's Done). The
+// rectangle is its face and bevel; the outline goes a pixel around it.
+void drawButtonFace(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
+                    bool selected, bool enabled = true);
 void drawMenuButton(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
-                    std::string_view label, bool selected);
+                    std::string_view label, bool selected, bool enabled = true);
+// The same shape pressed in, in the menus' own colours: an empty place.
+void drawSunkenFace(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h, u32 fill);
 
 // One frame of menu input, already reduced to presses (a held direction
 // repeats in the caller).

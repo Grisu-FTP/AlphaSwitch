@@ -14,6 +14,12 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Throwing from a container window (2026-12-20), not on hardware
+
+**Uncommitted.** A press on the window's own picture, between the slots, threw the stack on the cursor; only one outside
+the window does now (`ContainerScreen::pointerOnWindow`; a tall chest's scroll bar counts as the window). AlphaU
+has the same fix, uncommitted there. To check: by stick, mouse and touch, on the inventory, furnace and a three-chest cluster.
+
 ## World Settings in a new world (2026-12-17), not on hardware
 
 **Uncommitted.** The pause menu's World Settings and Extra Settings edited the Create World draft until the world

@@ -65,6 +65,11 @@ constexpr float kPointerMargin = 24.0f;
 // How far a finger goes, in window pixels, before it carries what it picked up:
 // half a slot, so that a tap at a slot's edge is still a tap.
 constexpr float kCarryDistance = 9.0f;
+// The scroll bar beside a tall chest: its distance from the window's right edge,
+// its top and its width, less the one-pixel bevel around it.
+constexpr int kScrollBarGap = 3;
+constexpr int kScrollBarTop = 17;
+constexpr int kScrollBarWidth = 8;
 
 }  // namespace
 
@@ -341,6 +346,22 @@ void ContainerScreen::updateHover()
     }
 }
 
+bool ContainerScreen::pointerOnWindow() const
+{
+    const float x = pointerX_, y = pointerY_;
+    if (x >= 0.0f && y >= 0.0f && x < float(art_.width) && y < float(art_.height)) {
+        return true;
+    }
+    // The scroll bar hangs off the right side; the gap before it counts too.
+    if (art_.chestWindowRows <= 0 || art_.chestRows <= art_.chestWindowRows) {
+        return false;
+    }
+    const int bottom = kScrollBarTop + art_.chestWindowRows * gui::kArtSlotPitch + 2;
+    return x >= float(art_.width)
+           && x < float(art_.width + kScrollBarGap + kScrollBarWidth + 1)
+           && y >= float(kScrollBarTop - 1) && y < float(bottom);
+}
+
 bool ContainerScreen::cursorCentre(int* x, int* y) const
 {
     if (cursor_ < 0 || cursor_ >= art_.slots || art_.rect[cursor_].w <= 0) {
@@ -549,9 +570,11 @@ bool ContainerScreen::update(const ContainerInput& input, tick::TickWorld* world
         drawnSerial_ = 0;
     }
 
-    // **A press on free space throws the stack on the cursor** -- A the whole
-    // of it, Y one -- `clickOutside`'s two buttons. The caller spills it.
-    if (!aimed && !(stepDx != 0 || stepDy != 0) && thrown_.empty() && !drag_.splitting()) {
+    // **A press outside the window throws the stack on the cursor** -- A the
+    // whole of it, Y one -- `clickOutside`'s two buttons. The caller spills it.
+    // On the window but off every slot it does nothing, as in a1.1.2.
+    if (!aimed && !pointerOnWindow() && !(stepDx != 0 || stepDy != 0) && thrown_.empty()
+        && !drag_.splitting()) {
         int throwButton = -1;
         if (input.touched) {
             throwButton = input.rightHeld ? 1 : 0;
@@ -699,10 +722,9 @@ void ContainerScreen::drawChestScrollBar(GuiDraw& gui, GuiDraw::List* list, int 
     if (window <= 0 || rows <= window) {
         return;
     }
-    constexpr int kGap = 3;
-    constexpr int kWidth = 8;
-    const int x = originX + art_.width + kGap;
-    const int top = originY + 17;
+    constexpr int kWidth = kScrollBarWidth;
+    const int x = originX + art_.width + kScrollBarGap;
+    const int top = originY + kScrollBarTop;
     const int height = window * gui::kArtSlotPitch + 1;
 
     // The groove, bevelled like a socket, then the thumb like a raised button.

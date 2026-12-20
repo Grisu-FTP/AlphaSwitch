@@ -94,32 +94,33 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-387 lines, ~6,592 tokens.
+393 lines, ~6,700 tokens.
 
 - **6-16** State
-- **17-22** World Settings in a new world (2026-12-17), not on hardware
-- **23-35** Split screen and map speed (2026-12-17), not on hardware
-- **36-48** The version warning (2026-12-17), not on hardware
-- **49-66** Local profiles (2026-12-17), not on hardware
-- **67-106** Split screen (2026-12-16), not on hardware
-- **107-117** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **118-124** The hand slot in the palette (2026-12-16), not on hardware
-- **125-130** Sun, moon and stars (2026-12-16), not on hardware
-- **131-180** Switches as gamepads (2026-12-13), being tried on hardware
-- **181-202** The Controllers screen (2026-12-13), not on hardware
-- **203-212** A guest's save follows their account (2026-12-12)
-- **213-224** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **225-241** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **242-250** AlphaCore `8d1862f`, not run on hardware
-- **251-269** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **270-280** Debug Menu commands (2026-12-10), not on hardware
-- **281-287** Creative reach and tower (2026-12-10), not on hardware
-- **288-299** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **300-325** Controls screen and the mouse (2026-12-11)
-- **326-343** Local multiplayer over LDN (2026-12-11)
-- **344-351** Title override and the per-user files (2026-12-11), not on hardware
-- **352-373** Not checked on hardware: console-to-console play
-- **374-387** Not done
+- **17-22** Throwing from a container window (2026-12-20), not on hardware
+- **23-28** World Settings in a new world (2026-12-17), not on hardware
+- **29-41** Split screen and map speed (2026-12-17), not on hardware
+- **42-54** The version warning (2026-12-17), not on hardware
+- **55-72** Local profiles (2026-12-17), not on hardware
+- **73-112** Split screen (2026-12-16), not on hardware
+- **113-123** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **124-130** The hand slot in the palette (2026-12-16), not on hardware
+- **131-136** Sun, moon and stars (2026-12-16), not on hardware
+- **137-186** Switches as gamepads (2026-12-13), being tried on hardware
+- **187-208** The Controllers screen (2026-12-13), not on hardware
+- **209-218** A guest's save follows their account (2026-12-12)
+- **219-230** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **231-247** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **248-256** AlphaCore `8d1862f`, not run on hardware
+- **257-275** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **276-286** Debug Menu commands (2026-12-10), not on hardware
+- **287-293** Creative reach and tower (2026-12-10), not on hardware
+- **294-305** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **306-331** Controls screen and the mouse (2026-12-11)
+- **332-349** Local multiplayer over LDN (2026-12-11)
+- **350-357** Title override and the per-user files (2026-12-11), not on hardware
+- **358-379** Not checked on hardware: console-to-console play
+- **380-393** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 

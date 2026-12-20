@@ -148,7 +148,7 @@ public:
     bool update(const ContainerInput& input, tick::TickWorld* world,
                 item::Inventory& inventory);
 
-    // **What a press on free space threw off the cursor** -- A all of it, Y one.
+    // **What a press outside the window threw off the cursor** -- A all of it, Y one.
     // True once per throw, with the stack in `out`; the caller has the pool.
     bool takeThrown(item::ItemStack* out);
 
@@ -205,6 +205,8 @@ private:
     void driveStick(const ContainerInput& input);
     // Re-derives `hovering_` and, over a slot, `cursor_` from the pointer.
     void updateHover();
+    // Whether the pointer is on the window or its scroll bar, slot or not.
+    bool pointerOnWindow() const;
     void drawChestScrollBar(GuiDraw& gui, GuiDraw::List* list, int originX, int originY);
     // **A chest cluster taller than the jar's own window scrolls under it.**
     // `container.png` is drawn for six rows at most -- a double chest -- and

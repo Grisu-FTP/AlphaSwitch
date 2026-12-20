@@ -654,6 +654,10 @@ void Menu::setLoading(const std::string& title, const std::string& stage, int pe
 void Menu::saveSettings()
 {
     settings::saveSettings(*fs_, settingsPath_.c_str(), *settings_);
+}
+
+void Menu::saveWorld()
+{
     settings::WorldSettings* world = target();
     if (!creating_ && world != nullptr && !targetDir().empty()) {
         settings::saveWorldSettings(*fs_, targetDir(), *world);
@@ -691,10 +695,10 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         break;
 
     case Screen::Worlds:
-        button(kWorldCreate, "+ Create New World");
-        // **Not while picking a world to host.** Getting a world from the
-        // internet is a thing to do on the way into single player, and the
-        // others in a session are waiting on a world that already exists.
+        // **Neither while picking a world to host.** Making or getting a world is a
+        // thing to do on the way into single player, and the others in a session are
+        // waiting on a world that already exists. 3DAlpha's rule.
+        button(kWorldCreate, "+ Create New World", !pickingHost_);
         button(kWorldImport, "+ Import World...", !pickingHost_ && !padsHoldRadio());
         for (usize i = 0; i < worlds_.size(); ++i) {
             Row row{kWorldFirst + int(i), worlds_[i].name, whenLabel(worlds_[i].lastPlayed), true,
@@ -1733,7 +1737,7 @@ std::string Menu::explainLong(int id) const
     }
 }
 
-// Whether left and right change this row's value, for the line that says so.
+// Whether left and right change this row's value. On any other row they do nothing.
 bool Menu::stepsValue(int id)
 {
     switch (id) {
@@ -2627,6 +2631,7 @@ MenuResult Menu::activate(int id, int step)
     const int forward = step == 0 ? 1 : step;
     switch (id) {
     case kTitleSingle:
+        pickingHost_ = false;
         open(Screen::Worlds);
         return MenuResult::None;
     case kTitleMulti:
@@ -2734,14 +2739,14 @@ MenuResult Menu::activate(int id, int step)
             // on the pause menu too, and `App::applyWorldRules` is what carries
             // the answer into the game without leaving it.
             world->gamemode = settings::Gamemode((int(world->gamemode) + forward + 3) % 3);
-            saveSettings();
+            saveWorld();
             return MenuResult::SettingsChanged;
         }
         return MenuResult::None;
     case kWsDifficulty:
         if (settings::WorldSettings* world = target()) {
             world->difficulty = settings::Difficulty((int(world->difficulty) + forward + 4) % 4);
-            saveSettings();
+            saveWorld();
             return MenuResult::SettingsChanged;
         }
         return MenuResult::None;
@@ -2775,7 +2780,7 @@ MenuResult Menu::activate(int id, int step)
                                         : &w->bedrockBridging;
         *flag = !*flag;
         if (!creating_) {
-            saveSettings();
+            saveWorld();
             return MenuResult::SettingsChanged;
         }
         return MenuResult::None;
@@ -3011,7 +3016,7 @@ MenuResult Menu::activate(int id, int step)
     case kConvertYes:
         return MenuResult::ConvertWorld;
     case kConvertNo:
-        open(Screen::ExtraSettings);
+        open(Screen::WorldSettings);
         return MenuResult::None;
 
     case kMpHost:
@@ -3030,6 +3035,9 @@ MenuResult Menu::activate(int id, int step)
             // player that code. 3DAlpha's `pickingHost_`.
             pickingHost_ = true;
             open(Screen::Worlds);
+            if (worlds_.empty()) {
+                message_ = "Make a world in Singleplayer first, then host it.";
+            }
             return MenuResult::None;
         }
         if (sessionLocal_) {
@@ -3097,11 +3105,9 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::None;
 
     case kSessPlayers:
-        if (step == 0) {
-            open(Screen::SessionPlayers);
-            // Not on the first guest, where a second press would kick them.
-            cursor_ = kPlyBack;
-        }
+        open(Screen::SessionPlayers);
+        // Not on the first guest, where a second press would kick them.
+        cursor_ = kPlyBack;
         return MenuResult::None;
     case kPlyBack:
         open(Screen::Session);
@@ -3223,8 +3229,7 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::DebugCommand;
     }
     if (screen_ == Screen::SessionPlayers) {
-        // Only a press: the d-pad's left and right reach every row with a value.
-        if (step == 0 && host_ != nullptr) {
+        if (host_ != nullptr) {
             host_->kick(u8(id - kPlyFirst));
             cursor_ = kPlyBack;  // the row is about to go
         }
@@ -3616,8 +3621,11 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
                 return MenuResult::None;
             }
         }
+        // Only a row whose value they change: what another one shows on its right (a
+        // world's date, a server's address) is not there to be stepped, and a push to
+        // the side must not open it.
         for (const Row& row : list) {
-            if (row.id == shownCursor() && row.enabled && !row.value.empty()) {
+            if (row.id == shownCursor() && row.enabled && stepsValue(row.id)) {
                 return activate(shownCursor(), input.right ? 1 : -1);
             }
         }
@@ -3675,7 +3683,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             open(Screen::WorldSettings);
             break;
         case Screen::ConfirmConvert:
-            open(Screen::ExtraSettings);
+            open(Screen::WorldSettings);
             break;
         case Screen::Multiplayer:
             open(Screen::Title);
@@ -4411,7 +4419,7 @@ void Menu::runConvert(ConvertFrame frame, void* context)
     // patch.
     refreshWorlds();
     chosenFormat_ = world::detectFormat(*fs_, chosenPath_);
-    open(Screen::ExtraSettings);
+    open(Screen::WorldSettings);
     message_ = result == world::format::ConvertResult::Ok
                    ? std::string("Converted.")
                    : std::string(world::format::describeConvertResult(result));

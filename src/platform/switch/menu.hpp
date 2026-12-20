@@ -646,6 +646,9 @@ private:
     std::string handheldFpsLimitLabel() const;
     std::string skinLabel() const;
     void saveSettings();
+    // The settings of the world its two screens edit (`target`), and only from them: at
+    // any other time that is a copy of a file somebody else may have written since.
+    void saveWorld();
     void moveCursor(int delta, const std::vector<Row>& list);
     int rowAt(int x, int y, const std::vector<Row>& list, int width, int height) const;
     // The index of `cursor_` in `list`, or -1.

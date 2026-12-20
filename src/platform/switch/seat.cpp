@@ -275,14 +275,14 @@ void Seat::tick(int ticks)
     }
 }
 
-void Seat::stream(u32 frame, int views, float dt, float partial)
+void Seat::stream(u32 frame, int views, float dt, float partial, bool paused)
 {
     if (view_.game == nullptr) {
         return;
     }
     view_.game->syncSelfBody(partial);
     net::ViewState seen;
-    view_.describeView(partial, state_ == State::Playing, false, &seen);
+    view_.describeView(partial, state_ == State::Playing, paused, &seen);
     view_.describeDoll(&seen);
     view_.stream(seen, view_.game->scene(), frame, worldShown(), views, dt, partial);
 }

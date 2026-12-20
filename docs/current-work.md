@@ -14,6 +14,41 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Seven bugs found by reading (2026-12-20), not on hardware
+
+**Uncommitted.** Both NROs build; nothing was tried on a console. AlphaU has the same code for the first three. To check:
+
+* Pausing: the world stops when all players of this console have their `+` menu up, and goes on while one has not, while
+  a guest is on another console, and always in somebody else's world or on a server.
+* A skin picked in Options is on at once, alone and while hosting (the guests see it too). As a guest the others see it after
+  joining again: the core takes one skin from each connection.
+* Three to five chests in a row: every icon is there, also after scrolling, and the stack on the cursor.
+* Host Game: "+ Create New World" is off there, and with no world at all a line says why.
+* Left and right on a world, server, pack, skin or player row do nothing; on a settings row they still change it.
+* Convert, done or cancelled, goes back to World Settings.
+* Player 2 changes the gamemode after Player 1 had that world's settings open from the list and then changes an Option: the new
+  gamemode is there after a reload.
+
+## Guests play by the host's rules (2026-12-20), not on hardware
+
+**Uncommitted in `AlphaCore/`**, so 3DAlpha and AlphaU get it when they move to that commit. Found by a scan and
+reproduced on the PC; every player after Player 1 is a guest of `WorldServer`, split screen included. Tests:
+`AlphaCore/tests/guest_rules_test.cpp`. Fixed:
+
+* Buckets changed only the guest's copy: the water came back, poured water vanished, lava was endless. The guest now
+  sends the cell (`kPlaceOnCell`, as boats do), and the host fills or pours it (`item::bucketAt`).
+* A dead guest picked their own pack back up. A full pack destroyed a stack (also arrows). The host keeps a copy of each
+  guest's pack (`Player::pack`) and takes only what fits; a guest throws back what did not fit after all. **Creative keeps
+  taking it all**, as later versions do.
+* Two at one chest duplicated items: a guest's whole snapshot replaced the chest. Only the slots their click changed
+  are applied now (`net::mergeTile`), and others with it open are updated at once. Still not exact: two taking from
+  the *same* slot within one trip over the link.
+* A boat or cart a guest steered was left out of the save. A guest's saddle went only on their own copy of the pig.
+  Monsters hunted guests in Creative. A Creative guest's breaks dropped items. A guest's copy of a cage spawned pigs
+  only they could see.
+
+To check: each of the above with Player 2 on split screen and with a linked console.
+
 ## Buttons from the pack (2026-12-20), not on hardware
 
 **Uncommitted.** Every menu button is cut from the live `gui/gui.png` (`GuiDraw::button`, `drawMenuButton`); they were fills

@@ -104,7 +104,7 @@ public:
     Want input(const PadStatus& pad, float dt, i64 tickCount, float partial);
     void tick(int ticks);
     // The world around them, after the ticks.
-    void stream(u32 frame, int views, float dt, float partial);
+    void stream(u32 frame, int views, float dt, float partial, bool paused);
     // Their part of the screen, into `view().list`, and whether a window is open in it,
     // whose `cursorList` goes over the figure. `menu` has the backdrop.
     PlayerView::Screens build(const Menu& menu, i64 tickCount, float partial);
@@ -112,6 +112,8 @@ public:
     bool worldShown() const;
 
     State state() const { return state_; }
+    // Their `+` menu is up. The world stands still once everybody has theirs.
+    bool paused() const { return state_ == State::Menu; }
     PlayerView& view() { return view_; }
     const PlayerView& view() const { return view_; }
 

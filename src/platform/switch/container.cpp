@@ -38,11 +38,14 @@ constexpr u32 kDimBottom = 0xD0101010u;
 constexpr int kCellScale = 4;
 constexpr int kCell = gui::kArtSlot * kCellScale;
 constexpr int kSheetColumns = 8;
-// The tallest screen there is: a double chest's 54, the player's 36, and one
-// more cell for the stack on the cursor. Rounded up to whole rows.
+// The most slots a window shows at once: six rows of a chest and the player's 36. One
+// more cell is for the stack on the cursor. Rounded up to whole rows.
 constexpr int kMaxCells = 96;
 constexpr int kSheetRows = kMaxCells / kSheetColumns;
 constexpr int kCursorCell = kMaxCells - 1;
+// **A cell is a slot that is shown, counted in order, and not a slot's index**: a chest
+// of three or more has more slots than cells, and the rows out of the window need none.
+static_assert(gui::kArtChestWindowRows * 9 + item::kMainSlots <= kCursorCell);
 
 // What drawItemIcon leaves alone reads as transparent: the Surface is RGB565
 // with no alpha, so an untouched colour no icon uses stands in for it.
@@ -276,6 +279,7 @@ bool ContainerScreen::scrollChest(int rows)
     }
     chestScroll_ = wanted;
     rebuildArt();
+    drawnSerial_ = 0;  // other slots are shown, so the cells are others'
     // **The cursor never scrolls out of sight.** A slot outside the window has
     // no rectangle, so a cursor left on one would be invisible, unmovable by
     // the d-pad -- which steps between rectangles -- and still what A clicks.
@@ -624,26 +628,29 @@ void ContainerScreen::redrawIcons(const item::Inventory& inventory)
     sheets.terrain = terrain_.data();
     sheets.items = items_.data();
 
-    const int slots = session_.slotCount() < kCursorCell ? session_.slotCount() : kCursorCell;
-    for (int i = 0; i < slots; ++i) {
+    int next = 0;
+    for (int i = 0; i < art_.slots; ++i) {
+        if (art_.rect[i].w <= 0) {
+            continue;  // a chest row scrolled out of the window
+        }
+        const int cell = next++;
+        const int cellX = (cell % kSheetColumns) * kCell;
+        const int cellY = (cell / kSheetColumns) * kCell;
         const item::ItemStack& stack = session_.slotAt(inventory, i);
         if (stack.empty()) {
             const int type = armourTypeOfSlot(i);
             if (type >= 0) {
-                gui::drawSheetTile(surface, (i % kSheetColumns) * kCell,
-                                   (i / kSheetColumns) * kCell, kCell, items_.data(),
+                gui::drawSheetTile(surface, cellX, cellY, kCell, items_.data(),
                                    kEmptyArmourTile + type * 16);
             }
             continue;
         }
-        gui::drawItemIcon(surface, (i % kSheetColumns) * kCell, (i / kSheetColumns) * kCell,
-                          kCell, sheets, item::ItemId(stack.id));
+        gui::drawItemIcon(surface, cellX, cellY, kCell, sheets, item::ItemId(stack.id));
         // **The wear bar, over the icon**, which is where
         // `renderItemOverlayIntoGUI` puts it. One cell per *slot* rather than
         // per item id is what makes this possible at all: two pickaxes worn
         // differently are two cells. See `gui::drawWearBar`.
-        gui::drawWearBar(surface, (i % kSheetColumns) * kCell, (i / kSheetColumns) * kCell,
-                         kCell, int(stack.damage),
+        gui::drawWearBar(surface, cellX, cellY, kCell, int(stack.damage),
                          int(item::def(item::ItemId(stack.id)).durability));
     }
     // And the stack on the cursor, in the last cell.
@@ -819,14 +826,18 @@ void ContainerScreen::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& 
 
     drawChestScrollBar(gui, list, originX, originY);
 
-    const int slots = art_.slots < kCursorCell ? art_.slots : kCursorCell;
-    for (int i = 0; i < slots; ++i) {
+    int next = 0;  // the cells as `redrawIcons` gave them out
+    for (int i = 0; i < art_.slots; ++i) {
         const gui::SlotRect& r = art_.rect[i];
-        const item::ItemStack& stack = session_.slotAt(inventory, i);
-        if (r.w <= 0 || (stack.empty() && armourTypeOfSlot(i) < 0)) {
+        if (r.w <= 0) {
             continue;
         }
-        drawIcon(gui, list, i, originX + r.x, originY + r.y, int(stack.count));
+        const int cell = next++;
+        const item::ItemStack& stack = session_.slotAt(inventory, i);
+        if (stack.empty() && armourTypeOfSlot(i) < 0) {
+            continue;
+        }
+        drawIcon(gui, list, cell, originX + r.x, originY + r.y, int(stack.count));
     }
 
     // **The slot under the pointer, over its icon and not under it.** `ee`

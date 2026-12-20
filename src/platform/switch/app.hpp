@@ -7,7 +7,7 @@
 //   Loading  a world is open and streaming; a1.1.2's loading screen until the
 //            player is standing somewhere real (Game::ready)
 //   Playing  the game; PLUS pauses, a death opens the game-over screen
-//   Paused   the pause menu over the world, which does not tick
+//   Paused   the pause menu over the world, which stops when everybody has paused
 //   Dead     the game-over screen over the world, which keeps ticking
 //   Gamepad  no game at all: this console is another one's controller
 //            (gamepad_mode.hpp), and draws that one's world and its GUI
@@ -147,6 +147,9 @@ private:
     void closeSeats();
     // How many are in the world beside Player 1, and the seat on a controller.
     int seatsIn() const;
+    // **Nobody is playing**: everybody at this console has their menu up, and there is
+    // nobody on another one. The world stands still then.
+    bool everybodyPaused() const;
     bool seatOn(int pad) const;
     // `who` is in the world already, waiting for their controller to come back.
     bool seatWaits(const play::UserRef& who) const;
@@ -160,6 +163,11 @@ private:
     void shareSigns(Seat& seat);
     void wearSkin(const Seat& seat);
     std::vector<u8> skinPageOf(const play::UserRef& who);
+    // The page of a skin by its settings key: the pack's own character for an empty one
+    // or one that is not there any more.
+    std::vector<u8> skinPage(const std::string& key);
+    // Puts on the skin in the settings, here and for the guests of a world hosted here.
+    void applySkin();
     std::string serverNameOf(const Seat& seat) const;
     // **Who has which part of the television**, and who has a screen of their own.
     void layPanes();
@@ -272,10 +280,10 @@ private:
     // scratch packets are large and neither belongs in `App`'s own storage
     // while a local world is being played.
     std::unique_ptr<net::ClientSession> session_;
-    // **The page of the entity sheet the player's own skin is on**, as the last
-    // `ensureAtlas` left it, so a session can send it to the others. Empty until
-    // there is a sheet. See core/net/player_skin.hpp.
+    // **The player's own skin**, as `applySkin` last put it on, so a session can send it
+    // to the others. Empty until there is a pack. See core/net/player_skin.hpp.
     std::vector<u8> ownSkinPage_;
+    std::string skinApplied_;       // the settings key it was made from
     std::vector<u8> packSkinPage_;  // the pack's own character, for who has chosen none
     // **A session between consoles**, taken from the menu's lobby when the
     // world opens and given back when it closes. Exactly one of these is ever

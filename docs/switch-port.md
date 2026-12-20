@@ -128,7 +128,9 @@ one. Whoever has no user yet picks one first. The same press says so when there 
 * **Their last words are `Seat::leave`'s**: the pack goes out every twentieth tick only, so it is said once more
   (`NetPlay::reportInventory`). A guest's save hangs on the console user's name (`setConsoleName`), not on the
   session's, which a login changes.
-* **Pausing stops the world only for somebody alone in it.**
+* **The world stops once everybody has paused** (`App::everybodyPaused`): all players of this console have their
+  `+` menu up and nobody on another one is in it. Somebody choosing a profile is not in it yet; somebody
+  loading or dead has not paused. Another host's or a server's world never stops for this console.
 * **The gamemode is the world's, so one for everybody.** Player 1 has World Settings, as a host too; the others
   a Gamemode row in their `+` menu (`Seat::ownWorld`). In somebody else's world or on a server nobody has either.
 * `Renderer` draws one view after another (`setView`, `prepareFrame`, `drawWorld`), each **straight into its
@@ -198,7 +200,7 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
 
 * **World**: the gamepad is a *viewer* of the server a Local guest is served by (`WorldServer::addViewer`):
   no body, no name, no save, no say. A hosted world uses its `HostPlay`; in single player `App` makes one
-  with no session (`HostPlay::openLocal`), so pausing still stops the world. That one stays until the
+  with no session (`HostPlay::openLocal`), so pausing still stops the world (a gamepad is nobody in it). That one stays until the
   world closes, because items and mobs keep the ids it gave them. At the other end `play/watch_play`
   stands where the game would.
 * **View** (`net/view_state`): camera, time, hand, aimed block, cracks, what lies over the eye. One small

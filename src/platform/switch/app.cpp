@@ -1051,31 +1051,6 @@ void App::applyPack(const std::string& name)
     if (!net::copyPlayerPage(atlas.entityRgba, packSkinPage_.data())) {
         packSkinPage_.clear();
     }
-    // **The skin the player chose, over the pack's own `char.png`.** It writes
-    // the `Player` page and only that one, so the other people on a server wear
-    // the pack's character rather than this console's choice -- see
-    // `EntitySkin::OtherPlayer`. Default is the pack's, which is already there.
-    if (!settings_.skin.empty()) {
-        std::string skinPath;
-        bool fromPack = false;
-        if (texture::skinPathForKey(settings_.skin, texture::kPacksDir, texture::kSkinsDir,
-                                    &skinPath, &fromPack)
-            && !texture::applyPlayerSkin(fs_, skinPath, fromPack, &entitySheet)) {
-            // The file vanished between being chosen and being read. The page
-            // keeps the pack's character, which is a fallback and not a hole.
-            logPrintf("skin: %s could not be read", settings_.skin.c_str());
-        }
-    }
-
-    // What other players are sent of this one: the page just made, whichever of
-    // the pack's own character and a chosen skin it holds.
-    ownSkinPage_.resize(net::kSkinPageBytes);
-    if (!net::copyPlayerPage(entitySheet, ownSkinPage_.data())) {
-        ownSkinPage_.clear();
-    }
-    if (viewers_ != nullptr) {
-        viewers_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
-    }
 
     renderer_->setAtlas(terrain);
     // Whether a snow layer hides what is under it depends on the pack's snow.
@@ -1088,6 +1063,7 @@ void App::applyPack(const std::string& name)
     }
     renderer_->setItemSheet(items);
     renderer_->setEntitySheet(entitySheet);
+    applySkin();
     renderer_->setArtSheet(artSheet);
     renderer_->setArmourSheet(armourSheet);
     renderer_->setParticleSheet(particleSheet);
@@ -1670,6 +1646,8 @@ void App::frame(float dt)
             userCommit();
             if (settings_.texturePack != packApplied_) {
                 applyPack(settings_.texturePack);
+            } else if (settings_.skin != skinApplied_) {
+                applySkin();
             }
             if (one_.game != nullptr) {
                 applyWorldRules();
@@ -1771,10 +1749,10 @@ void App::frame(float dt)
 
     pumpSeats();
 
-    // A running world: the clock, the ticks, the stream. **A menu stops it only for
-    // somebody who is alone in it**: the others go on playing beside it.
+    // A running world: the clock, the ticks, the stream. **A menu stops it only once
+    // nobody is playing**: the others go on beside it.
     int ticks = 0;
-    const bool running = mode_ != Mode::Paused || seatsIn() > 0;
+    const bool running = !everybodyPaused();
     if (running) {
         tickDebt_ += double(dt);
         while (tickDebt_ >= kTickSeconds && ticks < kMaxTicksPerFrame) {
@@ -1973,7 +1951,7 @@ void App::frame(float dt)
     const int views = 1 + seatsIn();
     for (const std::unique_ptr<Seat>& seat : seats_) {
         if (seat != nullptr) {
-            seat->stream(frame_, views, dt, partial_);
+            seat->stream(frame_, views, dt, partial_, !running);
         }
     }
     if (pairedPads_.watched() && mode_ != Mode::Loading) {
@@ -2124,6 +2102,22 @@ int App::seatsIn() const
     return count;
 }
 
+bool App::everybodyPaused() const
+{
+    // A world that is somebody else's does not stop for this console, and one of its own
+    // not while somebody on another is in it.
+    if (mode_ != Mode::Paused || one_.net != nullptr
+        || (host_ != nullptr && host_->guests() > 0)) {
+        return false;
+    }
+    for (const std::unique_ptr<Seat>& seat : seats_) {
+        if (seat != nullptr && seat->inWorld() && !seat->paused()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool App::seatOn(int pad) const
 {
     for (const std::unique_ptr<Seat>& seat : seats_) {
@@ -2191,17 +2185,46 @@ void App::resizeSeats()
 std::vector<u8> App::skinPageOf(const play::UserRef& who)
 {
     const play::PlayerProfile* profile = players_.profileOf(who);
+    return skinPage(profile != nullptr ? profile->settings.skin : std::string());
+}
+
+std::vector<u8> App::skinPage(const std::string& key)
+{
     std::string path;
     bool fromPack = false;
-    std::vector<u8> page;
-    if (profile != nullptr && !profile->settings.skin.empty()
-        && texture::skinPathForKey(profile->settings.skin, texture::kPacksDir,
-                                   texture::kSkinsDir, &path, &fromPack)
-        && texture::decodePlayerSkinPage(fs_, path, fromPack, &page)
-        && page.size() == net::kSkinPageBytes) {
-        return page;
+    if (key.empty() || !texture::skinPathForKey(key, texture::kPacksDir, texture::kSkinsDir, &path,
+                                                &fromPack)) {
+        return packSkinPage_;
     }
-    return packSkinPage_;
+    std::vector<u8> page;
+    if (!texture::decodePlayerSkinPage(fs_, path, fromPack, &page)
+        || page.size() != net::kSkinPageBytes) {
+        // The file vanished between being chosen and being read.
+        logPrintf("skin: %s could not be read", key.c_str());
+        return packSkinPage_;
+    }
+    return page;
+}
+
+// **Over the pack's own `char.png`, and only on the `Player` page**: the other people on a
+// server wear the pack's character rather than this console's choice -- see
+// `EntitySkin::OtherPlayer`.
+void App::applySkin()
+{
+    skinApplied_ = settings_.skin;
+    ownSkinPage_ = skinPage(settings_.skin);
+    if (ownSkinPage_.empty()) {
+        return;
+    }
+    renderer_->setPlayerPage(ownSkinPage_.data());
+    if (host_ != nullptr) {
+        host_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
+    }
+    if (viewers_ != nullptr) {
+        viewers_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
+    }
+    // In somebody else's world the others see it from the next time on: a host takes one
+    // skin from each connection (`WorldServer`, `skinSeen`).
 }
 
 // Their own arm and their own figure in the inventory, on their view's sheet.

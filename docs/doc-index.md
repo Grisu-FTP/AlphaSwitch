@@ -94,35 +94,37 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-406 lines, ~6,949 tokens.
+441 lines, ~7,593 tokens.
 
 - **6-16** State
-- **17-23** Buttons from the pack (2026-12-20), not on hardware
-- **24-29** Picking an item up with a container window open (2026-12-20), not on hardware
-- **30-35** Throwing from a container window (2026-12-20), not on hardware
-- **36-41** World Settings in a new world (2026-12-17), not on hardware
-- **42-54** Split screen and map speed (2026-12-17), not on hardware
-- **55-67** The version warning (2026-12-17), not on hardware
-- **68-85** Local profiles (2026-12-17), not on hardware
-- **86-125** Split screen (2026-12-16), not on hardware
-- **126-136** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **137-143** The hand slot in the palette (2026-12-16), not on hardware
-- **144-149** Sun, moon and stars (2026-12-16), not on hardware
-- **150-199** Switches as gamepads (2026-12-13), being tried on hardware
-- **200-221** The Controllers screen (2026-12-13), not on hardware
-- **222-231** A guest's save follows their account (2026-12-12)
-- **232-243** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **244-260** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **261-269** AlphaCore `8d1862f`, not run on hardware
-- **270-288** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **289-299** Debug Menu commands (2026-12-10), not on hardware
-- **300-306** Creative reach and tower (2026-12-10), not on hardware
-- **307-318** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **319-344** Controls screen and the mouse (2026-12-11)
-- **345-362** Local multiplayer over LDN (2026-12-11)
-- **363-370** Title override and the per-user files (2026-12-11), not on hardware
-- **371-392** Not checked on hardware: console-to-console play
-- **393-406** Not done
+- **17-31** Seven bugs found by reading (2026-12-20), not on hardware
+- **32-51** Guests play by the host's rules (2026-12-20), not on hardware
+- **52-58** Buttons from the pack (2026-12-20), not on hardware
+- **59-64** Picking an item up with a container window open (2026-12-20), not on hardware
+- **65-70** Throwing from a container window (2026-12-20), not on hardware
+- **71-76** World Settings in a new world (2026-12-17), not on hardware
+- **77-89** Split screen and map speed (2026-12-17), not on hardware
+- **90-102** The version warning (2026-12-17), not on hardware
+- **103-120** Local profiles (2026-12-17), not on hardware
+- **121-160** Split screen (2026-12-16), not on hardware
+- **161-171** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **172-178** The hand slot in the palette (2026-12-16), not on hardware
+- **179-184** Sun, moon and stars (2026-12-16), not on hardware
+- **185-234** Switches as gamepads (2026-12-13), being tried on hardware
+- **235-256** The Controllers screen (2026-12-13), not on hardware
+- **257-266** A guest's save follows their account (2026-12-12)
+- **267-278** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **279-295** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **296-304** AlphaCore `8d1862f`, not run on hardware
+- **305-323** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **324-334** Debug Menu commands (2026-12-10), not on hardware
+- **335-341** Creative reach and tower (2026-12-10), not on hardware
+- **342-353** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **354-379** Controls screen and the mouse (2026-12-11)
+- **380-397** Local multiplayer over LDN (2026-12-11)
+- **398-405** Title override and the per-user files (2026-12-11), not on hardware
+- **406-427** Not checked on hardware: console-to-console play
+- **428-441** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -332,7 +334,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/switch-port.md`
 
-265 lines, ~5,277 tokens.
+267 lines, ~5,348 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-47** Module map: `platform/cafe` → `platform/switch`
@@ -340,11 +342,11 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 - **57-66** Switch 2 display (found on hardware, 2026-11-21)
 - **67-76** Per-player options
 - **77-110** Controllers and players
-- **111-143** Split screen
-  - **144-158** Local profiles
-- **159-186** Local wireless
-- **187-255** Consoles as gamepads
-- **256-265** Not done / not verified
+- **111-145** Split screen
+  - **146-160** Local profiles
+- **161-188** Local wireless
+- **189-257** Consoles as gamepads
+- **258-267** Not done / not verified
 
 ## `docs/task-map.md`
 

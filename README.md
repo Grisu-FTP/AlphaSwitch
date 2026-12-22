@@ -83,6 +83,7 @@ So you have to make sure to play either the same game or 2 games that can play l
 
 If you install the NSP then that install will have its own TID and thus can only play with other NSP installs
 
+Switch 1 Players can bypass this limit by trying this optional [Sysmodule "LDN-ID"](https://github.com/Grisu-FTP/LDN-ID)
 
 ## Acknowledgements
 

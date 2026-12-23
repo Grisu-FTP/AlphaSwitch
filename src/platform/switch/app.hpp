@@ -118,6 +118,7 @@ private:
     void gamepadFrame(const PadStatus& pad, float dt);
     void drawGamepad();
     void drawReceivedPanorama();
+    void drawReceivedPicture(net::UiKind kind);
     void watchFrame(float dt);
     void openWatched(const net::pad::State& state);
     void closeWatched(u8 keep = 0);
@@ -225,7 +226,12 @@ private:
     void prepareWorld(const MemoryPlan& plan);
     void applyLook();
     // Loads the named pack (empty: the built-in Dev Art) into every sheet.
-    void applyPack(const std::string& name);
+    void applyPack(const std::string& name, io::FileSystem* from = nullptr,
+                   const char* fromPath = nullptr);
+    // The pack in use, for the gamepads that watch: read while one does, and let go after.
+    void servePack();
+    // A gamepad's end: the host's pack once it has come whole.
+    void followHostPack();
     int meshDistance() const;
     // **How the heap is shared out for the render distance**, from what it has
     // left now. `reclaimable` is what a world already open holds that is about to
@@ -321,6 +327,12 @@ private:
     std::string worldDir_;
 
     std::string packApplied_ = "\x01";  // nothing yet, so the first apply runs
+    // Host: the pack as the gamepads are sent it, which pack that is, and its number.
+    net::pad::FrameBytes packShared_;
+    std::string packSharedOf_ = "\x01";
+    u32 packSharedId_ = 0;
+    // Gamepad: the host's pack applied, by its number; 0 for this console's own.
+    u32 remotePack_ = 0;
     // Whether the current pack's snow tile is whole; see `applyPack`.
     bool snowHidesFloor_ = true;
     Mode mode_ = Mode::Menu;
@@ -334,7 +346,8 @@ private:
     // The menus' page on a Dual Screen: `Menu::buildSecondPage`.
     GuiDraw::List menuPageList_, menuPageOver_;
     u16 panoramaScreen_ = 0;    // whose worlds the preview has
-    float panoramaDt_ = 0.0f;  // this frame, for the table that turns on a gamepad
+    float panoramaDt_ = 0.0f;  // this frame, for the menu's pictures that turn and walk
+    net::UiPreview menuPicture_;  // what the menu's page shows of the skins or a pack
     // `-` alone gives the second screen the buttons, and with Y it is the debug
     // menu: so it acts when it is let go.
     gui::HoldChord minus_;

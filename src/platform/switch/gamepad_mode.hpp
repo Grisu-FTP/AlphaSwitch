@@ -79,6 +79,8 @@ public:
     // Lays the received GUI into `gui`, in two parts: the inventory's figure
     // belongs between them.
     void buildReceived(GuiDraw& gui, GuiDraw::List* under, GuiDraw::List* over);
+    // A texture the host sent, by its id; null for one that is not here.
+    const Texture* texture(u16 id) { return textureOf(this, id); }
     // This console's own words over it, or instead of it. `note` is what the
     // world is being waited for with, or empty.
     void build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets,

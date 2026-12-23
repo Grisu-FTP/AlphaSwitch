@@ -409,12 +409,17 @@ public:
     //
     // 3DAlpha draws a turning diorama of the world under the cursor, a scene in
     // the pack under it and a row of characters wearing the skins on its bottom
-    // screen; here that screen is whichever display is not carrying the menu.
+    // screen; here that screen is a paired Switch's page in Dual Screen, and only
+    // that (menu_second.cpp).
     // All of this is inert when the preview would not initialise, in which case
     // both screens draw the rows as they did before it existed.
 
-    // Which picture this screen wants, or None.
+    // Which picture this screen wants, or None: Skins and Packs, only while a
+    // gamepad shows the menu's page and no world is open.
     PreviewScreen previewScreen() const;
+    // What that page is sent of it, and the texture it is in; null for nothing yet.
+    // After `updatePreview`.
+    const Texture* previewPicture(net::UiPreview* out);
     // Once a frame while a menu is up: hands the list and the cursor over and
     // picks up whatever the worker finished.
     void updatePreview(float seconds);
@@ -804,6 +809,7 @@ private:
     io::PosixFileSystem panoramaFs_;
     std::unique_ptr<preview::PanoramaSource> panorama_;
     bool panoramaRowsDirty_ = true;
+    bool secondShown_ = false;  // a gamepad has the menu's page up: `updatePanorama`
     PreviewScreen previewScreen_ = PreviewScreen::None;
     bool previewRowsDirty_ = true;
     // What `MenuPreview::setActivePack` compares against: a pack applied twice

@@ -8,7 +8,10 @@
 //
 // **The table is not drawn here.** Its tiles are read off the card and packed
 // (core/preview/panorama_share.hpp), and the gamepad meshes and turns them, with
-// `MenuPreview`.
+// `MenuPreview`. **Nor are the skins and packs**: on their screens, outside a
+// world, the host's `MenuPreview` reads them and the gamepad is sent the skin sheet
+// or the pack's terrain as a GUI texture, and walks the characters or lays the
+// scene out itself (`MenuPreview::describe`, `drawRemote`).
 
 #include "core/texture/font.hpp"
 #include "platform/switch/menu.hpp"
@@ -55,6 +58,7 @@ bool Menu::hasSecondPage() const
 
 void Menu::updatePanorama(bool shown)
 {
+    secondShown_ = shown;
     const bool wanted = shown && screen_ == Screen::Worlds && overlay_ == Overlay::None;
     if (!wanted) {
         if (panorama_ != nullptr) {
@@ -89,6 +93,18 @@ net::UiKind Menu::buildSecondPage(GuiDraw& gui, GuiDraw::List* under, GuiDraw::L
     if (screen_ == Screen::Worlds) {
         buildPreviewLabels(gui, over);
         return net::UiKind::Panorama;
+    }
+    // The skins as a row of characters, the pack as a little scene: drawn by the
+    // gamepad between the two lists, out of what `previewPicture` gives.
+    switch (previewScreen()) {
+    case PreviewScreen::Skins:
+        buildPreviewLabels(gui, over);
+        return net::UiKind::Skins;
+    case PreviewScreen::Packs:
+        buildPreviewLabels(gui, over);
+        return net::UiKind::Packs;
+    default:
+        break;
     }
     // Nothing goes in between here.
     over = under;

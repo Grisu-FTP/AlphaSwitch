@@ -4217,12 +4217,36 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
 
 PreviewScreen Menu::previewScreen() const
 {
-    // **Never on this console.** The Wii U draws a diorama, a pack scene and a
-    // row of skins on its second screen, and the Switch has no second screen to
-    // put them on: the screens that had a picture are just their rows. The
-    // preview object itself stays, because the inventory window's picture of the
-    // player is drawn through it (`drawPlayer`).
-    return PreviewScreen::None;
+    // **Only for a gamepad's page.** The Wii U draws a pack scene and a row of
+    // skins on its second screen, and this console has one only when a paired
+    // Switch is in Dual Screen: this console reads the skins and packs, and the
+    // gamepad draws them (`MenuPreview::describe`). Its own display keeps the rows.
+    // The world list's table goes another way (`updatePanorama`).
+    //
+    // **Not while a world is open**, as on the Wii U: Options -> Texture Packs is
+    // reachable from the pause menu, and the card belongs to the world then. The
+    // page says what the row does instead.
+    if (preview_ == nullptr || !secondShown_ || overlay_ != Overlay::None || live_ != nullptr
+        || inGameScreen()) {
+        return PreviewScreen::None;
+    }
+    switch (screen_) {
+    case Screen::Skins:
+        return PreviewScreen::Skins;
+    case Screen::TexturePacks:
+        return PreviewScreen::Packs;
+    default:
+        return PreviewScreen::None;
+    }
+}
+
+const Texture* Menu::previewPicture(net::UiPreview* out)
+{
+    if (preview_ == nullptr || previewScreen_ == PreviewScreen::None) {
+        *out = net::UiPreview();
+        return nullptr;
+    }
+    return preview_->describe(out);
 }
 
 // The rows the picture is drawn for, which are the rows of this screen that

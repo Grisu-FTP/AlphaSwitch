@@ -24,6 +24,10 @@ struct GuiPicture {
     int count = 0;  // 0 is none
     net::UiKind kind = net::UiKind::Overlay;
     u16 panorama = 0;  // `UiFrame::panorama`; the table comes after the first list too
+    // `Skins` and `Packs`: the image their picture is drawn from, sent as one of the
+    // frame's textures, and `UiFrame::preview` but for `sheet`, which is filled in.
+    const Texture* sheet = nullptr;
+    const net::UiPreview* preview = nullptr;
 };
 
 class GuiFeed {

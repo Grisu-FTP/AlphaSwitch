@@ -129,6 +129,9 @@ public:
     void show(const GuiDraw& gui, const GuiPicture* pictures, u32 nowMs);
     // The world on `kMenuPage`, by `preview::PanoramaSource`'s number, and its tiles.
     void setPanorama(u16 id, const net::pad::FrameBytes* tiles);
+    // This console's texture pack for every gamepad (`ScreenHost::setPack`): `id`
+    // another for each, null for none to send. Every frame while one is watched.
+    void setPack(u32 id, net::pad::FrameBytes blob);
     // Whether the gamepad `pad` is shown the menus' page, where a finger is on
     // nothing of the menu.
     bool hasMenuPage(int pad) const;

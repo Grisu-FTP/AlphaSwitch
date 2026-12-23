@@ -14,6 +14,23 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Skins and pack preview on a gamepad (2026-12-23), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`** (`net/ui_stream`: `UiKind::Skins`/`Packs`, `UiPreview`; pad protocol 6 -> 7,
+so both consoles need this build). Host tests pass, both NROs build. Drawn only on a paired Switch's menu page in Dual
+Screen, never on the television (`switch-port.md`, *Dual Screen*). To check: Options > Skins and Texture Packs from the
+title with a Dual Screen gamepad: the characters and the scene appear, follow the cursor, the Default skin and Dev Art
+show, a pack's picture changes within a moment of moving to it; from the pause menu the page is the plain explanation.
+
+## The host's pack on a gamepad (2026-12-23), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`** (`texture/pack_share`, `ScreenHost::setPack`; same protocol 7 as the
+preview below). Kept in memory, not on the card (2026-12-23): it is read once, to apply, and then let go. Host tests
+pass, both NROs build. To check: a gamepad without the host's pack shows the world, items and mobs in it
+shortly after connecting; a folder pack as well as a zip; changing the pack on the host while a gamepad
+watches; Dev Art on the host; leaving gamepad mode brings the gamepad's own pack back. And how long a large
+(HD) pack takes over the radio, and whether the GUI stays quick meanwhile.
+
 ## Seven bugs found by reading (2026-12-20), not on hardware
 
 **Uncommitted.** Both NROs build; nothing was tried on a console. AlphaU has the same code for the first three. To check:

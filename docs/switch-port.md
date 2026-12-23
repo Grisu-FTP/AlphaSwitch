@@ -30,7 +30,7 @@ submodule at `AlphaCore/`.
 | `shaders/*.vert,frag` (CafeGLSL) | GLSL ES 3.00 | same maths; embedded as strings by CMake |
 | `gui_draw.*`, `hud.*`, `container.*`, `creative.*` | same | GUI batches go through `gfx::draw` |
 | `menu.*`, `menu_second.cpp` | same | rows only on this console's screen; explanations and the world panorama are a Dual Screen gamepad's page |
-| `menu_preview.*` | same | used for the inventory's picture of the player and, on a gamepad, the world panorama; the skins and pack screens are switched off |
+| `menu_preview.*` | same | used for the inventory's picture of the player and, on a Dual Screen gamepad, the world panorama, the skins and the pack scene; never on the television |
 | `bottom_screen.*`, `map_screen.*` | same | only on a paired Switch in Dual Screen; the map is drawn by that console |
 | `capture.*` | — | Cemu scripting tool; dropped |
 | `audio.*` | `audio.*` | AX voices → mixer thread + `audout` |
@@ -217,8 +217,13 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
 * Graphics > **Gamepad render distance** is set on the console used as the gamepad: 2 to 32 chunks, 6
   unless chosen, whatever the host's own is: the host loads and generates what its viewers and guests ask
   for past it. Another distance starts the world over.
-* The GUI looks as it does on the host. The world uses the host's pack if one of that name is on the
-  gamepad's card, else the built-in textures. Both consoles need the same version, or they are refused.
+* The GUI looks as it does on the host. **The world is in the host's pack too**: the host sends its files
+  (`texture/pack_share`, a zip as it is or a folder's files, at most `kMaxPackBytes`) last on the textures
+  channel (`ScreenHost::setPack`), once to each gamepad, and the gamepad applies them out of memory
+  (`SharedPack`, `App::followHostPack`) and lets go of the bytes. Nothing is written to its card. Until they
+  have come, a pack of that name on the gamepad's card stands in, else Dev Art. The host reads the pack
+  when the first gamepad starts watching or the pack changes (`App::servePack`) and lets go when none
+  watches. Both consoles need the same version, or they are refused.
 * Styles: **Mirror Screen**, and **Gamepad Only**, where the GUI is laid out for 1280 x 720 and the
   television is the other players', or shows a notice when there are none. With a
   menu up both show the television's layout, scaled. The style button (bottom right) and Disconnect (top
@@ -254,6 +259,11 @@ its buttons, sticks and finger, and runs no physics and no rules. No picture is 
   * **The table** goes over as packed cells, not a picture: `preview/panorama_share` reads and packs nine
     tiles (about 75 KB in all), `ScreenHost::setPanorama` sends each once, and the gamepad's `MenuPreview`
     meshes and turns them with its own pack's colours (`UiKind::Panorama`).
+  * **Skins and Texture Packs**, outside a world, have 3DAlpha's pictures there: a row of characters, the selected
+    one walking, and a little scene in the pack under the cursor. The host's `MenuPreview` reads them only while
+    a gamepad shows the page (`Menu::previewScreen`); the skin sheet or the pack's terrain goes as one more GUI
+    texture of the page, with the rows' pages in `UiFrame::preview` (`UiKind::Skins`/`Packs`, pad protocol 7),
+    and the gamepad walks and lays them out itself (`MenuPreview::drawRemote`).
 
 ## Not done / not verified
 

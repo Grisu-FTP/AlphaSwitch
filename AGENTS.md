@@ -41,7 +41,7 @@ if neither is available, say so rather than guess what the file holds.
   commit), then commit the moved submodule pointer here; 3DAlpha and AlphaU take it by moving
   theirs. A value that differs per console is `extern` in core and defined in
   `src/platform/port/`.
-- **One display.** The menus are rows, windows are centred; no menu previews, no swap. The map and
+- **One display.** The menus are rows, windows are centred; no menu previews on the television, no swap. The map and
   the second screen's tabs exist only on a paired Switch in Dual Screen (`bottom_screen.*`,
   `map_screen.*`), and nothing may be reachable only there.
 - **AArch64 has FMA.** `-ffp-contract=off` stays; never add `-ffast-math`/`-Ofast`. Seed-exact

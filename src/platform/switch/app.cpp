@@ -22,6 +22,7 @@
 #include "core/texture/entity_skins.hpp"
 #include "core/texture/font.hpp"
 #include "core/texture/pack_list.hpp"
+#include "core/texture/pack_share.hpp"
 #include "core/texture/cloud_image.hpp"
 #include "core/texture/shadow_image.hpp"
 #include "core/texture/snow_image.hpp"
@@ -916,9 +917,11 @@ void App::closeWorld()
 
 // **The pack the player chose, or Dev Art.** A pack supplies what it has and
 // the built-in art stands in for the rest, which is a1.1.2's own arrangement --
-// a pack is a handful of files, not a complete set.
-void App::applyPack(const std::string& name)
+// a pack is a handful of files, not a complete set. `from` is where it is read,
+// at `fromPath`: the card when null, else another console's pack in memory.
+void App::applyPack(const std::string& name, io::FileSystem* from, const char* fromPath)
 {
+    io::FileSystem& fs = from != nullptr ? *from : fs_;
     std::vector<u8> terrain;
     std::vector<u8> items;
     std::vector<u8> icons;
@@ -952,8 +955,9 @@ void App::applyPack(const std::string& name)
     std::vector<std::string> splashes;
 
     if (!name.empty()) {
-        const std::string path = texture::packPath(texture::kPacksDir, name);
-        const texture::PackError error = texture::buildAtlas(fs_, path, &atlas);
+        const std::string path = from != nullptr ? std::string(fromPath)
+                                                 : texture::packPath(texture::kPacksDir, name);
+        const texture::PackError error = texture::buildAtlas(fs, path, &atlas);
         if (error != texture::PackError::Ok || atlas.empty()) {
             logPrintf("pack: %s -- %s", name.c_str(), texture::packErrorText(error));
         } else {
@@ -964,7 +968,7 @@ void App::applyPack(const std::string& name)
             if (atlas.hasIcons()) {
                 icons = atlas.iconsRgba;
             }
-            texture::buildBackground(fs_, path, atlas, &tile);
+            texture::buildBackground(fs, path, atlas, &tile);
             // The sheets `buildAtlas` does not cut: a field of another original class, which is the
             // hotbar and its selection box, and the four container windows.
             // All five are square and are scaled to 256 x 256 as the atlases
@@ -973,7 +977,7 @@ void App::applyPack(const std::string& name)
             auto readSquare = [&](const char* entry, std::vector<u8>* out) {
                 std::vector<u8> raw;
                 texture::Image image;
-                if (texture::readPackFile(fs_, path, entry, &raw) == texture::PackError::Ok
+                if (texture::readPackFile(fs, path, entry, &raw) == texture::PackError::Ok
                     && texture::decodePng(ConstByteSpan(raw.data(), raw.size()), &image)
                            == texture::PngError::Ok
                     && image.width == image.height) {
@@ -986,19 +990,19 @@ void App::applyPack(const std::string& name)
                 readSquare(kWindowSheetPaths[i], &windows[i]);
             }
             texture::FontImage packFont;
-            if (texture::buildFont(fs_, path, &packFont) == texture::PackError::Ok
+            if (texture::buildFont(fs, path, &packFont) == texture::PackError::Ok
                 && !packFont.empty()) {
                 font = packFont;
             }
-            texture::buildEntitySkins(fs_, path, &entitySheet);
-            texture::buildArtSheet(fs_, path, &artSheet);
-            texture::buildArmourSheet(fs_, path, &armourSheet);
-            texture::buildParticleSheet(fs_, path, &particleSheet);
-            texture::buildWaterOverlay(fs_, path, &waterOverlay);
-            texture::buildCloudSheet(fs_, path, &cloudSheet);
-            texture::buildShadowSheet(fs_, path, &shadowSheet);
-            texture::buildSnowSheet(fs_, path, &snowSheet);
-            texture::loadPackSplashes(fs_, path, &splashes);
+            texture::buildEntitySkins(fs, path, &entitySheet);
+            texture::buildArtSheet(fs, path, &artSheet);
+            texture::buildArmourSheet(fs, path, &armourSheet);
+            texture::buildParticleSheet(fs, path, &particleSheet);
+            texture::buildWaterOverlay(fs, path, &waterOverlay);
+            texture::buildCloudSheet(fs, path, &cloudSheet);
+            texture::buildShadowSheet(fs, path, &shadowSheet);
+            texture::buildSnowSheet(fs, path, &snowSheet);
+            texture::loadPackSplashes(fs, path, &splashes);
             logPrintf("pack: %s", name.c_str());
         }
     }
@@ -1388,6 +1392,7 @@ void App::watchPlayerOne(float dt)
 void App::frame(float dt)
 {
     ++frame_;
+    panoramaDt_ = dt;
     if ((frame_ % 120) == 0) {
         logFlush();
     }
@@ -1423,6 +1428,7 @@ void App::frame(float dt)
     }
     pairedPads_.tell(players_.slots(), mode_ != Mode::Playing, menu_->hasSecondPage(),
                      packApplied_, seated);
+    servePack();
     refreshDisplay();
     layGuiOut();
     PadStatus pad;
@@ -2861,6 +2867,7 @@ void App::gamepadFrame(const PadStatus& pad, float dt)
     }
     panoramaDt_ = dt;
     gamepad_.frame(pad, u32(monotonicNanos() / 1000000), dt, one_.list);
+    followHostPack();
     if (gamepad_.stage() != GamepadMode::Stage::Here) {
         // Back to the screen it was connected from, which says why.
         logPrintf("app: no longer a gamepad");
@@ -2870,8 +2877,9 @@ void App::gamepadFrame(const PadStatus& pad, float dt)
         }
         map_.reset();
         map_.shutdown();
-        if (ownPageGone_ || packApplied_ != settings_.texturePack) {
+        if (ownPageGone_ || remotePack_ != 0 || packApplied_ != settings_.texturePack) {
             ownPageGone_ = false;
+            remotePack_ = 0;
             applyPack(settings_.texturePack);
         }
         mode_ = Mode::Menu;
@@ -2996,6 +3004,71 @@ void App::watchFrame(float dt)
     }
 }
 
+// **The pack a watching gamepad is sent**: the files of the one in use, read off the
+// card when the first gamepad starts watching or the pack changes, and let go when
+// nobody watches any more. Dev Art has no files; a gamepad knows it by the empty name.
+// Read here, on this thread, as `applyPack` reads it: at most `kMaxPackBytes`, and
+// at a moment when a screen of the menus is up anyway.
+void App::servePack()
+{
+    if (!pairedPads_.watched()) {
+        if (packShared_ != nullptr || packSharedOf_ != "\x01") {
+            packShared_.reset();
+            packSharedOf_ = "\x01";
+            pairedPads_.setPack(0, nullptr);
+        }
+        return;
+    }
+    if (packSharedOf_ != packApplied_) {
+        packSharedOf_ = packApplied_;
+        packShared_.reset();
+        ++packSharedId_;
+        if (!packApplied_.empty()) {
+            std::vector<u8> blob;
+            if (texture::sharePack(fs_, texture::packPath(texture::kPacksDir, packApplied_),
+                                   &blob)) {
+                logPrintf("pads: sending pack %s, %u KB", packApplied_.c_str(),
+                          unsigned(blob.size() >> 10));
+                packShared_ = std::make_shared<const std::vector<u8>>(std::move(blob));
+            } else {
+                logPrintf("pads: pack %s could not be read to send", packApplied_.c_str());
+            }
+        }
+    }
+    pairedPads_.setPack(packSharedId_, packShared_);
+}
+
+// **The host's pack, as it sent it**: applied once it is whole, out of memory, and
+// its bytes let go of then; nothing is written to the card. Until it comes the world
+// is in the pack of that name on this card, if there is one (`openWatched`).
+void App::followHostPack()
+{
+    const net::pad::State* state = gamepad_.state();
+    net::pad::ScreenClient* screen = gamepad_.screen();
+    if (state == nullptr || screen == nullptr) {
+        return;
+    }
+    if (state->pack.empty()) {
+        if (!packApplied_.empty() || remotePack_ != 0) {
+            remotePack_ = 0;
+            applyPack(std::string());  // Dev Art, as the host
+        }
+        return;
+    }
+    if (screen->packId() == 0 || screen->packId() == remotePack_ || screen->pack() == nullptr) {
+        return;
+    }
+    remotePack_ = screen->packId();
+    texture::SharedPack shared;
+    if (!shared.open(screen->pack())) {
+        logPrintf("pads: the host's pack did not arrive as a pack");
+        screen->releasePack();
+        return;
+    }
+    applyPack(state->pack, &shared, shared.root());
+    screen->releasePack();
+}
+
 void App::openWatched(const net::pad::State& state)
 {
     // **The pack of the other console, when there is one of that name here.** It
@@ -3091,6 +3164,34 @@ void App::drawReceivedPanorama()
     preview->draw(view);
 }
 
+// **The other console's skins or pack**, out of the image it sent with the page:
+// the characters walk and the scene is laid out here.
+void App::drawReceivedPicture(net::UiKind kind)
+{
+    MenuPreview* preview = menu_->preview();
+    if (preview == nullptr) {
+        return;
+    }
+    const net::UiFrame& ui = gamepad_.screen()->ui();
+    preview->showRemote(kind == net::UiKind::Skins ? PreviewScreen::Skins : PreviewScreen::Packs,
+                        ui.preview.cursor);
+    preview->update(panoramaDt_);
+    const Texture* sheet = ui.preview.sheet < ui.textures.size()
+                               ? gamepad_.texture(ui.textures[ui.preview.sheet].id)
+                               : nullptr;
+    PreviewView view;
+    view.width = receivedList_.width;
+    view.height = receivedList_.height;
+    view.scale = receivedList_.scale;
+    view.originX = receivedList_.originX;
+    view.originY = receivedList_.originY;
+    view.deviceWidth = receivedList_.deviceWidth;
+    view.deviceHeight = receivedList_.deviceHeight;
+    view.windowWidth = tvWidth_;
+    view.windowHeight = tvHeight_;
+    preview->drawRemote(view, sheet, ui.preview);
+}
+
 void App::drawGamepad()
 {
     gui_->begin();
@@ -3132,6 +3233,8 @@ void App::drawGamepad()
         gui_->draw(receivedList_);
         if (kind == net::UiKind::Panorama) {
             drawReceivedPanorama();
+        } else if (kind == net::UiKind::Skins || kind == net::UiKind::Packs) {
+            drawReceivedPicture(kind);
         } else if ((watchShown_ || page) && gamepad_.screen()->ui().dollBefore > 0) {
             drawDoll(gamepad_.screen()->view().newest(), receivedList_, one_);
         }
@@ -3220,12 +3323,16 @@ void App::draw()
                           && pairedPads_.shows(PairedPads::kMenuPage);
     net::UiKind menuPageKind = net::UiKind::Page;
     menu_->updatePanorama(menuPage);
+    // The skins and packs are read here and drawn there, and only while there is a
+    // there (`Menu::previewScreen`).
+    menu_->updatePreview(panoramaDt_);
     if (menuPage) {
         gui_->open(&menuPageList_, kPadWidth, kPadHeight);
         gui_->open(&menuPageOver_, kPadWidth, kPadHeight);
         menuPageKind = menu_->buildSecondPage(*gui_, &menuPageList_, &menuPageOver_, *sheets_);
     }
     const bool table = menuPageKind == net::UiKind::Panorama;
+    const bool picture = menuPageKind == net::UiKind::Skins || menuPageKind == net::UiKind::Packs;
     pairedPads_.setPanorama(table ? menu_->panorama() : u16(0),
                             table ? menu_->panoramaTiles() : nullptr);
     gui_->end();
@@ -3246,9 +3353,13 @@ void App::draw()
                 {&mapOnlyList_, nullptr}, 1, net::UiKind::MapFocused};
         }
         if (menuPage) {
-            pictures[PairedPads::kMenuPage] = {
-                {&menuPageList_, &menuPageOver_}, table ? 2 : 1, menuPageKind,
-                table ? menu_->panorama() : u16(0)};
+            GuiPicture& page = pictures[PairedPads::kMenuPage];
+            page = {{&menuPageList_, &menuPageOver_}, table || picture ? 2 : 1, menuPageKind,
+                    table ? menu_->panorama() : u16(0)};
+            if (picture) {
+                page.sheet = menu_->previewPicture(&menuPicture_);
+                page.preview = &menuPicture_;
+            }
         }
         for (int i = 0; i < Seat::kMax; ++i) {
             if (seats_[i] == nullptr) {

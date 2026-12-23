@@ -340,6 +340,13 @@ void PairedPads::setPanorama(u16 id, const net::pad::FrameBytes* tiles)
     }
 }
 
+void PairedPads::setPack(u32 id, net::pad::FrameBytes blob)
+{
+    if (screens_ != nullptr) {
+        screens_->setPack(id, std::move(blob));
+    }
+}
+
 bool PairedPads::hasMenuPage(int pad) const
 {
     const int index = pad - kPadPaired;

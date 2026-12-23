@@ -1474,12 +1474,27 @@ void MenuPreview::drawPlayer(const PreviewView& view, const Texture& sheet,
 
 void MenuPreview::drawSkins(const PreviewView& view)
 {
-    if (rows_.empty() || playerVertices_ == nullptr || !skinSheet_.valid()) {
+    if (rows_.empty() || !skinSheet_.valid()) {
+        return;
+    }
+    const int first = std::max(0, cursor_ - kSkinsDrawn);
+    const int last = std::min(int(rows_.size()) - 1, cursor_ + kSkinsDrawn);
+    int pages[2 * kSkinsDrawn + 1];
+    int count = 0;
+    for (int row = first; row <= last; ++row) {
+        const int page = skinPageFor(rows_[usize(row)].key, false);
+        pages[count++] = page >= 0 && skinPages_[page].ready ? page : -1;
+    }
+    drawSkinRow(view, skinSheet_, first, pages, count);
+}
+
+void MenuPreview::drawSkinRow(const PreviewView& view, const Texture& sheet, int first,
+                              const int* pages, int count)
+{
+    if (playerVertices_ == nullptr || !sheet.valid()) {
         return;
     }
     const float vs = float(view.height) / kBaseHeight;
-    const int first = std::max(0, cursor_ - kSkinsDrawn);
-    const int last = std::min(int(rows_.size()) - 1, cursor_ + kSkinsDrawn);
 
     // Feet at y = 0, face towards the camera: RenderLiving's (-1, -1, 1) scale
     // turned half round, so the model's -Z front faces +Z.
@@ -1496,9 +1511,11 @@ void MenuPreview::drawSkins(const PreviewView& view)
 
     render::ModelPart parts[render::kBipedParts];
     int written = 0;
-    for (int row = first; row <= last; ++row) {
-        const int page = skinPageFor(rows_[usize(row)].key, false);
-        if (page < 0 || !skinPages_[page].ready) {
+    for (int i = 0; i < count; ++i) {
+        const int row = first + i;
+        const int page = pages[i];
+        if (page < 0 || page >= kSkinPages || row < cursor_ - kSkinsDrawn
+            || row > cursor_ + kSkinsDrawn) {
             continue;
         }
         const bool selected = row == cursor_;
@@ -1511,26 +1528,25 @@ void MenuPreview::drawSkins(const PreviewView& view)
             yaw = walkSeconds_ * kSpinRadiansPerSecond;
         }
         mesh::DetailVertex* out = base + written;
-        const int count = render::buildPlayerPreview(
+        const int vertices = render::buildPlayerPreview(
             parts, place, (page % 4) * texture::kSkinPageWidth,
             (page / 4) * texture::kSkinPageHeight, out, perParity - written);
-        if (count == 0) {
+        if (vertices == 0) {
             continue;
         }
         flushPooled(playerVertices_,
                     usize(parity_ * perParity + written) * sizeof(mesh::DetailVertex),
-                    usize(count) * sizeof(mesh::DetailVertex));
+                    usize(vertices) * sizeof(mesh::DetailVertex));
         const float x = float(view.width) * 0.5f + (float(row) - skinScroll_) * kSkinSpacing * vs;
         setView(view, yaw, 0.0f, kSkinPixelsPerBlock * vs, x, kSkinFeetY * vs, 0.0f, 0.0f, 0.0f,
                 2.0f, float(mesh::kDetailUnitsPerBlock));
-        drawVertices(playerVertices_, u32(parity_ * perParity + written), u32(count), skinSheet_);
-        written += count;
+        drawVertices(playerVertices_, u32(parity_ * perParity + written), u32(vertices), sheet);
+        written += vertices;
     }
 }
 
-void MenuPreview::drawPacks(const PreviewView& view)
+const Texture* MenuPreview::packShown()
 {
-    const Texture* texture = nullptr;
     if (usize(cursor_) < rows_.size() && !rows_[usize(cursor_)].key.empty()) {
         const int index = packTextureFor(rows_[usize(cursor_)].key, false);
         if (index >= 0 && packTextures_[index].ready) {
@@ -1538,18 +1554,104 @@ void MenuPreview::drawPacks(const PreviewView& view)
         }
     }
     if (lastPackTexture_ >= 0 && packTextures_[lastPackTexture_].ready) {
-        texture = &packTextures_[lastPackTexture_].texture;
-    } else if (atlasReady_) {
-        texture = &atlas_;
+        return &packTextures_[lastPackTexture_].texture;
     }
-    if (texture == nullptr) {
-        return;
+    return atlasReady_ ? &atlas_ : nullptr;
+}
+
+void MenuPreview::drawPacks(const PreviewView& view)
+{
+    const Texture* texture = packShown();
+    if (texture != nullptr) {
+        drawPackScene(view, *texture);
     }
+}
+
+void MenuPreview::drawPackScene(const PreviewView& view, const Texture& texture)
+{
     const float vs = float(view.height) / kBaseHeight;
     const float middle = float(preview::kPackSceneEdge) * 0.5f;
     setView(view, kPackYaw, kPackPitch, kPackPixelsPerBlock * vs, float(view.width) * 0.5f,
             kPackCentreY * vs, middle, 2.5f, middle, 8.0f, float(mesh::kDetailUnitsPerBlock));
-    drawVertices(sceneVertices_, 0, sceneCount_, *texture);
+    drawVertices(sceneVertices_, 0, sceneCount_, texture);
+}
+
+// ---------------------------------------------------------------------------
+// Another console's Skins and Texture Packs
+// ---------------------------------------------------------------------------
+
+const Texture* MenuPreview::describe(net::UiPreview* out)
+{
+    out->sheet = net::kUiNoSheet;
+    out->cursor = i16(cursor_);
+    out->first = 0;
+    out->pages.clear();
+    if (!ready_) {
+        return nullptr;
+    }
+    switch (screen_) {
+    case PreviewScreen::Skins: {
+        if (rows_.empty() || !skinSheet_.valid()) {
+            return nullptr;
+        }
+        const int first = std::max(0, cursor_ - kSkinsDrawn);
+        const int last = std::min(int(rows_.size()) - 1, cursor_ + kSkinsDrawn);
+        out->first = i16(first);
+        for (int row = first; row <= last; ++row) {
+            const int page = skinPageFor(rows_[usize(row)].key, false);
+            out->pages.push_back(page >= 0 && skinPages_[page].ready ? u8(page) : net::kUiNoSheet);
+        }
+        return &skinSheet_;
+    }
+    case PreviewScreen::Packs:
+        return packShown();
+    case PreviewScreen::Worlds:
+    case PreviewScreen::None:
+        break;
+    }
+    return nullptr;
+}
+
+void MenuPreview::showRemote(PreviewScreen screen, int cursor)
+{
+    // The table's one row goes, and `setRemoteWorld` puts it back when the list of
+    // worlds is up again; its meshes stay under their key meanwhile.
+    remoteShown_ = false;
+    setScreen(screen);
+    if (screen_ != screen) {
+        return;
+    }
+    if (!rows_.empty()) {
+        setRows({});
+    }
+    setCursor(cursor);
+}
+
+void MenuPreview::drawRemote(const PreviewView& view, const Texture* sheet,
+                             const net::UiPreview& what)
+{
+    if (!ready_ || sheet == nullptr || !sheet->valid() || view.deviceWidth <= 0
+        || view.deviceHeight <= 0) {
+        return;
+    }
+    if (screen_ == PreviewScreen::Skins) {
+        // A sheet of another size is not one of skins.
+        if (sheet->width() != skinSheet_.width() || sheet->height() != skinSheet_.height()) {
+            return;
+        }
+        // The host sends the rows it draws round its cursor, which `showRemote` made
+        // this one's; `drawSkinRow` leaves out any further off.
+        int pages[2 * kSkinsDrawn + 1];
+        const int count = std::min(int(what.pages.size()), 2 * kSkinsDrawn + 1);
+        for (int i = 0; i < count; ++i) {
+            pages[i] = what.pages[usize(i)] == net::kUiNoSheet ? -1 : int(what.pages[usize(i)]);
+        }
+        bindPipeline(view);
+        drawSkinRow(view, *sheet, what.first, pages, count);
+    } else if (screen_ == PreviewScreen::Packs) {
+        bindPipeline(view);
+        drawPackScene(view, *sheet);
+    }
 }
 
 void MenuPreview::drawWorlds(const PreviewView& view)

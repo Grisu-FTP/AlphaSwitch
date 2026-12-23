@@ -11,10 +11,11 @@
 // the part that was never about the 3DS: **what is drawn, what is read for it,
 // and when.**
 //
-// **The screen it lands on is the second one** -- the GamePad while the
-// television is playing the menu, the television when the screens are swapped.
-// The menu's rows stay on the other one, so the swap now moves something in the
-// menus as well as in the world. See `App::draw`.
+// **The screen it lands on is the second one**, which on this console is a paired
+// Switch in Dual Screen and nothing else: the television keeps the rows. The host
+// reads; the gamepad draws, from the world's packed tiles (`setRemoteWorld`) or the
+// skin sheet and pack terrain sent as GUI textures (`describe`, `drawRemote`). See
+// `App::drawGamepad` and menu_second.cpp.
 //
 // **It is 3DAlpha's picture at 3DAlpha's scale, and the camera is widened to
 // the panel.** A GamePad's scaled GUI is 427 x 240 -- the same height as a 3DS
@@ -59,6 +60,7 @@
 // cursor moves and not about how much RAM there is.
 
 #include "core/io/posix_file_system.hpp"
+#include "core/net/ui_stream.hpp"
 #include "core/preview/diorama.hpp"
 #include "core/preview/panorama_share.hpp"
 #include "core/preview/preview_worker.hpp"
@@ -146,6 +148,21 @@ public:
     // next one.
     void setRemoteWorld(u16 id, const preview::PackedTile* tiles);
     void clearRemote();
+
+    // **The Skins and Texture Packs pictures go to a gamepad as their images**:
+    // the host's skin sheet or the pack's terrain, sent as one of the page's GUI
+    // textures (gui_feed.hpp), and what that page shows of it (`net::UiPreview`).
+    // The gamepad stands the characters up and walks them, or lays the pack's
+    // scene out, itself.
+    //
+    // The host's end: what is ready of the screen that is up, and the texture it is
+    // in; null with nothing to show yet. Every frame while it is shown.
+    const Texture* describe(net::UiPreview* out);
+    // The gamepad's end: another console's list is up, as `screen`, with its cursor
+    // on `cursor` (Skins). Every frame while it is shown, before `update`.
+    void showRemote(PreviewScreen screen, int cursor);
+    // ...and drawn out of `sheet`, a GUI texture the host sent; nothing while null.
+    void drawRemote(const PreviewView& view, const Texture* sheet, const net::UiPreview& what);
 
     // Stops every read of this key and waits for one in flight to notice. What
     // the menu calls before a world is opened, deleted or copied.
@@ -269,7 +286,15 @@ private:
                  float depthRadius, float unitsPerBlock);
     void drawVertices(const void* vertices, u32 first, u32 count, const Texture& texture);
     void drawSkins(const PreviewView& view);
+    // The characters of rows `first` on, `pages[i]` the page of `sheet` row
+    // `first + i` wears, or -1 for one not there yet; only those near the cursor.
+    void drawSkinRow(const PreviewView& view, const Texture& sheet, int first, const int* pages,
+                     int count);
     void drawPacks(const PreviewView& view);
+    // The pack under the cursor once it is here, else the last one shown, else the
+    // active pack; null for none.
+    const Texture* packShown();
+    void drawPackScene(const PreviewView& view, const Texture& texture);
     void drawWorlds(const PreviewView& view);
 
     bool ready_ = false;

@@ -49,7 +49,9 @@ bool sameFrame(const net::UiFrame& a, const net::UiFrame& b)
     if (a.kind != b.kind || a.width != b.width || a.height != b.height || a.scale != b.scale
         || a.originX != b.originX || a.originY != b.originY || a.deviceWidth != b.deviceWidth
         || a.deviceHeight != b.deviceHeight || a.dollBefore != b.dollBefore
-        || a.panorama != b.panorama
+        || a.panorama != b.panorama || a.preview.sheet != b.preview.sheet
+        || a.preview.cursor != b.preview.cursor || a.preview.first != b.preview.first
+        || a.preview.pages != b.preview.pages
         || a.textures.size() != b.textures.size() || a.batches.size() != b.batches.size()
         || a.vertices.size() != b.vertices.size()) {
         return false;
@@ -255,6 +257,28 @@ void GuiFeed::offer(const GuiDraw& gui, int at, const GuiPicture& picture)
         }
         if (l == 0 && count > 1) {
             out.dollBefore = u16(out.batches.size());
+        }
+    }
+    if ((picture.kind == net::UiKind::Skins || picture.kind == net::UiKind::Packs)
+        && picture.preview != nullptr) {
+        // **Listed though no quad is cut from it**, so it is sent and the frame
+        // waits for it as for any other.
+        out.preview.cursor = picture.preview->cursor;
+        out.preview.first = picture.preview->first;
+        out.preview.pages = picture.preview->pages;
+        const Texture* sheet = picture.sheet;
+        if (sheet != nullptr && sheet->valid()) {
+            usize at = 0;
+            while (at < out.textures.size() && used[at] != sheet) {
+                ++at;
+            }
+            if (at == out.textures.size() && at < usize(net::kMaxUiTextures)) {
+                used[at] = sheet;
+                out.textures.push_back({u16(sheet->serial()), u16(sheet->version())});
+            }
+            if (at < out.textures.size()) {
+                out.preview.sheet = u8(at);
+            }
         }
     }
     if (sameFrame(out, it.offered[at])) {

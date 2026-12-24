@@ -396,7 +396,7 @@ The only active element in the game, and a NOT gate: lit unless the block it han
 
 The torch first asks whether its support is powered, which decides whether it should be off.
 A lit torch that should be off switches to the unlit block, keeping its metadata, and plays the
-fizz if the burn-out check (run in recording mode) says it has burnt out. An unlit torch that
+fizz, with five smoke particles, if the burn-out check (run in recording mode) says it has burnt out. An unlit torch that
 should not be off, and whose burn-out check (not recording) passes, switches back to the lit
 block.
 

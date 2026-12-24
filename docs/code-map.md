@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 371 modules, 177,303 lines.**
+**26 directories, 376 modules, 178,609 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -60,18 +60,19 @@ weight is, not what is important.
 | `explosion.{hpp,cpp}` | 465 | **`Explosion` -- Explosion**, and in a1.1.2 it is one class with one method: `Explosion`'s method, reached through `World`'s method. |
 | `falling_block.{hpp,cpp}` | 455 | **A block on its way down** -- `ff`, which is EntityFallingSand, and the second entity in this project that is not a particle. |
 | `fire_entry.hpp` | 170 | **What sets an entity alight, and it is not the fire block** -- the tail of `Entity`'s method (Entity.moveEntity), which every moving entity in a1.1.2 runs and which this port had for the hiss alone. |
-| `item_entity.{hpp,cpp}` | 1133 | **A dropped item lying in the world** -- `EntityItem`, which is `EntityItem`, and the first entity in this project that is not a particle. |
+| `item_entity.{hpp,cpp}` | 1139 | **A dropped item lying in the world** -- `EntityItem`, which is `EntityItem`, and the first entity in this project that is not a particle. |
+| `landing.{hpp,cpp}` | 61 | **`EntityLiving.fall`**, in the two halves the player and the mobs share: what a landing costs, and the thud off the block that was landed on. |
 | `minecart.{hpp,cpp}` | 1639 | **A minecart** -- `EntityMinecart`, which is `EntityMinecart`, and the largest single entity in a1.1.2. "Boats and minecarts don't work (not even placeable)" was two bugs for the minecart and only one of them is the `spawns` bug. |
-| `mob.{hpp,cpp}` | 3711 | **All nine mobs in a1.1.2** -- the four peaceful (`mv` pig, `bo` sheep, `am` cow, `mz` chicken) and the five hostile (`mb` zombie, `cw` skeleton, `dd` creeper, `ax` spider, `ma` slime) -- and the classes above them: `ag` (EntityAnimal), `EntityMob` (EntityMob), `co` (IMob), `EntityCreature` (EntityCreature) and `EntityLiving` (EntityLiving). |
-| `mob_spawn.{hpp,cpp}` | 800 | **Where mobs come from** -- `SpawnerAnimals` (SpawnerAnimals) and `k` (its monster subclass), transcribed. |
+| `mob.{hpp,cpp}` | 3725 | **All nine mobs in a1.1.2** -- the four peaceful (`mv` pig, `bo` sheep, `am` cow, `mz` chicken) and the five hostile (`mb` zombie, `cw` skeleton, `dd` creeper, `ax` spider, `ma` slime) -- and the classes above them: `ag` (EntityAnimal), `EntityMob` (EntityMob), `co` (IMob), `EntityCreature` (EntityCreature) and `EntityLiving` (EntityLiving). |
+| `mob_spawn.{hpp,cpp}` | 834 | **Where mobs come from** -- `SpawnerAnimals` (SpawnerAnimals) and `k` (its monster subclass), transcribed. |
 | `mob_spawner.{hpp,cpp}` | 651 | **The block that makes monsters** -- `TileEntityMobSpawner` (TileEntityMobSpawner), `r` (its renderer) and the half of `ic` they need. |
 | `painting.{hpp,cpp}` | 698 | **A painting on a wall** -- `EntityPainting`, which is `EntityPainting`, and the third entity in this project after the dropped item and the falling block. "Paintings don't work" turned out to mean something precise: item 321 has an `onItemUse` in this version and it does not place a block. |
 | `painting_art.hpp` | 36 | **What pictures exist**, which is `EnumArt` -- EnumArt -- and is a table rather than code. |
-| `particle.{hpp,cpp}` | 1069 | **Every particle a1.1.2 has**, as one pool. |
+| `particle.{hpp,cpp}` | 1094 | **Every particle a1.1.2 has**, as one pool. |
 | `path_finder.{hpp,cpp}` | 638 | **How a mob decides where to put its feet** -- `PathFinder` (PathFinder), `bl` (PathEntity) and `a` (PathPoint), transcribed. a1.1.2's `EntityCreature.updatePlayerActionState` does not walk towards a point; it asks the world for a *path* to one and then follows it a node at a time. |
 | `persistence.{hpp,cpp}` | 1329 | A snapshot of the session's persistent entity pools, saved as the namespaced level.dat extension `3DAlphaEntities`. |
 | `player_body.{hpp,cpp}` | 1404 | The player's body: a 0.6 x 1.8 box that falls, walks, steps up and refuses to go through things. |
-| `player_vitals.{hpp,cpp}` | 722 | The player's health, and every rule in a1.1.2 that spends it or gives it back: `EntityLiving` (EntityLiving) and `EntityPlayer` (EntityPlayer)'s counters, the damage entry point, fall damage, fire, lava, the void, suffocation, drowning, Peaceful's regeneration and death. |
+| `player_vitals.{hpp,cpp}` | 708 | The player's health, and every rule in a1.1.2 that spends it or gives it back: `EntityLiving` (EntityLiving) and `EntityPlayer` (EntityPlayer)'s counters, the damage entry point, fall damage, fire, lava, the void, suffocation, drowning, Peaceful's regeneration and death. |
 | `primed_tnt.{hpp,cpp}` | 523 | **`EntityTNTPrimed` -- EntityTNTPrimed**, the thing TNT becomes between being lit and going off, and the last piece of TNT this port was missing. |
 | `ray_trace.{hpp,cpp}` | 546 | What the crosshair is pointing at: a1.1.2's `World.rayTraceBlocks`, which walks the ray block by block and asks each one to intersect itself. |
 | `remote_walk.hpp` | 84 | **The footsteps of a body another console moves**, paid out in this world. a1.1.2's server moves every player it hears from through `moveEntity`, and the tail of `moveEntity` is where the world finds out somebody walked on it: the block's walked-on hook once per step, on the cell underfoot. |
@@ -79,7 +80,7 @@ weight is, not what is important.
 | `server_track.{hpp,cpp}` | 324 | Where a body the server owns should be drawn this tick: the last place the server said, plus a guess at how far it has gone since, taken back when the guess turns out wrong. |
 | `snowball.{hpp,cpp}` | 535 | **A thrown snowball** -- `EntitySnowball` (`ao`) and the right click that makes one (`ItemSnowball.onItemRightClick`, `bp`), read from the a1.1.2 jar. |
 | `sprint_gesture.hpp` | 105 | Double-tap the stick forward to sprint, and let go to stop. |
-| `sweep.{hpp,cpp}` | 286 | **The collision sweep every moving box shares** -- the half of `Entity.moveEntity` that asks the world what is in the way: the blocks in the swept volume, and then the two entities a1.1.2 makes solid. |
+| `sweep.{hpp,cpp}` | 307 | **The collision sweep every moving box shares** -- the half of `Entity.moveEntity` that asks the world what is in the way: the blocks in the swept volume, and then the two entities a1.1.2 makes solid. |
 | `water_entry.hpp` | 188 | **The splash an entity makes the moment it touches water** -- the water branch of `Entity`'s method (Entity.onEntityUpdate). |
 | `wire_settle.hpp` | 73 | **A body placed from a position that crossed the link, lifted back onto the floor it was resting on.** Entity positions cross in thirty-seconds of a block, floored -- a1.1.2's own `floor(posX * 32)`, which `toWirePosition` keeps. |
 
@@ -89,6 +90,7 @@ weight is, not what is important.
 |---|--:|---|
 | `button_art.hpp` | 99 | **The A, B, X and Y buttons, and what they do, as small pictures**: ours, written as rows of characters for a port to draw with its own rectangles (pixel_art.hpp). |
 | `chat_log.{hpp,cpp}` | 244 | **The lines of text in the bottom left of the game screen** -- `GuiIngame`'s chat list (`GuiIngame.chatMessageList`, field `e`) and the part of `GuiIngame`'s method that draws it. |
+| `column_mask.hpp` | 73 | Which columns of a screen changed, one bit per eight pixels. |
 | `container_art.{hpp,cpp}` | 391 | **a1.1.2's own container windows**: where the pack's `gui/*.png` goes and where the slots are inside it. |
 | `container_layout.{hpp,cpp}` | 493 | **Where an open container screen's slots are on the bottom screen**, as rectangles in the order `item::ContainerSession` numbers them -- so a touch, a d-pad step and a redraw all name a slot by the same index the click takes. a1.1.2 lays its four screens out in an 176-pixel-wide window with 18-pixel slots and a mouse to point at them (`hx`, `id`, `ea`, `lo`). |
 | `controller_menu.{hpp,cpp}` | 497 | **The Controllers screen**: the players' slots in a row, the unassigned controllers in a row below them, and Back. |
@@ -98,7 +100,7 @@ weight is, not what is important.
 | `item_icon.{hpp,cpp}` | 707 | What one item looks like in a slot: a flat sprite for most things, and a **cube seen from the corner** for anything that is a plain block. |
 | `overlay_effects.{hpp,cpp}` | 73 | The two moving parts of `GuiIngame`'s overlay that are arithmetic rather than drawing: how dark the vignette is this frame, and how far a picked-up stack's icon has popped. |
 | `pad_panel.{hpp,cpp}` | 192 | **What a console that is a gamepad shows of its own**: two small buttons in the corners over the other console's GUI, and, while there is nothing of it to show, a screen that can be left without anybody being Player 1. |
-| `paint.{hpp,cpp}` | 410 | Drawing into a software framebuffer: the bottom screen's UI, and the arrow that marks a player on the map. |
+| `paint.{hpp,cpp}` | 461 | Drawing into a software framebuffer: the bottom screen's UI, and the arrow that marks a player on the map. |
 | `pixel_art.hpp` | 51 | **A small picture written as rows of characters**, for a port to draw with its own rectangles: one character a pixel, `.` for nothing, and whatever the caller's palette makes of the rest. |
 | `player_doll.{hpp,cpp}` | 293 | The player in the inventory, drawn on the CPU onto a software page. a1.1.2 draws the player in its inventory window (`GuiInventory`), turned toward the mouse and lit with `RenderHelper.enableStandardItemLighting`. |
 | `progress.{hpp,cpp}` | 256 | The two pictures the game draws while the player is waiting: a bar that fills, and the square that shows a world being made one chunk at a time. |
@@ -142,11 +144,12 @@ weight is, not what is important.
 | Module | Lines | What it is |
 |---|--:|---|
 | `map_fetch.{hpp,cpp}` | 203 | **Which chunks a map should ask somebody else for**: the ones its window shows, it has no picture of, and no column is coming for. |
+| `map_painter.{hpp,cpp}` | 153 | The map on the screen, repaired rather than redrawn. |
 | `map_palette.{hpp,cpp}` | 191 | What colour a block is on the map, and the three brightnesses every one of them comes in. |
-| `map_render.{hpp,cpp}` | 810 | Turning stored samples into pixels. |
-| `map_sample.{hpp,cpp}` | 216 | One chunk, reduced to what a map draws: the block you would see looking straight down, how high it is, and how deep the water over it goes. |
+| `map_render.{hpp,cpp}` | 925 | Turning stored samples into pixels. |
+| `map_sample.{hpp,cpp}` | 248 | One chunk, reduced to what a map draws: the block you would see looking straight down, how high it is, and how deep the water over it goes. |
 | `map_scroll.{hpp,cpp}` | 100 | **Scrolling a map without drawing it again.** What is on the screen is a part of a picture that is a margin larger on every side, so a player who walks moves the part and not the picture; that is drawn again when the part would leave it. |
-| `map_store.{hpp,cpp}` | 465 | The map's memory: every chunk that has been sampled, and the patch of pixels it was last drawn as. |
+| `map_store.{hpp,cpp}` | 589 | The map's memory: every chunk that has been sampled, and the patch of pixels it was last drawn as. |
 
 ## `AlphaCore/src/core/mesh/` -- Section -> quads
 
@@ -218,7 +221,7 @@ weight is, not what is important.
 | `camera.hpp` | 34 | Where the player's eye is this frame and which way it looks, as the session hands it to a renderer and to the network: plain numbers, no matrices. |
 | `debug_commands.{hpp,cpp}` | 158 | **The debug menu's commands that need arithmetic**, kept apart from `Game` so the host tests can reach them: the time a "Set Time" row moves the clock to, and the three coordinates the Teleport row reads out of a typed line. |
 | `debug_overlay.{hpp,cpp}` | 154 | **The debug menu's rows over the world**, as text: where the player is, what is alive, and what the frame and the memory pools look like. |
-| `entities.{hpp,cpp}` | 980 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
+| `entities.{hpp,cpp}` | 981 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
 | `game.{hpp,cpp}` | 2923 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `guest_play.{hpp,cpp}` | 587 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `host_play.{hpp,cpp}` | 1743 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
@@ -251,13 +254,14 @@ weight is, not what is important.
 |---|--:|---|
 | `arrow_mesh.{hpp,cpp}` | 312 | **An arrow in flight as geometry** -- a method of another original class, which is `RenderArrow.doRender`. |
 | `boat_mesh.{hpp,cpp}` | 215 | **A boat as geometry** -- `cl` (ModelBoat) through `cp` (RenderBoat), and the first thing in this project drawn by core/render/box_model.hpp. |
-| `box_model.{hpp,cpp}` | 464 | **`ip` -- ModelRenderer -- transcribed**: a1.1.2's cuboid-with-texture-offset, which is what a boat, a minecart and a sign are made of. |
+| `box_model.{hpp,cpp}` | 468 | **`ip` -- ModelRenderer -- transcribed**: a1.1.2's cuboid-with-texture-offset, which is what a boat, a minecart and a sign are made of. |
 | `break_overlay.{hpp,cpp}` | 190 | **The crack over a block being broken** -- `RenderGlobal.drawBlockBreaking`, a method of another original class's first branch. |
 | `chat_mesh.{hpp,cpp}` | 198 | **The chat lines as glyph quads on the top screen** -- the drawing half of core/gui/chat_log.hpp, which is `GuiIngame`'s method's chat loop and a method of another original class, drawStringWithShadow. |
 | `chunk_renderer.{hpp,cpp}` | 513 | One frame of the world renderer, with no GPU in it. |
 | `cloud_mesh.{hpp,cpp}` | 288 | **The cloud layer, as `RenderGlobal.renderClouds` draws it** -- the fancy path, `e.c(F)V` in a1.1.2_01, which is the one the jar's own options default to (`fr.i`, "fancyGraphics", is true in `fr`'s constructor). |
 | `draw_budget.hpp` | 150 | **Nearest first, when there is more to draw than room to draw it.** The entity pools have no cap (core/util/segmented_pool.hpp), but each entity pass draws out of one vertex buffer taken once at init, and it has to: the GPU reads the buffer after the frame is submitted, so it cannot be grown or reused mid-frame, and linear memory is the chunk meshes' too. |
-| `entity_fire_mesh.{hpp,cpp}` | 496 | **A burning entity's flames** -- a method of another original class, the private half of `doRenderShadowAndFire` that every entity renderer inherits and that this port had never drawn. |
+| `draw_lists.{hpp,cpp}` | 118 | The frame's visible sections, looked up in the vertex pool once. |
+| `entity_fire_mesh.{hpp,cpp}` | 546 | **A burning entity's flames** -- a method of another original class, the private half of `doRenderShadowAndFire` that every entity renderer inherits and that this port had never drawn. |
 | `entity_units.hpp` | 101 | **How an entity's vertex is written, so that a1.1.2's draw distances fit.** A `mesh::DetailVertex` position is three signed shorts. |
 | `entity_view.hpp` | 131 | Whether the camera can see a thing an entity builder is about to pay for. a1.1.2 tests every entity against the view before drawing it (`e.class`, a method of another original class on the entity's box). |
 | `falling_block_mesh.{hpp,cpp}` | 191 | **A falling block as geometry** -- `RenderFallingSand.doRender`, which is one call to `RenderBlocks.renderBlockFallingSand` and nothing else. |
@@ -265,18 +269,18 @@ weight is, not what is important.
 | `guest_fog.hpp` | 40 | **A guest's fog ends where the ground it has been sent does.** A host sends columns nearest first, as fast as its link allows, so on a guest the fog follows the largest complete ring (`WorldStreamer::completeRadius`) instead of the render distance: it opens as columns arrive and closes in when the player outruns them. |
 | `held_item.{hpp,cpp}` | 880 | **What is in your hand, in the bottom right of the top screen** -- `ItemRenderer`, which is `ItemRenderer`, and the last thing `EntityRenderer.renderWorld` draws before the GUI. |
 | `horizon.{hpp,cpp}` | 365 | Hills hide what is behind them -- the half of occlusion the visibility graph cannot see. |
-| `hud_mesh.{hpp,cpp}` | 258 | **The hearts, the armour row and the air bubbles** -- the Survival half of `GuiIngame`'s method, GuiIngame's overlay, as quads on the top screen. |
+| `hud_mesh.{hpp,cpp}` | 270 | **The hearts, the armour row and the air bubbles** -- the Survival half of `GuiIngame`'s method, GuiIngame's overlay, as quads on the top screen. |
 | `inside_block_overlay.{hpp,cpp}` | 100 | **The block over the view while the eye is inside one** -- `ItemRenderer`'s method `a(float, int)` in a1.1.2, which `renderOverlays` calls when `player.isEntityInsideOpaqueBlock()` with the block at the player's own (posX, posY, posZ) cell and its texture for side 2. |
-| `item_entity_mesh.{hpp,cpp}` | 559 | **A dropped item as geometry** -- `RenderItem`'s method, which is `RenderItem.doRenderItem`, and the third thing in this project that turns an entity into quads. |
+| `item_entity_mesh.{hpp,cpp}` | 568 | **A dropped item as geometry** -- `RenderItem`'s method, which is `RenderItem.doRenderItem`, and the third thing in this project that turns an entity into quads. |
 | `minecart_mesh.{hpp,cpp}` | 494 | **A minecart as geometry** -- `hj` (ModelMinecart) through `RenderMinecart` (RenderMinecart). |
 | `mob_mesh.{hpp,cpp}` | 1055 | **All nine mobs as geometry** -- `hg` (ModelQuadruped) and its three subclasses, `kv` (ModelChicken), `ModelBiped`/`cb`/`fv` (biped, zombie, skeleton), `em` (creeper), `jy` (spider), `hh` (slime), and `RenderLiving` (RenderLiving) which poses all of them. |
 | `outline.{hpp,cpp}` | 228 | The box drawn around whatever the crosshair is on. a1.1.2 draws this as twelve two-pixel-wide lines -- `RenderGlobal` sets `glLineWidth(2.0F)` and `WorldRenderer.drawOutlinedBoundingBox` walks the corners with `GL_LINE_STRIP`. |
-| `painting_mesh.{hpp,cpp}` | 288 | **A painting as geometry** -- a method of another original class, which is `RenderPainting.renderPainting`. |
-| `particle_mesh.{hpp,cpp}` | 324 | **A cloud of particles as camera-facing quads** -- `EntityFX.renderParticle`, which is four vertices around an interpolated position and nothing else. |
+| `painting_mesh.{hpp,cpp}` | 296 | **A painting as geometry** -- a method of another original class, which is `RenderPainting.renderPainting`. |
+| `particle_mesh.{hpp,cpp}` | 330 | **A cloud of particles as camera-facing quads** -- `EntityFX.renderParticle`, which is four vertices around an interpolated position and nothing else. |
 | `player_model.{hpp,cpp}` | 345 | **The player's body as a model**: `ModelBiped` -- ModelBiped -- built and posed the way `RenderPlayer` (RenderPlayer) poses it, for the main menu's Skins screen. |
 | `primed_tnt_mesh.{hpp,cpp}` | 326 | **Primed TNT as geometry** -- a method of another original class, RenderTNTPrimed, which is two draws of one cube and a `glScalef` between them. |
 | `remote_player_mesh.{hpp,cpp}` | 432 | Other players, drawn with the same biped the zombie and the skeleton are drawn with, because in a1.1.2 it is the same model: `cb` (ModelBiped) is what `RenderPlayer` poses, and `render/player_model.hpp` already holds it for the inventory's preview and for the mob pass. |
-| `shadow_mesh.{hpp,cpp}` | 434 | **Entity shadows, as `Render.renderShadow` draws them** (a1.1.2_01: `ak.c` and `ak.a(ly, ...)`, called from `ak.b` when "fancyGraphics" is on, which it is by default). |
+| `shadow_mesh.{hpp,cpp}` | 508 | **Entity shadows, as `Render.renderShadow` draws them** (a1.1.2_01: `ak.c` and `ak.a(ly, ...)`, called from `ak.b` when "fancyGraphics" is on, which it is by default). |
 | `sign_mesh.{hpp,cpp}` | 445 | **A sign as geometry** -- `jk` (ModelSign) through `in` (TileEntitySignRenderer), and the only thing in this project drawn from *two* textures in one logical object. |
 | `sky.{hpp,cpp}` | 372 | **The sky: two flat planes, a sun, a moon, and 780 stars.** a method of another original class -- RenderGlobal.renderSky -- built once into a buffer that never changes again. a1.1.2's sky has no dome in it and no gradient baked into anything. |
 | `snow_mesh.{hpp,cpp}` | 169 | **Falling snow, as `EntityRenderer.renderSnow` draws it** (a1.1.2_01: `iq.h(F)V`, called from `renderWorld` when `world.snowCovered` -- `cn.d` -- is set; the same flag the snow-and-ice tick reads). |
@@ -284,7 +288,7 @@ weight is, not what is important.
 | `vbo_pool.{hpp,cpp}` | 742 | The bounded pool of vertex memory that section meshes live in. |
 | `visible_set.{hpp,cpp}` | 764 | Deciding what to draw, and -- the part the measurement forced -- what to mesh. |
 | `water_overlay.{hpp,cpp}` | 122 | **The water over the view while the head is under it** -- `ItemRenderer`'s method, the last of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which runs it when `player.isInsideOfMaterial(Material.water)`. |
-| `world_streamer.{hpp,cpp}` | 6012 |  |
+| `world_streamer.{hpp,cpp}` | 6100 |  |
 
 ## `AlphaCore/src/core/settings/` -- INI settings, console-wide and per-world
 
@@ -336,13 +340,13 @@ weight is, not what is important.
 | `display.{hpp,cpp}` | 421 | **`Block.randomDisplayTick`, and the loop that drives it** -- `World.randomDisplayUpdates`, which `Minecraft.i()` calls once a tick round the player. |
 | `drop.{hpp,cpp}` | 329 | **What a block leaves on the ground when it goes** -- `Block`'s method, which is `dropBlockAsItem`, and the two generated methods it reads. |
 | `fire.{hpp,cpp}` | 218 | Fire: how it ages out, what it sets alight, and how far it jumps. |
-| `fluid.{hpp,cpp}` | 489 | Water and lava: how they spread, how they settle, and what they do to each other. |
+| `fluid.{hpp,cpp}` | 527 | Water and lava: how they spread, how they settle, and what they do to each other. |
 | `furnace.{hpp,cpp}` | 279 | **The furnace** -- TileEntityFurnace (`TileEntityFurnace`), the one tile entity in the column's own list that ticks, and BlockFurnace's lit/unlit swap (`BlockFurnace`'s field). |
 | `rail.{hpp,cpp}` | 455 | **Which way a rail lies, and what it does when the track beside it changes** -- `if` (BlockMinecartTrack) and `RailLogic` (RailLogic), the second of which is the largest single behaviour in a1.1.2's block set and the reason rails were the last shape in this port still drawn but not wired. |
-| `redstone.{hpp,cpp}` | 1075 | Redstone: the wire that carries a signal, and the torch that inverts one. |
+| `redstone.{hpp,cpp}` | 1091 | Redstone: the wire that carries a signal, and the torch that inverts one. |
 | `tick_scheduler.{hpp,cpp}` | 323 | Blocks that have asked to be updated at a stated tick, in the order the original would reach them. |
 | `tick_timer.{hpp,cpp}` | 116 | The 20 Hz clock: how many whole world ticks a rendered frame owes, and how far between two of them the frame is being drawn. |
-| `tick_world.{hpp,cpp}` | 1724 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
+| `tick_world.{hpp,cpp}` | 1788 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
 
 ## `AlphaCore/src/core/util/` -- Small shared utilities
 
@@ -382,12 +386,13 @@ weight is, not what is important.
 | `any_storage.{hpp,cpp}` | 294 | One storage that is either of the two, decided by the world being opened. |
 | `chunk.{hpp,cpp}` | 230 | A chunk column: 16 x kWorldHeight x 16, stored as a stack of 16^3 sections. |
 | `chunk_cache.{hpp,cpp}` | 2187 | The world's chunks in RAM, and the only thing in the process that touches the storage slot. |
+| `column_cache.hpp` | 56 | The last few columns somebody looked up, by chunk coordinate. |
 | `daylight.{hpp,cpp}` | 311 | a1.1.2's day/night, transcribed from the client jar rather than eyeballed. |
 | `level_data.hpp` | 123 | World-level state: the contents of level.dat, minus its encoding. |
-| `light_update.{hpp,cpp}` | 651 | Sky and block light repaired after a block changes, a few cells at a time. |
+| `light_update.{hpp,cpp}` | 689 | Sky and block light repaired after a block changes, a few cells at a time. |
 | `lighting.{hpp,cpp}` | 496 | Sky and block light, matching a1.1.2 exactly and computed the fast way. |
 | `nibble_array.{hpp,cpp}` | 181 | One 4-bit plane of a 16^3 section: metadata, block light, or sky light. |
-| `section.{hpp,cpp}` | 752 | A 16^3 section: the unit of block storage, meshing and lighting. |
+| `section.{hpp,cpp}` | 780 | A 16^3 section: the unit of block storage, meshing and lighting. |
 | `sign_store.{hpp,cpp}` | 358 | **The text on a sign** -- `ob`, which is `TileEntitySign`. "Signs don't render and don't open the keyboard on placing" is one bug with three halves, and the first is why the other two were invisible: **a sign is render type -1 in a1.1.2.** The mesher is asked to draw block 63 and answers with nothing, correctly, because the whole of a sign -- board, post and text -- is drawn by `in` (TileEntitySignRenderer) from a tile entity. |
 | `size_scan.{hpp,cpp}` | 201 | **A world's size, measured off the frame.** `worldSize` walks the whole tree, and on a folder world that is a stat per chunk file across up to 4,096 leaf directories -- seconds on a card, for a world big enough to be worth asking about. |
 | `spawn_point.{hpp,cpp}` | 213 | **Where a brand new world starts the player**, which in a1.1.2 is not (0, 64, 0) and is not the ground under it either. |
@@ -414,7 +419,7 @@ weight is, not what is important.
 |---|--:|---|
 | `audio_wav.{hpp,cpp}` | 258 | A host `audio::Backend` that writes what it was handed to a .wav instead of to a speaker. |
 | `join.{hpp,cpp}` | 479 | `--join`: the host plays a short scripted session on a real protocol-2 server. |
-| `main.cpp` | 3639 | Host entry point: the core's desktop harness, shared by every port. |
+| `main.cpp` | 3640 | Host entry point: the core's desktop harness, shared by every port. |
 | `online.{hpp,cpp}` | 589 | `--online`: the host build logs in to a real AlphaComputer and runs the errands the Profile screen runs. |
 
 ## `AlphaCore/src/impl/items/b1_2/`

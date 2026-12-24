@@ -14,6 +14,20 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Six bugs in the core (2026-12-24), not on hardware
+
+**Uncommitted in `AlphaCore/`**, so 3DAlpha and AlphaU get it when they move to that commit. Tests:
+`AlphaCore/tests/far_ground_test.cpp`, and in `tick_test`, `mob_test` and `monster_test`. Fixed:
+
+* A burnt-out redstone torch relights once its toggles are 100 ticks old, and fizzes and smokes when it burns out.
+* Mobs take fall damage (`entity/landing`), chickens excepted.
+* Chunks round every guest are random-ticked, furnaces and all, and both spawners try them. An overlap is ticked once.
+  The mob caps stay the world's: 15 animals and 200 monsters however many players share them.
+* Lowering the render distance saves the columns it lets go of and takes their entities out of the world.
+* Spawners in ground generated for a guest work at once, and the camera moving no longer forgets a guest's signs and cages.
+
+To check: the frame time of a host, the 3DS above all, with guests far apart: up to 361 more chunks a tick for each.
+
 ## Skins and pack preview on a gamepad (2026-12-23), not on hardware
 
 **Uncommitted, here and in `AlphaCore/`** (`net/ui_stream`: `UiKind::Skins`/`Packs`, `UiPreview`; pad protocol 6 -> 7,

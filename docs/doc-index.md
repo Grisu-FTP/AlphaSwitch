@@ -94,39 +94,40 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/current-work.md`
 
-458 lines, ~7,929 tokens.
+472 lines, ~8,179 tokens.
 
 - **6-16** State
-- **17-24** Skins and pack preview on a gamepad (2026-12-23), not on hardware
-- **25-33** The host's pack on a gamepad (2026-12-23), not on hardware
-- **34-48** Seven bugs found by reading (2026-12-20), not on hardware
-- **49-68** Guests play by the host's rules (2026-12-20), not on hardware
-- **69-75** Buttons from the pack (2026-12-20), not on hardware
-- **76-81** Picking an item up with a container window open (2026-12-20), not on hardware
-- **82-87** Throwing from a container window (2026-12-20), not on hardware
-- **88-93** World Settings in a new world (2026-12-17), not on hardware
-- **94-106** Split screen and map speed (2026-12-17), not on hardware
-- **107-119** The version warning (2026-12-17), not on hardware
-- **120-137** Local profiles (2026-12-17), not on hardware
-- **138-177** Split screen (2026-12-16), not on hardware
-- **178-188** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **189-195** The hand slot in the palette (2026-12-16), not on hardware
-- **196-201** Sun, moon and stars (2026-12-16), not on hardware
-- **202-251** Switches as gamepads (2026-12-13), being tried on hardware
-- **252-273** The Controllers screen (2026-12-13), not on hardware
-- **274-283** A guest's save follows their account (2026-12-12)
-- **284-295** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **296-312** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **313-321** AlphaCore `8d1862f`, not run on hardware
-- **322-340** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **341-351** Debug Menu commands (2026-12-10), not on hardware
-- **352-358** Creative reach and tower (2026-12-10), not on hardware
-- **359-370** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **371-396** Controls screen and the mouse (2026-12-11)
-- **397-414** Local multiplayer over LDN (2026-12-11)
-- **415-422** Title override and the per-user files (2026-12-11), not on hardware
-- **423-444** Not checked on hardware: console-to-console play
-- **445-458** Not done
+- **17-30** Six bugs in the core (2026-12-24), not on hardware
+- **31-38** Skins and pack preview on a gamepad (2026-12-23), not on hardware
+- **39-47** The host's pack on a gamepad (2026-12-23), not on hardware
+- **48-62** Seven bugs found by reading (2026-12-20), not on hardware
+- **63-82** Guests play by the host's rules (2026-12-20), not on hardware
+- **83-89** Buttons from the pack (2026-12-20), not on hardware
+- **90-95** Picking an item up with a container window open (2026-12-20), not on hardware
+- **96-101** Throwing from a container window (2026-12-20), not on hardware
+- **102-107** World Settings in a new world (2026-12-17), not on hardware
+- **108-120** Split screen and map speed (2026-12-17), not on hardware
+- **121-133** The version warning (2026-12-17), not on hardware
+- **134-151** Local profiles (2026-12-17), not on hardware
+- **152-191** Split screen (2026-12-16), not on hardware
+- **192-202** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **203-209** The hand slot in the palette (2026-12-16), not on hardware
+- **210-215** Sun, moon and stars (2026-12-16), not on hardware
+- **216-265** Switches as gamepads (2026-12-13), being tried on hardware
+- **266-287** The Controllers screen (2026-12-13), not on hardware
+- **288-297** A guest's save follows their account (2026-12-12)
+- **298-309** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **310-326** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **327-335** AlphaCore `8d1862f`, not run on hardware
+- **336-354** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **355-365** Debug Menu commands (2026-12-10), not on hardware
+- **366-372** Creative reach and tower (2026-12-10), not on hardware
+- **373-384** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **385-410** Controls screen and the mouse (2026-12-11)
+- **411-428** Local multiplayer over LDN (2026-12-11)
+- **429-436** Title override and the per-user files (2026-12-11), not on hardware
+- **437-458** Not checked on hardware: console-to-console play
+- **459-472** Not done
 
 ## `docs/entity-render-a1.1.2.md`
 
@@ -157,7 +158,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/mobs-a1.1.2.md`
 
-740 lines, ~12,082 tokens.
+740 lines, ~12,092 tokens.
 
 - **13-53** The classes
 - **54-82** The four, as numbers
@@ -358,7 +359,7 @@ grep -n 'geometry shader' docs/*.md   # find which section first
 
 ## `docs/tick-a1.1.2.md`
 
-617 lines, ~10,498 tokens.
+617 lines, ~10,505 tokens.
 
 - **19-40** The clock -- `ir`
 - **41-51** `World.tick` -- `World`'s method

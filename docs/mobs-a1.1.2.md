@@ -247,11 +247,11 @@ Two facts fix the order:
   negative z the sign bits fill everything above bit 7, the x half is swallowed whole, and all nine
   columns of a row collapse on to one hash.
 - **`HashMap` files a key under `(h ^ (h >>> 16)) & (n - 1)`** and iterates bucket by bucket, each
-  bucket in insertion order. Eighty one entries resize the table to **128** and stop there, and
-  `clear()` keeps the table it grew, so 128 is the table every pass iterates.
+  bucket in insertion order. One player's eighty one entries resize the table to **128** and stop
+  there; the set holds the 9 x 9 round *every* player, so more players mean a larger table.
 
-Insertion order is `SpawnerAnimals`'s own -- x outer, z inner, each -4 to 4 -- so the order is a stable
-function of the player's chunk. `entity::eligibleOrder` computes it; `tests/monster_test.cpp` pins
+Insertion order is `SpawnerAnimals`'s own -- each player in turn, x outer, z inner, each -4 to 4 -- so the
+order is a stable function of the players' chunks. `entity::EligibleChunks` computes it; `tests/monster_test.cpp` pins
 it against output from a real JVM.
 
 **One stated deviation.** A bucket of eight or more becomes a red-black tree and `moveRootToFront`

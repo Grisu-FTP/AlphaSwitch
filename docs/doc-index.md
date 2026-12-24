@@ -58,43 +58,45 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `docs/current-work.md`
 
-525 lines, ~9,124 tokens.
+545 lines, ~9,508 tokens.
 
-- **6-16** State
-- **17-24** Data, jar tools and behaviour docs moved to the core (2026-12-24)
-- **25-48** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24), not on hardware
-- **49-69** Shared game logic moved to the core (2026-12-24), not on hardware
-- **70-83** Six bugs in the core (2026-12-24), not on hardware
-- **84-91** Skins and pack preview on a gamepad (2026-12-23), not on hardware
-- **92-100** The host's pack on a gamepad (2026-12-23), not on hardware
-- **101-115** Seven bugs found by reading (2026-12-20), not on hardware
-- **116-135** Guests play by the host's rules (2026-12-20), not on hardware
-- **136-142** Buttons from the pack (2026-12-20), not on hardware
-- **143-148** Picking an item up with a container window open (2026-12-20), not on hardware
-- **149-154** Throwing from a container window (2026-12-20), not on hardware
-- **155-160** World Settings in a new world (2026-12-17), not on hardware
-- **161-173** Split screen and map speed (2026-12-17), not on hardware
-- **174-186** The version warning (2026-12-17), not on hardware
-- **187-204** Local profiles (2026-12-17), not on hardware
-- **205-244** Split screen (2026-12-16), not on hardware
-- **245-255** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **256-262** The hand slot in the palette (2026-12-16), not on hardware
-- **263-268** Sun, moon and stars (2026-12-16), not on hardware
-- **269-318** Switches as gamepads (2026-12-13), being tried on hardware
-- **319-340** The Controllers screen (2026-12-13), not on hardware
-- **341-350** A guest's save follows their account (2026-12-12)
-- **351-362** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **363-379** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **380-388** AlphaCore `8d1862f`, not run on hardware
-- **389-407** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **408-418** Debug Menu commands (2026-12-10), not on hardware
-- **419-425** Creative reach and tower (2026-12-10), not on hardware
-- **426-437** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **438-463** Controls screen and the mouse (2026-12-11)
-- **464-481** Local multiplayer over LDN (2026-12-11)
-- **482-489** Title override and the per-user files (2026-12-11), not on hardware
-- **490-511** Not checked on hardware: console-to-console play
-- **512-525** Not done
+- **6-14** State
+- **15-25** Sounds and particles against the jar (2026-12-24), not on hardware
+- **26-33** Chunks missing behind a neighbour's water (2026-12-24), tested
+- **34-41** Data, jar tools and behaviour docs moved to the core (2026-12-24)
+- **42-67** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
+- **68-89** Shared game logic moved to the core (2026-12-24)
+- **90-103** Six bugs in the core (2026-12-24), not on hardware
+- **104-111** Skins and pack preview on a gamepad (2026-12-23), not on hardware
+- **112-120** The host's pack on a gamepad (2026-12-23), not on hardware
+- **121-135** Seven bugs found by reading (2026-12-20), not on hardware
+- **136-155** Guests play by the host's rules (2026-12-20), not on hardware
+- **156-162** Buttons from the pack (2026-12-20), not on hardware
+- **163-168** Picking an item up with a container window open (2026-12-20), not on hardware
+- **169-174** Throwing from a container window (2026-12-20), not on hardware
+- **175-180** World Settings in a new world (2026-12-17), not on hardware
+- **181-193** Split screen and map speed (2026-12-17), not on hardware
+- **194-206** The version warning (2026-12-17), not on hardware
+- **207-224** Local profiles (2026-12-17), not on hardware
+- **225-264** Split screen (2026-12-16), not on hardware
+- **265-275** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **276-282** The hand slot in the palette (2026-12-16), not on hardware
+- **283-288** Sun, moon and stars (2026-12-16), not on hardware
+- **289-338** Switches as gamepads (2026-12-13), being tried on hardware
+- **339-360** The Controllers screen (2026-12-13), not on hardware
+- **361-370** A guest's save follows their account (2026-12-12)
+- **371-382** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **383-399** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **400-408** AlphaCore `8d1862f`, not run on hardware
+- **409-427** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **428-438** Debug Menu commands (2026-12-10), not on hardware
+- **439-445** Creative reach and tower (2026-12-10), not on hardware
+- **446-457** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **458-483** Controls screen and the mouse (2026-12-11)
+- **484-501** Local multiplayer over LDN (2026-12-11)
+- **502-509** Title override and the per-user files (2026-12-11), not on hardware
+- **510-531** Not checked on hardware: console-to-console play
+- **532-545** Not done
 
 ## `docs/licences.md`
 
@@ -169,7 +171,7 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `AlphaCore/docs/audio-a1.1.2.md`
 
-566 lines, ~8,823 tokens.
+567 lines, ~8,854 tokens.
 
 - **22-48** The music ticker — `SoundManager`'s field, `SoundManager`'s method
   - **49-61** The rule that is easy to get wrong
@@ -189,8 +191,8 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 - **352-362** Where the resources came from, and why they are not downloaded
 - **363-409** Where this port differs, and why
 - **410-453** Not yet ported
-- **454-533** What an entity plays
-- **534-566** What a block behaviour plays, and the seam it plays through
+- **454-534** What an entity plays
+- **535-567** What a block behaviour plays, and the seam it plays through
 
 ## `AlphaCore/docs/entity-render-a1.1.2.md`
 

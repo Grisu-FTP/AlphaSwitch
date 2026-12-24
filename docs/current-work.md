@@ -12,6 +12,25 @@ Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Sounds and particles against the jar (2026-12-24), not on hardware
+
+**Uncommitted in `AlphaCore/`.** Checked against the a1.1.2 bytecode; host tests and both NROs build.
+
+* Arrows, snowballs and boats throw the splash's spray, and so does another player going into water (no sound, as there).
+* `random.pop` for every pickup in multiplayer, at the item. A host now sends its own pickups as Collect, not Destroy
+  Entity, so guests see and hear them; a guest's pops and flies on the host too.
+* A collected arrow flies to its taker (`ArrowFlight`, outside the arrow pool, so never saved or announced).
+* Redstone dust and signs are placed silently. Mob voices come from the feet.
+* `World.spawnParticle` makes nothing over 16 blocks from the listener (`TickWorld::nearListener`).
+
+## Chunks missing behind a neighbour's water (2026-12-24), tested
+
+**Uncommitted in `AlphaCore/`** (`render/visible_set`). The visibility walk kept only the first face a section was
+entered through; a cave under a shore could get there before the water did, and what is seen through the water was
+dropped. All entry faces count now, and a camera above the build limit starts its columns nearest first by steps.
+Tests in `visible_set_test`. The user tested it and the fix works; frame time was not reported (more sections may
+be drawn).
+
 ## Data, jar tools and behaviour docs moved to the core (2026-12-24)
 
 **The core half is AlphaCore `9cd5a52`; this repository's half came with the move to it.** `data/a1.1.2/`, the six maintainer tools (`extract_blocks.py`,

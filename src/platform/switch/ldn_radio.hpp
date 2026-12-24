@@ -86,6 +86,8 @@ public:
     void setWorld(const std::string& name);
     void setPlayers(int players);
     void setPairing(bool open);
+    // The world is handed over as a copy, not played: `LocalKind::WorldOffer`.
+    void setOffering(bool offering);
 
     // Once a frame: collects a finished job and hears who came and went.
     void service();

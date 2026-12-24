@@ -58,6 +58,8 @@ constexpr int kRowsTop = 36;
 constexpr int kNetCaptionRoom = 34;
 constexpr int kNetCaptionLines = 3;
 constexpr int kNetHalfGap = 24;
+// From the Transfer screen's one button to the foot.
+constexpr int kTransferFoot = 48;
 
 // Row ids. Each screen numbers from its own base so a touch or a cursor can
 // carry one id without knowing which screen it came from.
@@ -190,11 +192,7 @@ enum : int {
     kLocBack,
     kLocFirst = 1430,  // ..., one per session in the room, up to kMaxLocalRows
 
-    kXferStatus = 1420,
-    kXferWorld,
-    kXferCode,     // export only, once the server has issued one
-    kXferProgress, // once there is a total to measure against
-    kXferAction,   // "Cancel" / "Withdraw" / "Done", whichever applies
+    kXferAction = 1420,  // "Cancel" / "Withdraw" / "Done", whichever applies
 
     // Last, because the list grows downward from here and nothing may follow.
     kMpFirst = 1450,
@@ -453,9 +451,14 @@ void Menu::open(Screen screen)
     if (!arrangingSession(screen)) {
         lobby_.forgetRequest();
     }
+    // The two screens an import nearby goes on to keep the radio as well, and an
+    // export's has just been given one.
+    const bool sharingNearby = (screen == Screen::ImportWorld && importLocal_)
+                               || (screen == Screen::Transfer && transfer_ != nullptr);
     if (screen == Screen::LocalJoin) {
         searchLocal();
-    } else if (!arrangingSession(screen) && !lobby_.live()) {
+    } else if (!arrangingSession(screen) && !sharingNearby && !lobby_.live()) {
+        transfer_.reset();
         local_.reset();
     }
     if (screen == Screen::Multiplayer && padsHoldRadio()) {
@@ -480,8 +483,9 @@ void Menu::setWorld(settings::WorldSettings* world, const std::string& dir, cons
 bool Menu::wantsLogin(Screen screen) const
 {
     return screen == Screen::Profile || screen == Screen::Multiplayer
-           || screen == Screen::NetMode || (screen == Screen::Session && !sessionLocal_)
-           || screen == Screen::Transfer;
+           || (screen == Screen::NetMode && !sharingWorld())
+           || (screen == Screen::Session && !sessionLocal_)
+           || (screen == Screen::Transfer && transfer_ == nullptr);
 }
 
 void Menu::setLoading(const std::string& title, const std::string& stage, int percent)
@@ -540,7 +544,13 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         break;
 
     case Screen::WorldSettings:
-        worldMenu_.settingsRows(out, !padsHoldRadio());
+        // With consoles paired a copy can still go to one in the room.
+        worldMenu_.settingsRows(out, true);
+        for (Row& row : *out) {
+            if (row.id == kWsExport) {
+                row.name = "Export World...";  // the core's names one road
+            }
+        }
         break;
 
     case Screen::ExtraSettings:
@@ -703,7 +713,9 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
             for (usize i = 0; i < found.size() && i < usize(kMaxLocalRows); ++i) {
                 const net::LocalBeacon& session = found[i];
                 const std::string who =
-                    session.compatible
+                    session.compatible && sharingWorld()
+                        ? (session.players >= session.maxPlayers ? "busy" : session.hostName)
+                    : session.compatible
                         ? session.hostName + "  " + std::to_string(unsigned(session.players)) + "/"
                               + std::to_string(unsigned(session.maxPlayers))
                         : std::string("another version");
@@ -758,36 +770,18 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
 
     case Screen::ImportWorld:
         value(kImpName, "Name", importName_);
-        value(kImpCode, "Code", importCode_);
-        button(kImpGo, "Import", !importName_.empty() && !importCode_.empty(), 1);
-        button(kImpBack, "Cancel", true, 1);
+        if (!importLocal_) {
+            value(kImpCode, "Code", importCode_.empty() ? std::string("-") : importCode_);
+        }
+        button(kImpGo, "Import", !importName_.empty() && (importLocal_ || !importCode_.empty()),
+               1);
+        button(kImpBack, "Back", true, 1);
         break;
 
     case Screen::Transfer: {
-        const play::OnlineShare* share = lobby_.share();
-        const bool exporting = lobby_.exporting();
-        value(kXferStatus, "Status", lobby_.transferText(), false, 0);
-        value(kXferWorld, "World",
-              exporting ? worldMenu_.editedName() : "saved here as \"" + importName_ + "\"",
-              false, 0);
-        if (share != nullptr && exporting && !share->code().empty()) {
-            const net::share::Stage stage = share->stage();
-            if (stage == net::share::Stage::Sending || stage == net::share::Stage::Finishing
-                || stage == net::share::Stage::Shared) {
-                value(kXferCode, "Code", share->code(), false, 0);
-            }
-        }
-        if (share != nullptr) {
-            const net::share::Progress progress = share->progress();
-            if (progress.bytesTotal > 0) {
-                const std::string text = gui::formatBytes(progress.bytesDone) + " of "
-                                         + gui::formatBytes(progress.bytesTotal) + ", "
-                                         + std::to_string(progress.filesDone) + "/"
-                                         + std::to_string(progress.filesTotal) + " files";
-                value(kXferProgress, "Progress", text, false, 0);
-            }
-        }
-        button(kXferAction, lobby_.transferAction().c_str(), !lobby_.shareLeaving(), 1);
+        // The rest is text, which no row is wide enough for: `buildTransfer`.
+        const TransferView view = transferView();
+        button(kXferAction, view.action.c_str(), !view.leaving);
         break;
     }
 
@@ -909,25 +903,19 @@ std::string Menu::explainRow(int id) const
     case kWorldCreate:
         return "Make a new world on the card.";
     case kWorldImport:
-        return "Downloads a world someone else exported, with the code\n\xC2\xA7\x37"
-               "they gave you. Goes through AlphaComputer.";
+        return "Gets a copy of a world from another console, in the\n\xC2\xA7\x37"
+               "same room or over the internet with a code.";
+    case kWsExport:
+        return "Gives a copy of this world to another console, in the\n\xC2\xA7\x37"
+               "same room or over the internet. The world stays here.";
     case kImpName:
         return "What the world will be called on this card.";
     case kImpCode:
         return "The code its export gave out.";
     case kImpGo:
-        return "Connects and downloads it.";
+        return "Connects and copies it to this card.";
     case kImpBack:
-        return "Back to the world list.";
-    case kXferStatus:
-        return "Where the transfer has got to.";
-    case kXferWorld:
-        return "The world going through AlphaComputer.";
-    case kXferCode:
-        return "Give this to whoever is downloading.\n\xC2\xA7\x37"
-               "It lasts as long as this screen stays open.";
-    case kXferProgress:
-        return "How much has crossed so far.";
+        return importLocal_ ? "Back to the worlds nearby." : "Back to the question.";
     case kXferAction:
         return "Stops the transfer, or leaves once it is done.";
     case kOptDistance:
@@ -1040,9 +1028,17 @@ std::string Menu::explainRow(int id) const
         return "The Switch's own wireless: the other console has to be\n\xC2\xA7\x37"
                "in the same room. Neither needs the internet.";
     case kNetInternet:
+        if (sharingWorld()) {
+            return "Goes through AlphaComputer, with a code to pass on.\n\xC2\xA7\x37"
+                   "Works across consoles: a 3DS or a Wii U counts.";
+        }
         return "Goes through AlphaComputer, with a join code.\n\xC2\xA7\x37"
                "Works across consoles: a 3DS or a Wii U counts.";
     case kLocSearch:
+        if (sharingWorld()) {
+            return "Looks for worlds on offer in the room again.\n\xC2\xA7\x37"
+                   "There: World Settings, Export World, then Local.";
+        }
         return "Looks for sessions in the room again.\n\xC2\xA7\x37"
                "The other console has to press Host Game, then Local.";
     case kMpFriends:
@@ -1334,8 +1330,8 @@ std::string Menu::explainLong(int id) const
                "with \"vanilla\".\n"
                + grey + "Applies only to this world.";
     case kWsExport:
-        return "Sends a copy of this world to another console, through AlphaComputer, with a code "
-               "to pass on.\n"
+        return "Sends a copy of this world to another console, in the same room or over the "
+               "internet.\n"
                + grey + "This world is only read: the copy is the one that moves.";
     case kWsDelete:
         return "Deletes this world.\n" + red + "This cannot be undone.";
@@ -1379,14 +1375,25 @@ std::string Menu::explainLong(int id) const
         return "The Switch's own wireless.\n" + grey
                + "Both consoles have to be in the same room. No access point or internet is "
                  "needed.\n\n"
-               + (netHosting_ ? "Pick one of your worlds next. Others find it by pressing Join."
-                              : "Looks for consoles that are hosting and lists them.");
+               + (netPurpose_ == NetPurpose::Host
+                      ? "Pick one of your worlds next. Others find it by pressing Join."
+                  : netPurpose_ == NetPurpose::Join
+                      ? "Looks for consoles that are hosting and lists them."
+                  : netPurpose_ == NetPurpose::Export
+                      ? "The other console finds this world with Import World, then Local."
+                      : "Lists the worlds other consoles are exporting.");
     case kNetInternet:
         return "Through the server in your Profile.\n" + grey
                + "Both consoles need a working internet connection.\n\n"
-               + (netHosting_ ? "You get a join code to give to the others. The world stays on this "
-                                "console."
-                              : "Type the join code shown on the host's console.");
+               + (netPurpose_ == NetPurpose::Host
+                      ? "You get a join code to give to the others. The world stays on this "
+                        "console."
+                  : netPurpose_ == NetPurpose::Join
+                      ? "Type the join code shown on the host's console."
+                  : netPurpose_ == NetPurpose::Export
+                      ? "The world is uploaded and you get a code to pass on. It can be "
+                        "downloaded while you keep the screen open."
+                      : "Type the code the other console was given.");
     case kSrvName:
         return "What the server is called in your list.\n" + grey
                + "Only you see it. Left empty, it is the address.";
@@ -1635,6 +1642,10 @@ std::string Menu::sessionPeerText() const
 
 void Menu::handleTransferAction()
 {
+    if (transfer_ != nullptr) {
+        endLocalTransfer();
+        return;
+    }
     if (lobby_.pressTransfer()) {
         endOnlineShare();
     }
@@ -1673,7 +1684,7 @@ void Menu::searchLocal()
         local_ = std::make_unique<LocalLink>(*radio_);
     }
     localAnswered_ = false;
-    local_->search();
+    local_->search(sharingWorld() ? net::LocalKind::WorldOffer : net::LocalKind::Session);
 }
 
 void Menu::joinLocal(int index)
@@ -1729,6 +1740,10 @@ void Menu::pumpLocal(u32 nowMs)
             // looks again.
             cursor_ = local_->sessions().empty() ? int(kLocSearch) : int(kLocFirst);
         }
+        return;
+    }
+    if (transfer_ != nullptr) {
+        pumpLocalTransfer(nowMs);
         return;
     }
     if (!arrangingSession(screen_) || !sessionLocal_) {
@@ -1808,8 +1823,7 @@ void Menu::startOnlineExport()
 
 void Menu::startOnlineImport()
 {
-    if (worldMenu_.has(importName_)) {
-        message_ = "A world called \"" + importName_ + "\" is already on the card.";
+    if (!importNameFree()) {
         return;
     }
     std::string code;
@@ -1910,9 +1924,7 @@ MenuResult Menu::activate(int id, int step)
         return MenuResult::None;
 
     case kWorldImport:
-        importName_ = worldMenu_.freeName();
-        importCode_.clear();
-        open(Screen::ImportWorld);
+        askRoad(NetPurpose::Import);
         return MenuResult::None;
 
     case kOptDistance:
@@ -2125,13 +2137,15 @@ MenuResult Menu::activate(int id, int step)
 
     case kMpHost:
     case kMpJoin:
-        netHosting_ = id == kMpHost;
-        open(Screen::NetMode);
+        askRoad(id == kMpHost ? NetPurpose::Host : NetPurpose::Join);
         return MenuResult::None;
     case kNetLocal:
     case kNetInternet:
+        if (sharingWorld()) {
+            return pickSharingRoad(id == kNetLocal);
+        }
         sessionLocal_ = id == kNetLocal;
-        if (netHosting_) {
+        if (netPurpose_ == NetPurpose::Host) {
             // **A world before a session.** The code the lobby hands out names
             // the world it is for, and so does a local session's beacon, so the
             // world has to be chosen first -- and it cannot be opened straight
@@ -2153,7 +2167,7 @@ MenuResult Menu::activate(int id, int step)
         edit_ = Edit::JoinCode;
         return MenuResult::EditText;
     case kNetBack:
-        open(Screen::Multiplayer);
+        leaveRoadQuestion();
         return MenuResult::None;
 
     case kLocSearch:
@@ -2201,10 +2215,14 @@ MenuResult Menu::activate(int id, int step)
         edit_ = Edit::TransferCode;
         return MenuResult::EditText;
     case kImpGo:
-        startOnlineImport();
+        if (importLocal_) {
+            startLocalImport();
+        } else {
+            startOnlineImport();
+        }
         return MenuResult::None;
     case kImpBack:
-        open(Screen::Worlds);
+        leaveImport();
         return MenuResult::None;
 
     case kXferAction:
@@ -2297,7 +2315,11 @@ MenuResult Menu::activate(int id, int step)
     }
     if (screen_ == Screen::LocalJoin) {
         if (id >= kLocFirst && id < kLocFirst + kMaxLocalRows && local_ != nullptr) {
-            joinLocal(id - kLocFirst);
+            if (sharingWorld()) {
+                pickOffer(id - kLocFirst);
+            } else {
+                joinLocal(id - kLocFirst);
+            }
         }
         return MenuResult::None;
     }
@@ -2409,7 +2431,7 @@ bool Menu::pressWorld(int id, int step, MenuResult* out)
         open(Screen::Pause);
         break;
     case Press::Export:
-        startOnlineExport();
+        askRoad(NetPurpose::Export);
         break;
     case Press::AskDelete:
         open(Screen::ConfirmDelete);
@@ -2488,7 +2510,8 @@ gui::RowGeometry Menu::rowGeometry(const std::vector<Row>& list, int height) con
                          || shown() == Screen::GameOver || shown() == Screen::ConfirmDelete
                          || shown() == Screen::DeleteProfile
                          || shown() == Screen::ConfirmConvert || shown() == Screen::Info
-                         || shown() == Screen::Disconnected || shown() == Screen::NetMode;
+                         || shown() == Screen::Disconnected || shown() == Screen::NetMode
+                         || shown() == Screen::Transfer;
     at.pitch = buttons ? kMenuButtonHeight + 6 : kRowPitch;
     at.gap = shown() == Screen::NetMode ? kNetCaptionRoom : buttons ? 0 : kGroupGap;
     // 3DAlpha's own tops: the title's buttons at 100 and the pause menu's at
@@ -2502,6 +2525,7 @@ gui::RowGeometry Menu::rowGeometry(const std::vector<Row>& list, int height) con
            : shown() == Screen::GameOver
                ? std::max(kGameOverRowsTop, height / 2 - int(list.size()) * at.pitch / 2)
            : shown() == Screen::Disconnected ? height - 56
+           : shown() == Screen::Transfer   ? height - kTransferFoot
            : buttons                       ? height / 2 - int(list.size()) * at.pitch / 2
                                            : kRowsTop;
     return at;
@@ -2743,7 +2767,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             backFromProfile();
             break;
         case Screen::NetMode:
-            open(Screen::Multiplayer);
+            leaveRoadQuestion();
             break;
         case Screen::LocalJoin:
             open(Screen::NetMode);
@@ -2757,7 +2781,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             shownCursor() = kSessPlayers;
             break;
         case Screen::ImportWorld:
-            open(Screen::Worlds);
+            leaveImport();
             break;
         case Screen::Transfer:
             if (!lobby_.shareLeaving()) {
@@ -2942,15 +2966,11 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         break;
     }
     case Screen::NetMode:
-        // 3DAlpha's words, both of them.
-        gui.centredText(list, w / 2, 16, netHosting_ ? "Host a Session" : "Join a Session", kInk);
-        gui.centredText(list, w / 2, 44,
-                        netHosting_ ? "Who should be able to reach this world?"
-                                    : "Where should this console look?",
-                        kInkDim);
+        gui.centredText(list, w / 2, 16, roadHeading(), kInk);
+        gui.centredText(list, w / 2, 44, roadQuestion(), kInkDim);
         break;
     case Screen::LocalJoin:
-        gui.centredText(list, w / 2, 16, "Join a Session", kInk);
+        gui.centredText(list, w / 2, 16, roadHeading(), kInk);
         break;
     case Screen::Session:
         gui.centredText(list, w / 2, 16, lobby_.hosting() ? "Hosting" : "Joining", kInk);
@@ -2962,10 +2982,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         gui.centredText(list, w / 2, 16, "Import World", kInk);
         break;
     case Screen::Transfer:
-        gui.centredText(list, w / 2, 16,
-                        lobby_.exporting() ? "Export World" : "Import World",
-                        kInk);
-        gui.centredText(list, w / 2, 30, "over the Internet", kInkDim);
+        buildTransfer(gui, list);
         break;
     case Screen::Profile:
         gui.centredText(list, w / 2, 16, "Profile", kInk);
@@ -3054,7 +3071,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     // this build's for a failure that never reached it -- where every other
     // screen's message goes.
     const bool onlineScreen = shown() == Screen::Profile || shown() == Screen::Multiplayer
-                              || shown() == Screen::NetMode
+                              || (shown() == Screen::NetMode && !sharingWorld())
                               || (arrangingSession(shown()) && !sessionLocal_);
     std::string note = onlineScreen && message_.empty() ? lobby_.message() : message_;
     if (overlay_ != Overlay::None) {
@@ -3063,11 +3080,13 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     if (shown() == Screen::LocalJoin && note.empty() && local_ != nullptr) {
         // What the scan is doing, or what it came back with.
         if (local_->state() == LocalLink::State::Searching) {
-            note = "Searching for sessions nearby...";
+            note = sharingWorld() ? "Searching for worlds nearby..."
+                                  : "Searching for sessions nearby...";
         } else if (local_->state() == LocalLink::State::Failed) {
             note = local_->message();
         } else if (local_->sessions().empty()) {
-            note = "No sessions nearby. Ask them to press Host.";
+            note = sharingWorld() ? "No world nearby. Ask them to press Export, then Local."
+                                  : "No sessions nearby. Ask them to press Host.";
         }
     }
     if (!note.empty()) {
@@ -3107,7 +3126,8 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     const bool buttons = shown() == Screen::Title || shown() == Screen::Pause
                          || shown() == Screen::GameOver || shown() == Screen::ConfirmDelete
                          || shown() == Screen::DeleteProfile
-                         || shown() == Screen::ConfirmConvert || shown() == Screen::NetMode;
+                         || shown() == Screen::ConfirmConvert || shown() == Screen::NetMode
+                         || shown() == Screen::Transfer;
     // The question's two halves carry a caption each, so they get the wider row.
     const bool question = shown() == Screen::NetMode;
     gui::RowStyle style;

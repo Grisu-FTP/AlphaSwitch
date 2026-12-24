@@ -12,6 +12,17 @@ Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Export and Import World ask Local or Internet (2026-12-24), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`** (`play/local_transfer`, new; `gui/menu_rows`: a value uses the room a short
+name leaves). Host tests pass and both NROs build; nobody has seen the screens yet.
+
+* Both go through `Screen::NetMode` (`netPurpose_`). Local is a copy over LDN under a `WorldOffer` beacon; an import
+  picks the offer, then its name. The Transfer screen is wrapped text and a bar, with one button at the foot.
+* To check on two consoles: a copy each way, packed and folder worlds (one file after another is written on the main
+  thread, so a folder world may make the screen stutter); cancelling from either end; walking off; an export with
+  gamepads paired. On one console: the online screens with a long name, a code and an error, at 150 % GUI scale too.
+
 ## Sounds and particles against the jar (2026-12-24), not on hardware
 
 **Uncommitted in `AlphaCore/`.** Checked against the a1.1.2 bytecode; host tests and both NROs build.
@@ -497,7 +508,7 @@ the disconnect screen with the reason; both apply online too. **To check, with t
 * Leaving, the host closing the world, walking out of range, sleep.
 * `local:` lines in the log carry every LDN result code.
 
-Not done: Import / Export of a world over local wireless, which 3DAlpha has.
+Import / Export of a world over local wireless came on 2026-12-24 (top of this file).
 
 ## Title override and the per-user files (2026-12-11), not on hardware
 

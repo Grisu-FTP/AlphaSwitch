@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 398 modules, 180,955 lines.**
+**26 directories, 400 modules, 181,674 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -104,7 +104,7 @@ weight is, not what is important.
 | `hud.{hpp,cpp}` | 380 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
 | `item_icon.{hpp,cpp}` | 707 | What one item looks like in a slot: a flat sprite for most things, and a **cube seen from the corner** for anything that is a plain block. |
 | `menu_palette.hpp` | 26 | The menus' colours: 3DAlpha's palette, ours and not Mojang's. |
-| `menu_rows.{hpp,cpp}` | 366 | A menu screen as a column of rows: which of them fit, which one is under a finger, where the cursor goes, and how they are drawn. |
+| `menu_rows.{hpp,cpp}` | 368 | A menu screen as a column of rows: which of them fit, which one is under a finger, where the cursor goes, and how they are drawn. |
 | `overlay_effects.{hpp,cpp}` | 73 | The two moving parts of `GuiIngame`'s overlay that are arithmetic rather than drawing: how dark the vignette is this frame, and how far a picked-up stack's icon has popped. |
 | `pad_panel.{hpp,cpp}` | 192 | **What a console that is a gamepad shows of its own**: two small buttons in the corners over the other console's GUI, and, while there is nothing of it to show, a screen that can be left without anybody being Player 1. |
 | `paint.{hpp,cpp}` | 461 | Drawing into a software framebuffer: the bottom screen's UI, and the arrow that marks a player on the map. |
@@ -241,6 +241,7 @@ weight is, not what is important.
 | `host_play.{hpp,cpp}` | 1743 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
 | `local_player.hpp` | 39 | The player a multiplayer session reaches into, and no more of it than that: where a server's teleport lands and which way the player faces after it, and the inventory a server rewrites. |
 | `local_profiles.{hpp,cpp}` | 255 | **The local profiles**: the names a console keeps for the people who play beside its first player without an account of their own on it. |
+| `local_transfer.{hpp,cpp}` | 317 | One console handing a copy of a world to another over a link of the port's own: `net::copy`'s two halves with a `Peer` under them, and what a screen says meanwhile. |
 | `map_service.{hpp,cpp}` | 162 | **The map of a world, for the gamepads that draw it** (core/net/pad_screen.hpp). |
 | `net_play.{hpp,cpp}` | 860 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
 | `online.{hpp,cpp}` | 582 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
@@ -510,19 +511,20 @@ weight is, not what is important.
 | `gui_sheets.{hpp,cpp}` | 43 | core/gui/gui_sheets.hpp, and the one sheet that is this port's alone. |
 | `input.{hpp,cpp}` | 765 | The controls, as the rest of the platform layer reads them: one snapshot per frame of the buttons, the sticks and the touch screen. |
 | `keyboard.{hpp,cpp}` | 101 | The Switch's own on-screen keyboard (libnx's swkbd applet), for the text rows -- Create World's name and seed, the server address, the chat line, a sign line. |
-| `ldn_radio.{hpp,cpp}` | 933 | **The Switch's own local wireless (LDN), and everybody who needs it.** A host makes a network, the others connect to it, and LDN hands each console an IPv4 address on it, so what crosses is plain UDP: unordered, unacknowledged and never retried, which is what core/net/link.hpp is written against. |
-| `local_link.{hpp,cpp}` | 180 | A local session's share of the radio (ldn_radio.hpp): the world's beacon, the list of them in the room, and the frames the link layer talks through. |
+| `ldn_radio.{hpp,cpp}` | 950 | **The Switch's own local wireless (LDN), and everybody who needs it.** A host makes a network, the others connect to it, and LDN hands each console an IPv4 address on it, so what crosses is plain UDP: unordered, unacknowledged and never retried, which is what core/net/link.hpp is written against. |
+| `local_link.{hpp,cpp}` | 188 | A local session's share of the radio (ldn_radio.hpp): the world's beacon, the list of them in the room, and the frames the link layer talks through. |
 | `log.{hpp,cpp}` | 80 | The console log: one line at a time to the SD card's log file and to stdout, which nxlink forwards to a PC when the title is launched with `nxlink -s`. |
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 233 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4143 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4206 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 384 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 11 | The menus' colours, for the files they are spread over: core/gui/menu_palette.hpp. |
 | `menu_preview.{hpp,cpp}` | 456 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `menu_profiles.cpp` | 216 | The Local Profiles screens, off Options: the names there are for the players beside the first in a split screen, one of them, and the question before it is deleted. |
 | `menu_second.cpp` | 152 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
+| `menu_transfer.cpp` | 312 | A world given to another console as a copy: Export World and Import World. |
 | `menu_version.cpp` | 220 | The version warning: what comes up instead of a world that was last saved by another version of the game, and the copy it offers to make first. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 343 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |

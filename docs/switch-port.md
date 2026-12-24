@@ -181,6 +181,10 @@ cannot reach a 3DS.
   of Joy-Cons is two (seen on hardware). `startLdn` switches LDN's wireless controller restriction off on both
   ends, which by switchbrew changes the mode Bluetooth is put in. Whether that is enough is not known yet. With
   more than two on, a failure says so.
+* **Export World and Import World** ask Local or Internet too (`menu_transfer.cpp`). Local is the core's
+  `play/local_transfer` over the same `LocalLink`: the exporter makes the network under a `WorldOffer` beacon, which
+  Join does not list, and serves one console at a time. Import needs the radio free, so it is off while consoles are
+  paired; an export shares the network with them.
 * Both consoles use LDN's `NX` protocol (libnx and libounce set it), the one a Switch 1 has.
 * While the radio is up the console is off its access point. The menu stops the AlphaComputer login
   before making a `LocalLink` and destroys it on the way out. The radio goes when its last user lets

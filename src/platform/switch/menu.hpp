@@ -43,6 +43,7 @@
 #include "core/gui/server_menu.hpp"
 #include "core/gui/world_menu.hpp"
 #include "core/io/file_system.hpp"
+#include "core/play/local_transfer.hpp"
 #include "core/play/online_lobby.hpp"
 #include "core/settings/settings_file.hpp"
 #include "core/settings/world_settings.hpp"
@@ -164,11 +165,13 @@ public:
         EditProfile,
         DeleteProfile,
         // **Local or Internet**, asked once for whichever of Host Game and Join
-        // was pressed -- 3DAlpha's screen of the same name. See `netHosting_`.
+        // was pressed, and for a world's Export and Import -- 3DAlpha's screen of
+        // the same name. See `netPurpose_`.
         NetMode,
         // Join -> Local: the sessions in the room, from a scan that starts with
         // the screen. 3DAlpha lists them on Multiplayer itself; here that screen
-        // holds the AlphaComputer login, which the radio cannot run beside.
+        // holds the AlphaComputer login, which the radio cannot run beside. For an
+        // import, the worlds on offer in the room.
         LocalJoin,
         // **Where a session is arranged**, from either end: the login, the
         // join code a host hands out, and the punch that follows. It is one
@@ -181,15 +184,13 @@ public:
         // with a Kick on everybody else's.
         SessionPlayers,
         // **Typing what an imported world will be called and the code that
-        // names it.** Reached from the Worlds list's Import row; nothing is
-        // connected until both are answered and the button below them is
-        // pressed. See platform/switch/online_share.hpp.
+        // names it.** Import -> Internet; from the list of worlds on offer nearby
+        // it asks for the name alone (`importLocal_`). Nothing is connected until
+        // the button below is pressed.
         ImportWorld,
-        // **A world going through AlphaComputer, from either end.** Export
-        // reads World Settings' own world and asks the server for a code;
-        // Import connects with the code `ImportWorld` asked for. One screen
-        // for both, because a transfer looks the same from both sides -- a
-        // status line, a code where there is one, and a way out.
+        // **A world on its way, from either end and over either road**: through
+        // AlphaComputer with a code (`OnlineLobby::share`), or to a console in the
+        // room (`transfer_`). One screen for all four: see menu_transfer.cpp.
         Transfer,
         Pause,
         // The debug overlay's switches, opened over the world with - and Y,
@@ -547,6 +548,41 @@ private:
     // Looks for sessions in the room, for `Screen::LocalJoin`.
     void searchLocal();
     void joinLocal(int index);
+
+    // ---- A world as a copy (menu_transfer.cpp) ------------------------------
+
+    enum class NetPurpose : u8 { Host, Join, Export, Import };
+    bool sharingWorld() const
+    {
+        return netPurpose_ == NetPurpose::Export || netPurpose_ == NetPurpose::Import;
+    }
+    // Asks Local or Internet, and where that question goes back to.
+    void askRoad(NetPurpose purpose);
+    void leaveRoadQuestion();
+    MenuResult pickSharingRoad(bool local);
+    const char* roadHeading() const;
+    const char* roadQuestion() const;
+    // An offer out of `LocalJoin`'s list: on to its name on this card.
+    void pickOffer(int index);
+    void leaveImport();
+    void startLocalExport();
+    void startLocalImport();
+    // False with `message_` set when `importName_` is taken.
+    bool importNameFree();
+    void pumpLocalTransfer(u32 nowMs);
+    void endLocalTransfer();
+    // What the Transfer screen shows, whichever road it is about.
+    struct TransferView {
+        bool sending = false;
+        bool failed = false;
+        bool leaving = false;  // the button has been pressed and is being obeyed
+        std::string world, code, status, action;
+        u64 bytesDone = 0, bytesTotal = 0;
+        u32 filesDone = 0, filesTotal = 0;
+    };
+    TransferView transferView() const;
+    void buildTransfer(GuiDraw& gui, GuiDraw::List* list) const;
+
     std::string localStatusText() const;
     // **The internet answer to Import and Export**: World Settings' Export row
     // and `ImportWorld`'s Go button both land here. Export logs in and uploads
@@ -635,8 +671,8 @@ private:
     gui::ServerMenu serverMenu_;
     std::string joinHost_, joinName_;
     u16 joinPort_ = net::kDefaultPort;
-    // Which of Host Game and Join opened the Local-or-Internet question.
-    bool netHosting_ = false;
+    // What opened the Local-or-Internet question.
+    NetPurpose netPurpose_ = NetPurpose::Join;
     // **The session is over local wireless**: the answer was Local, so the
     // Session screen has no login and no code and runs over `local_`.
     bool sessionLocal_ = false;
@@ -644,6 +680,13 @@ private:
     // access point while it exists, so it goes as soon as no screen and no
     // world needs it. Declared before the two below, which borrow it.
     std::unique_ptr<LocalLink> local_;
+    // A world crossing the room, over `local_`. Null for one through the server.
+    std::unique_ptr<play::LocalTransfer> transfer_;
+    // The import's world was picked out of `local_`'s list: which one, and what it
+    // is called there.
+    bool importLocal_ = false;
+    int offerIndex_ = -1;
+    std::string offerName_;
     // The scan `LocalJoin` started has been answered and the cursor moved to it.
     bool localAnswered_ = false;
     // **The world list, opened to choose what to host.** A world hosted between

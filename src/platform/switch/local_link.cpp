@@ -15,8 +15,9 @@ LocalLink::~LocalLink()
     leave();
 }
 
-void LocalLink::search()
+void LocalLink::search(net::LocalKind kind)
 {
+    wanted_ = kind;
     radio_.search(kUse);
 }
 
@@ -32,7 +33,7 @@ const std::vector<net::LocalBeacon>& LocalLink::sessions() const
         at_.clear();
         const std::vector<net::LocalBeacon>& all = radio_.networks();
         for (usize i = 0; i < all.size(); ++i) {
-            if (all[i].kind == net::LocalKind::Session) {
+            if (all[i].kind == wanted_) {
                 sessions_.push_back(all[i]);
                 at_.push_back(int(i));
             }
@@ -41,11 +42,13 @@ const std::vector<net::LocalBeacon>& LocalLink::sessions() const
     return sessions_;
 }
 
-void LocalLink::host(const std::string& worldName, const std::string& hostName)
+void LocalLink::host(const std::string& worldName, const std::string& hostName,
+                     net::LocalKind kind)
 {
     leave();
     radio_.setWorld(worldName);
     radio_.setPlayers(1);
+    radio_.setOffering(kind == net::LocalKind::WorldOffer);
     radio_.host(kUse, hostName);
 }
 

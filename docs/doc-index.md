@@ -58,45 +58,46 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `docs/current-work.md`
 
-545 lines, ~9,508 tokens.
+556 lines, ~9,725 tokens.
 
 - **6-14** State
-- **15-25** Sounds and particles against the jar (2026-12-24), not on hardware
-- **26-33** Chunks missing behind a neighbour's water (2026-12-24), tested
-- **34-41** Data, jar tools and behaviour docs moved to the core (2026-12-24)
-- **42-67** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
-- **68-89** Shared game logic moved to the core (2026-12-24)
-- **90-103** Six bugs in the core (2026-12-24), not on hardware
-- **104-111** Skins and pack preview on a gamepad (2026-12-23), not on hardware
-- **112-120** The host's pack on a gamepad (2026-12-23), not on hardware
-- **121-135** Seven bugs found by reading (2026-12-20), not on hardware
-- **136-155** Guests play by the host's rules (2026-12-20), not on hardware
-- **156-162** Buttons from the pack (2026-12-20), not on hardware
-- **163-168** Picking an item up with a container window open (2026-12-20), not on hardware
-- **169-174** Throwing from a container window (2026-12-20), not on hardware
-- **175-180** World Settings in a new world (2026-12-17), not on hardware
-- **181-193** Split screen and map speed (2026-12-17), not on hardware
-- **194-206** The version warning (2026-12-17), not on hardware
-- **207-224** Local profiles (2026-12-17), not on hardware
-- **225-264** Split screen (2026-12-16), not on hardware
-- **265-275** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **276-282** The hand slot in the palette (2026-12-16), not on hardware
-- **283-288** Sun, moon and stars (2026-12-16), not on hardware
-- **289-338** Switches as gamepads (2026-12-13), being tried on hardware
-- **339-360** The Controllers screen (2026-12-13), not on hardware
-- **361-370** A guest's save follows their account (2026-12-12)
-- **371-382** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **383-399** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **400-408** AlphaCore `8d1862f`, not run on hardware
-- **409-427** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **428-438** Debug Menu commands (2026-12-10), not on hardware
-- **439-445** Creative reach and tower (2026-12-10), not on hardware
-- **446-457** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **458-483** Controls screen and the mouse (2026-12-11)
-- **484-501** Local multiplayer over LDN (2026-12-11)
-- **502-509** Title override and the per-user files (2026-12-11), not on hardware
-- **510-531** Not checked on hardware: console-to-console play
-- **532-545** Not done
+- **15-25** Export and Import World ask Local or Internet (2026-12-24), not on hardware
+- **26-36** Sounds and particles against the jar (2026-12-24), not on hardware
+- **37-44** Chunks missing behind a neighbour's water (2026-12-24), tested
+- **45-52** Data, jar tools and behaviour docs moved to the core (2026-12-24)
+- **53-78** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
+- **79-100** Shared game logic moved to the core (2026-12-24)
+- **101-114** Six bugs in the core (2026-12-24), not on hardware
+- **115-122** Skins and pack preview on a gamepad (2026-12-23), not on hardware
+- **123-131** The host's pack on a gamepad (2026-12-23), not on hardware
+- **132-146** Seven bugs found by reading (2026-12-20), not on hardware
+- **147-166** Guests play by the host's rules (2026-12-20), not on hardware
+- **167-173** Buttons from the pack (2026-12-20), not on hardware
+- **174-179** Picking an item up with a container window open (2026-12-20), not on hardware
+- **180-185** Throwing from a container window (2026-12-20), not on hardware
+- **186-191** World Settings in a new world (2026-12-17), not on hardware
+- **192-204** Split screen and map speed (2026-12-17), not on hardware
+- **205-217** The version warning (2026-12-17), not on hardware
+- **218-235** Local profiles (2026-12-17), not on hardware
+- **236-275** Split screen (2026-12-16), not on hardware
+- **276-286** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **287-293** The hand slot in the palette (2026-12-16), not on hardware
+- **294-299** Sun, moon and stars (2026-12-16), not on hardware
+- **300-349** Switches as gamepads (2026-12-13), being tried on hardware
+- **350-371** The Controllers screen (2026-12-13), not on hardware
+- **372-381** A guest's save follows their account (2026-12-12)
+- **382-393** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **394-410** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **411-419** AlphaCore `8d1862f`, not run on hardware
+- **420-438** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **439-449** Debug Menu commands (2026-12-10), not on hardware
+- **450-456** Creative reach and tower (2026-12-10), not on hardware
+- **457-468** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **469-494** Controls screen and the mouse (2026-12-11)
+- **495-512** Local multiplayer over LDN (2026-12-11)
+- **513-520** Title override and the per-user files (2026-12-11), not on hardware
+- **521-542** Not checked on hardware: console-to-console play
+- **543-556** Not done
 
 ## `docs/licences.md`
 
@@ -126,7 +127,7 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `docs/switch-port.md`
 
-277 lines, ~5,645 tokens.
+281 lines, ~5,742 tokens.
 
 - **10-22** Hardware, against the Wii U
 - **23-47** Module map: `platform/cafe` → `platform/switch`
@@ -136,15 +137,15 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 - **77-110** Controllers and players
 - **111-145** Split screen
   - **146-160** Local profiles
-- **161-188** Local wireless
-- **189-267** Consoles as gamepads
-- **268-277** Not done / not verified
+- **161-192** Local wireless
+- **193-271** Consoles as gamepads
+- **272-281** Not done / not verified
 
 ## `docs/task-map.md`
 
-86 lines, ~8,449 tokens.
+87 lines, ~8,538 tokens.
 
-- **72-86** Bounded discovery
+- **73-87** Bounded discovery
 
 ## `docs/toolchain-setup.md`
 

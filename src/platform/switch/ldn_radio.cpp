@@ -122,6 +122,7 @@ struct LdnRadio::Impl {
     std::string hostName;
     int players = 0;
     bool pairing = false;
+    bool offering = false;
     bool beaconDirty = false;
 
     // ---- the worker. While `job` is not None everything below belongs to it,
@@ -384,11 +385,14 @@ struct LdnRadio::Impl {
     {
         net::LocalBeacon beacon;
         const bool world = uses >> int(Use::Session) & 1;
-        beacon.kind = world ? net::LocalKind::Session : net::LocalKind::Pairing;
+        beacon.kind = !world     ? net::LocalKind::Pairing
+                      : offering ? net::LocalKind::WorldOffer
+                                 : net::LocalKind::Session;
         beacon.worldName = world ? worldName : std::string();
         beacon.hostName = hostName;
         beacon.players = u8(world ? players : 1);
-        beacon.maxPlayers = u8(kMaxPlayers);
+        // A copy goes to one console at a time.
+        beacon.maxPlayers = u8(world && offering ? 2 : kMaxPlayers);
         beacon.pairing = pairing;
         return beacon;
     }
@@ -556,6 +560,7 @@ struct LdnRadio::Impl {
         lost = false;
         uses = 0;
         pairing = false;
+        offering = false;
         players = 0;
         worldName.clear();
         networks.clear();
@@ -697,11 +702,13 @@ void LdnRadio::host(Use use, const std::string& hostName)
     const std::string world = radio.worldName;
     const int players = radio.players;
     const bool pairing = radio.pairing;
+    const bool offering = radio.offering;
     radio.shutDown();
     radio.uses = bit;
     radio.worldName = world;
     radio.players = players;
     radio.pairing = pairing;
+    radio.offering = offering;
     radio.hostName = hostName;
     // The socket service, which nothing has needed yet if the player has not
     // been online. Not a wait for an address: LDN brings its own.
@@ -795,6 +802,14 @@ void LdnRadio::setPairing(bool open)
 {
     if (impl_->pairing != open) {
         impl_->pairing = open;
+        impl_->beaconDirty = true;
+    }
+}
+
+void LdnRadio::setOffering(bool offering)
+{
+    if (impl_->offering != offering) {
+        impl_->offering = offering;
         impl_->beaconDirty = true;
     }
 }

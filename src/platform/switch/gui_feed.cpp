@@ -233,20 +233,21 @@ void GuiFeed::offer(const GuiDraw& gui, int at, const GuiPicture& picture)
     const Texture* used[net::kMaxUiTextures] = {};
     for (int l = 0; l < count; ++l) {
         for (const GuiDraw::List::Batch& batch : lists[l]->batches) {
-            if (batch.texture == nullptr || !batch.texture->valid() || batch.count < 4) {
+            const auto* texture = static_cast<const Texture*>(batch.texture);
+            if (texture == nullptr || !texture->valid() || batch.count < 4) {
                 continue;
             }
             usize sheet = 0;
-            while (sheet < out.textures.size() && used[sheet] != batch.texture) {
+            while (sheet < out.textures.size() && used[sheet] != texture) {
                 ++sheet;
             }
             if (sheet == out.textures.size()) {
                 if (sheet == usize(net::kMaxUiTextures)) {
                     continue;
                 }
-                used[sheet] = batch.texture;
+                used[sheet] = texture;
                 out.textures.push_back(
-                    {u16(batch.texture->serial()), u16(batch.texture->version())});
+                    {u16(texture->serial()), u16(texture->version())});
             }
             if (out.batches.size() == usize(net::kMaxUiBatches)) {
                 break;

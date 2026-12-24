@@ -10,7 +10,7 @@ cmake_minimum_required(VERSION 3.13)
 #
 # The core -- `src/core`, `src/impl` and `tests` -- is the AlphaCore submodule
 # at AlphaCore/, shared with 3DAlpha and AlphaU, and must stay
-# platform-independent -- see AlphaCore/README.md and docs/architecture.md.
+# platform-independent -- see AlphaCore/README.md and AlphaCore/docs/architecture.md.
 
 # ---------------------------------------------------------------------------
 # Version selection happens here, before anything is compiled.

@@ -1,5 +1,6 @@
 #include "platform/switch/app.hpp"
 #include "platform/switch/splash_defaults.hpp"
+#include "core/play/open_world.hpp"
 #include "core/texture/splash_text.hpp"
 
 #include "core/audio/effect_preload.hpp"
@@ -12,28 +13,23 @@
 #include "core/gui/player_doll.hpp"
 #include "core/item/use.hpp"
 #include "core/play/debug_commands.hpp"
+#include "core/play/view_state.hpp"
 #include "core/settings/sensitivity.hpp"
 #include "core/net/player_skin.hpp"
 #include "core/texture/atlas_image.hpp"
 #include "core/texture/tile_alpha.hpp"
-#include "core/texture/background.hpp"
 #include "core/texture/dev_art.hpp"
 #include "core/render/player_model.hpp"
 #include "core/texture/entity_skins.hpp"
 #include "core/texture/font.hpp"
 #include "core/texture/pack_list.hpp"
+#include "core/texture/pack_sheets.hpp"
 #include "core/texture/pack_share.hpp"
 #include "core/texture/cloud_image.hpp"
-#include "core/texture/shadow_image.hpp"
-#include "core/texture/snow_image.hpp"
-#include "core/texture/particle_sheet.hpp"
-#include "core/texture/png.hpp"
 #include "core/texture/skin_list.hpp"
-#include "core/texture/water_overlay_image.hpp"
 #include "core/tick/tick_world.hpp"
-#include "core/util/java_random.hpp"
 #include "core/world/chunk_cache.hpp"
-#include "core/world/spawn_point.hpp"
+#include "core/world/create_world.hpp"
 #include "platform/switch/worker.hpp"
 #include "version_slots.hpp"
 
@@ -80,10 +76,9 @@ constexpr int kAppletDefaultDistance = 4;
 constexpr int kAppletMaxDistance = 6;
 constexpr usize kAppletHeapPercent = 60;
 
-constexpr double kTickSeconds = 0.05;  // 20 ticks a second
 // The screen of a console in the hand, which a paired one is played on.
 constexpr int kPadWidth = PlayerView::kSecondWidth, kPadHeight = PlayerView::kSecondHeight;
-constexpr int kMaxTicksPerFrame = 5;   // a hitch is slowness, not a jump
+constexpr int kDefaultAutosave = 30;  // seconds, until the player chooses
 
 // **How many can play at once**: a split television has room for four, the
 // console's own screen for two.
@@ -101,11 +96,6 @@ constexpr float kPlayerOneGrace = 1.0f;
 // A held direction in a menu repeats after this long, then this often.
 constexpr float kRepeatDelay = 0.35f;
 constexpr float kRepeatInterval = 0.12f;
-
-// **How long the Downloading Terrain screen waits for the one column the
-// player is standing in**, once the server has placed them. Five seconds at
-// 60 Hz, which is 3DAlpha's `kGroundGraceMs` in this loop's own units.
-constexpr int kGroundGraceFrames = 300;
 
 i32 chunkOf(double blocks)
 {
@@ -153,16 +143,6 @@ int App::servedDistance() const
                                                 net::link::kMaxGuests),
                              meshDistance()),
                     net::WorldServer::kMaxViewerDistance);
-}
-
-world::ChunkCache::Config App::cacheConfigFor(const MemoryPlan& plan)
-{
-    world::ChunkCache::Config config;
-    config.cleanCapBytes = plan.cleanCacheBytes;
-    config.dirtyCapBytes = plan.dirtyCacheBytes;
-    // Let the dirty cap grow with the heap, as the core's hint allows.
-    config.dirtyCapMaxBytes = plan.dirtyCacheBytes * 4;
-    return config;
 }
 
 int App::meshDistance() const
@@ -236,14 +216,13 @@ bool App::init()
     // `applyAnimatedTiles` runs its own, so the first push replaces a baked
     // flame with a flame. Heap rather than a member by value -- 7 KB of field
     // and texels, and the frame budget here is 8.
-    flames_ = std::make_unique<texture::FlameAnimation>();
-    fluids_ = std::make_unique<texture::FluidAnimation>();
+    animatedTerrain_ = std::make_unique<texture::AnimatedTerrain>();
     Renderer::Config config;
     config.meshDistance = meshDistance();
     // The window is 1080p docked and 720p in the hand; the seam growth is sized
     // in pixels of whichever it is.
     config.viewportHeight = tvHeight_;
-    gui_ = std::make_unique<GuiDraw>();
+    gui_ = std::make_unique<GuiRenderer>();
     sheets_ = std::make_unique<GuiSheets>();
     keyboard_ = std::make_unique<Keyboard>();
     shared_ = {gui_.get(), sheets_.get(), renderer_.get(), keyboard_.get(), &settings_};
@@ -251,7 +230,7 @@ bool App::init()
     const bool ok = renderer_->init(config, atlas) && gui_->init() && sheets_->init(atlas)
                     && one_.init(shared_, atlas, itemSheet);
     gui_->setFont(sheets_->font);
-    gui_->setButtons(&sheets_->gui);
+    gui_->setButtons(sheets_->gui.get());
     // **The list laid out once here**, so everything that measures in GUI
     // pixels -- a centred container window -- has real numbers on the first
     // frame rather than on the first draw.
@@ -267,10 +246,8 @@ bool App::init()
     audioBackend_->init(settings_.audio != 0);
     sound_ = std::make_unique<audio::SoundEngine>(fs_, *audioBackend_, nowMillis());
     const usize entries = sound_->loadResources(std::string(kRoot) + "/resources/" + mcver::kResources);
-    sound_->setMusicVolume(settings_.musicVolume < 0 ? 1.0f
-                                                     : float(settings_.musicVolume) / 100.0f);
-    sound_->setSoundVolume(settings_.soundVolume < 0 ? 1.0f
-                                                     : float(settings_.soundVolume) / 100.0f);
+    sound_->setMusicVolume(settings::volumeGain(settings_.musicVolume));
+    sound_->setSoundVolume(settings::volumeGain(settings_.soundVolume));
     if (entries > 0 && audioBackend_->available()) {
         // **The click now, everything else while the menu is up.** A click has
         // to be audible on the frame the button was pressed, and a card read on
@@ -345,29 +322,25 @@ bool App::openWorld()
         // The world the Create World screen asked for: a1.1.2's snow roll
         // unless the row forced it, its spawn search, then the settings file
         // that carries the gamemode, difficulty and Extra Settings.
-        const NewWorld& wanted = menu_->newWorld();
+        const gui::NewWorld& wanted = menu_->newWorld();
+        world::NewWorldPlan plan;
+        plan.seedChosen = wanted.seedChosen;
+        plan.seed = wanted.seed;
+        plan.snow = wanted.snow;
+        plan.format = wanted.format;
+        plan.settings = wanted.extras;
+        plan.settings.gamemode = wanted.gamemode;
+        plan.settings.difficulty = wanted.difficulty;
         const i64 now = nowMillis();
-        JavaRandom random(now);
-        const i64 seed = wanted.seedChosen ? wanted.seed : random.nextLong();
-        world::AnyStorage storage(fs_);
-        if (storage.create(worldDir_.c_str(), seed, now, wanted.format) != world::OpenResult::Ok) {
-            failed("Could not create the world");
+        i64 seed = 0;
+        const world::CreateResult made =
+            world::createWorld(fs_, worldDir_, plan, now, now, &seed);
+        if (made != world::CreateResult::Ok) {
+            failed(made == world::CreateResult::CreateFailed ? "Could not create the world"
+                                                             : "Could not write the world");
             return false;
         }
-        const bool snowCovered = wanted.snow == NewWorld::Snow::Roll ? random.nextInt(4) == 0
-                                                                    : wanted.snow == NewWorld::Snow::Yes;
-        storage.level().snowCovered = snowCovered;
-        world::chooseFreshSpawn(seed, snowCovered, random, &storage.level());
-        const bool saved = storage.saveLevel();
-        storage.close(now);
-        if (!saved) {
-            failed("Could not write the world");
-            return false;
-        }
-        worldSettings_ = wanted.extras;
-        worldSettings_.gamemode = wanted.gamemode;
-        worldSettings_.difficulty = wanted.difficulty;
-        settings::saveWorldSettings(fs_, worldDir_, worldSettings_);
+        worldSettings_ = plan.settings;
         logPrintf("world: created %s, seed %" PRId64 ", %s", worldDir_.c_str(), seed,
                      settings::gamemodeLabel(worldSettings_.gamemode));
     } else if (!settings::loadWorldSettings(fs_, worldDir_, &worldSettings_)) {
@@ -377,26 +350,23 @@ bool App::openWorld()
 
     const MemoryPlan plan = memoryPlan(0);
     prepareWorld(plan);
-    one_.world.streamer->setServedColumnLimit(plan.servedColumns);
-    one_.world.streamer->setGenerateMissing(true);
-    one_.world.streamer->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
-    world::ChunkCache::Config cacheConfig = cacheConfigFor(plan);
-    cacheConfig.threaded = true;
-    one_.world.streamer->setCacheConfig(cacheConfig);
-    if (!one_.world.streamer->open(worldDir_.c_str(), meshDistance(), nowMillis())) {
+    play::OwnWorld own;
+    own.dir = worldDir_.c_str();
+    own.distance = meshDistance();
+    own.nowMs = nowMillis();
+    own.autosaveSeconds = settings::chosenOr(settings_.autosaveSeconds, kDefaultAutosave);
+    own.servedColumns = plan.servedColumns;
+    if (!play::openOwn(one_.world, plan, own)) {
         failed("Could not open the world");
         one_.world.drop();
         return false;
     }
 
-    one_.game = std::make_unique<play::Game>(*one_.world.streamer, *one_.world.chunks, nowMillis());
-    one_.game->setMeshDistance(meshDistance());
-    one_.game->setSound(sound_.get());
-    one_.game->begin();
+    one_.game = play::startGame(one_.world, meshDistance(), nowMillis(), sound_.get());
     applyWorldRules();
     applyLook();
     menu_->setWorld(&worldSettings_, worldDir_, menu_->worldName());
-    tickDebt_ = 0.0;
+    tickTimer_.reset();
     loadingFrames_ = 0;
     logPrintf("world: open %s (%s)", worldDir_.c_str(),
                  settings::gamemodeLabel(worldSettings_.gamemode));
@@ -428,11 +398,8 @@ bool App::openServer()
     worldSettings_ = settings::WorldSettings{};
     worldSettings_.gamemode = settings::Gamemode::Survival;
 
-    const MemoryPlan plan = memoryPlan(0);
-    prepareWorld(plan);
-    one_.world.streamer->setGenerateMissing(false);
-    one_.world.streamer->setAutosaveSeconds(0);
-    if (!one_.world.streamer->openRemote(meshDistance())) {
+    prepareWorld(memoryPlan(0));
+    if (!play::openRemote(one_.world, meshDistance())) {
         failed("Could not open the world");
         one_.world.drop();
         return false;
@@ -450,22 +417,19 @@ bool App::openServer()
     one_.net = std::make_unique<play::NetPlay>(*session_);
 
     one_.chat.clear();
-    one_.game = std::make_unique<play::Game>(*one_.world.streamer, *one_.world.chunks, nowMillis());
-    one_.game->setMeshDistance(meshDistance());
-    one_.game->setNet(one_.net.get());
-    one_.game->setSound(sound_.get());
-    one_.game->begin();
+    one_.game = play::startGame(one_.world, meshDistance(), nowMillis(), sound_.get(),
+                                one_.net.get());
     applyWorldRules();
     applyLook();
     menu_->setWorld(&worldSettings_, std::string(), menu_->serverName());
     menu_->setMultiplayer(true);
-    tickDebt_ = 0.0;
+    tickTimer_.reset();
     loadingFrames_ = 0;
     // **Reset, or a second join skips its own wait.** This counts frames since
     // the server placed the player, and a stale count from the last session
     // would let the Downloading Terrain screen fall through the ground grace on
     // its first frame.
-    placedFrames_ = 0;
+    joinWait_.reset();
     logPrintf("net: joining %s port %u as %s", menu_->serverHost().c_str(),
                  unsigned(menu_->serverPort()), menu_->username().c_str());
     return true;
@@ -501,47 +465,29 @@ bool App::openHostedWorld()
 
     const MemoryPlan plan = memoryPlan(0);
     prepareWorld(plan);
-    one_.world.streamer->setServedColumnLimit(plan.servedColumns);
-    one_.world.streamer->setGenerateMissing(true);
-    one_.world.streamer->setAutosaveSeconds(settings_.autosaveSeconds < 0 ? 30 : settings_.autosaveSeconds);
-    world::ChunkCache::Config cacheConfig = cacheConfigFor(plan);
-    cacheConfig.threaded = true;
-    one_.world.streamer->setCacheConfig(cacheConfig);
-    // **Before the world opens**, because the generator is built inside `open`
-    // and reads this once. A guest's terrain then reaches it without the
-    // streamer or the generator knowing a session exists.
-    one_.world.streamer->setTerrainSource(host_->terrainSource());
-    if (!one_.world.streamer->open(worldDir_.c_str(), meshDistance(), nowMillis())) {
+    play::OwnWorld own;
+    own.dir = worldDir_.c_str();
+    own.distance = meshDistance();
+    own.nowMs = nowMillis();
+    own.autosaveSeconds = settings::chosenOr(settings_.autosaveSeconds, kDefaultAutosave);
+    own.servedColumns = plan.servedColumns;
+    own.host = host_.get();
+    if (!play::openOwn(one_.world, plan, own)) {
         failed("Could not open the world");
         one_.world.drop();
         host_.reset();
         return false;
     }
 
-    // **The session's world opens after the world does**, because what a guest
-    // needs in order to make terrain for it -- the seed and this world's own
-    // generation switches -- is not known until level.dat has been read.
-    mcver::WorldGenOptions options;
-    options.snowCovered = one_.world.streamer->level().snowCovered;
-    options.fixOreVeinBounds = worldSettings_.fixOreGeneration;
-    options.fixBedrockHole = worldSettings_.fixBedrockHole;
-    net::link::GeneratorId id;
-    id.seed = one_.world.streamer->level().randomSeed;
-    id.options = net::link::packOptions(options);
-    id.version = net::link::generatorVersion();
-
-    // **Every block this world writes, so the guests can be told.** The one
-    // choke point every edit goes through -- the player's, the tick's, a
-    // fluid's -- so a session never has to be told about a change twice and
-    // never misses one.
-    one_.world.streamer->setBlockWatcher(&play::HostPlay::blockWatcher, host_.get());
-
-    // **Before `open`**, which welcomes everybody already in the lobby and
-    // reads this world's spawn point to place them. See `bindWorld`.
-    host_->bindWorld(one_.world.streamer.get());
-
+    // **Before the session opens**: what it has to say about failing goes in here.
+    one_.chat.clear();
+    play::Serving serving;
+    serving.worldName = menu_->hostWorldName();
+    serving.hostName = menu_->username();
+    serving.skin = &ownSkinPage_;
+    serving.maxGuestDistance = servedDistance();
     std::string sessionError;
-    if (!host_->open(menu_->hostWorldName(), menu_->username(), id, &sessionError)) {
+    if (!play::serveWorld(*host_, *one_.world.streamer, worldSettings_, serving, &sessionError)) {
         // The world is open and playable; only the session failed. Said where
         // the player is about to be looking rather than dropping them back to a
         // menu with a world half-loaded behind it.
@@ -549,29 +495,17 @@ bool App::openHostedWorld()
         one_.chat.post(gui_->fontWidths(), "\xC2\xA7\x37" "The session could not be opened: "
                    + sessionError);
     }
-    // **How this world is played, before anybody can join it.** A guest has no
-    // other way to learn it -- protocol 2 has nowhere to put it, and a joining
-    // console must not simply keep its own.
-    host_->setWorldRules(worldSettings_.gamemode, worldSettings_.difficulty);
-    host_->setSkin(ownSkinPage_.data(), ownSkinPage_.size());
-    host_->setMaxGuestDistance(servedDistance());
 
-    one_.chat.clear();
-    one_.game = std::make_unique<play::Game>(*one_.world.streamer, *one_.world.chunks, nowMillis());
-    one_.game->setMeshDistance(meshDistance());
-    one_.game->setSound(sound_.get());
-    // **Before `begin`**, which binds the guests' bodies into the scene and
-    // into the click targets. The world is still this console's own -- see
-    // `Game::setHost` for what a host does and does not hand over.
-    one_.game->setHost(host_.get());
-    one_.game->begin();
+    one_.game = play::startGame(one_.world, meshDistance(), nowMillis(), sound_.get(),
+                                  nullptr, host_.get());
     applyWorldRules();
     applyLook();
     menu_->setWorld(&worldSettings_, worldDir_, menu_->hostWorldName());
     menu_->setMultiplayer(true);
-    tickDebt_ = 0.0;
+    tickTimer_.reset();
     loadingFrames_ = 0;
-    logPrintf("host: serving %s, seed %" PRId64, worldDir_.c_str(), id.seed);
+    logPrintf("host: serving %s, seed %" PRId64, worldDir_.c_str(),
+              one_.world.streamer->level().randomSeed);
     return true;
 }
 
@@ -592,43 +526,27 @@ bool App::openGuestWorld()
     worldSettings_.gamemode = guest_->gamemode();
     worldSettings_.difficulty = guest_->difficulty();
 
-    const MemoryPlan plan = memoryPlan(0);
-    prepareWorld(plan);
-    one_.world.streamer->setGenerateMissing(false);
-    one_.world.streamer->setAutosaveSeconds(0);
-    // **What the other end actually sends.** A Java server sends ten columns
-    // each way; a console sends fewer, and the difference is not a preference
-    // -- it decides whether a cell with no column is one to wait for or one to
-    // mesh against.
-    // This is what one sends that is not asked; `wantDistance` asks.
-    one_.world.streamer->setServerViewRadius(net::WorldServer::kViewDistance);
-    if (!one_.world.streamer->openRemote(meshDistance())) {
+    prepareWorld(memoryPlan(0));
+    // What a console sends that is not asked; `wantDistance` asks.
+    if (!play::openRemote(one_.world, meshDistance(), net::WorldServer::kViewDistance)) {
         failed("Could not open the world");
         one_.world.drop();
         guest_.reset();
         return false;
     }
 
-    one_.net = std::make_unique<play::NetPlay>(guest_->channel());
-    // **The other end is this port**, so it understands the packets protocol 2
-    // does not have: `UseEntity`, and the stance.
-    one_.net->allowExtensions(true);
-    one_.net->wantDistance(std::min(meshDistance(), net::WorldServer::kMaxViewerDistance));
-    one_.net->setOwnSkin(ownSkinPage_.data(), ownSkinPage_.size());
+    one_.net = play::joinConsole(guest_->channel(), meshDistance(), ownSkinPage_);
 
     one_.chat.clear();
-    one_.game = std::make_unique<play::Game>(*one_.world.streamer, *one_.world.chunks, nowMillis());
-    one_.game->setMeshDistance(meshDistance());
-    one_.game->setNet(one_.net.get());
-    one_.game->setSound(sound_.get());
-    one_.game->begin();
+    one_.game = play::startGame(one_.world, meshDistance(), nowMillis(), sound_.get(),
+                                one_.net.get());
     applyWorldRules();
     applyLook();
     menu_->setWorld(&worldSettings_, std::string(), guest_->worldName());
     menu_->setMultiplayer(true);
-    tickDebt_ = 0.0;
+    tickTimer_.reset();
     loadingFrames_ = 0;
-    placedFrames_ = 0;
+    joinWait_.reset();
     logPrintf("guest: joined %s, hosted by %s", guest_->worldName().c_str(),
                  guest_->hostName().c_str());
     return true;
@@ -700,11 +618,7 @@ void App::applyWorldRules()
             seat->applyRules();
         }
     }
-    if (tick::TickWorld* tick = one_.world.streamer->worldTick()) {
-        tick->setImprovedFencePlacement(worldSettings_.improvedFencePlacement);
-        tick->setImprovedSlabPlacement(worldSettings_.improvedSlabPlacement);
-        tick->setBedrockBridging(worldSettings_.bedrockBridging);
-    }
+    play::applyPlacementRules(*one_.world.streamer, worldSettings_);
     // **A screen the new mode does not have goes away with it.** Spectator has
     // no inventory and only Creative has a palette, so the window loses the
     // world it was open in -- here rather than at world open, because the pause
@@ -736,16 +650,8 @@ void App::onSaveProgress(void* context, const char* stage, u32 done, u32 total)
 void App::drawSaving(const char* stage, u32 done, u32 total)
 {
     char line[64];
-    if (total > 0) {
-        std::snprintf(line, sizeof(line), "%s: %u / %u chunks", stage, unsigned(done),
-                      unsigned(total));
-    } else {
-        std::snprintf(line, sizeof(line), "%s", stage);
-    }
-    // -1 is the bar with no number behind it, which is what a phase that counts
-    // nothing gets. See Menu::setLoading.
-    menu_->setLoading("Saving the world", line,
-                      total == 0 ? -1 : int((u64(done) * 100) / total));
+    const int percent = play::progressLine(stage, done, total, "chunks", line, sizeof(line));
+    menu_->setLoading("Saving the world", line, percent);
     pairedPads_.keepAlive(u32(monotonicNanos() / 1000000));
     draw();
     ++frame_;
@@ -755,14 +661,8 @@ void App::onConvertProgress(void* context, const char* stage, u32 done, u32 tota
 {
     App* self = static_cast<App*>(context);
     char line[64];
-    if (total > 0) {
-        std::snprintf(line, sizeof(line), "%s: %u / %u files", stage, unsigned(done),
-                      unsigned(total));
-    } else {
-        std::snprintf(line, sizeof(line), "%s", stage);
-    }
-    self->menu_->setLoading(self->busyTitle_, line,
-                            total == 0 ? -1 : int((u64(done) * 100) / total));
+    const int percent = play::progressLine(stage, done, total, "files", line, sizeof(line));
+    self->menu_->setLoading(self->busyTitle_, line, percent);
     self->pairedPads_.keepAlive(u32(monotonicNanos() / 1000000));
     self->draw();
     ++self->frame_;
@@ -803,7 +703,7 @@ void App::closeWorld()
     one_.scene = play::EntityScene{};
     // ...and the sign the editor was up for went with the world.
     one_.closeSignEditor();
-    one_.pendingTile = PlayerView::PendingTile{};
+    one_.remoteContainer.reset();
     toldWriteFailures_ = 0;
     // **The generation thread is told to stop first of all**, so it is already
     // winding down while the screens close and the session is torn down, rather
@@ -842,9 +742,7 @@ void App::closeWorld()
         mode_ = Mode::Loading;
         // Why, when it was not the player who left: a host that closed the
         // world, or one that walked out of range.
-        const bool ended = one_.net != nullptr && one_.net->closed();
-        const std::string title = ended ? one_.net->closeTitle() : std::string();
-        const std::string detail = ended ? one_.net->closeDetail() : std::string();
+        const play::SessionEnd end = play::sessionEnd(one_.net.get());
         guest_->leave("left the world");
         guest_.reset();
         one_.net.reset();
@@ -855,8 +753,8 @@ void App::closeWorld()
         one_.world.drop();
         menu_->setWorld(nullptr, std::string(), std::string());
         one_.chat.clear();
-        if (ended) {
-            menu_->showDisconnected(title, detail);
+        if (end.ended) {
+            menu_->showDisconnected(end.title, end.detail);
         } else {
             menu_->showMultiplayer();
         }
@@ -894,17 +792,13 @@ void App::closeWorld()
     one_.world.streamer->close(nowMillis(), this, &App::onSaveProgress);
     pairedPads_.worldClosed();
     logPrintf("world: saved in %.1f s", secondsSince(savingFrom));
-    if (const u32 lost = one_.world.streamer->saveFailures()) {
-        // **Said where it can be read.** The card refused these columns and
-        // nothing will try again, so the world is short by them -- which the old
-        // behaviour hid by never finishing.
-        logPrintf("world: %u chunks could not be written", unsigned(lost));
-        char why[48];
-        one_.world.streamer->lastFailureText(why, sizeof(why));
-        char line[96];
-        std::snprintf(line, sizeof(line), "%u chunks not written (%s)", unsigned(lost), why);
+    const std::string lost = play::unsavedLine(*one_.world.streamer);
+    if (!lost.empty()) {
+        // **Said where it can be read.** Nothing will try again, so the world is short
+        // by them.
+        logPrintf("world: %s", lost.c_str());
         for (int i = 0; i < 240; ++i) {
-            drawSaving(line, 0, 0);
+            drawSaving(lost.c_str(), 0, 0);
         }
     }
     one_.game.reset();
@@ -922,134 +816,37 @@ void App::closeWorld()
 void App::applyPack(const std::string& name, io::FileSystem* from, const char* fromPath)
 {
     io::FileSystem& fs = from != nullptr ? *from : fs_;
-    std::vector<u8> terrain;
-    std::vector<u8> items;
-    std::vector<u8> icons;
-    std::vector<u8> tile;
-    std::vector<u8> guiSheet;
-    std::vector<u8> vignetteSheet;
-    std::vector<u8> windows[kWindowSheetCount];
-    texture::FontImage font;
-    texture::AtlasImage atlas;
-    // **The three sheets only the entities sample**, and all three are built
-    // rather than cut from the atlas: the entity sheet is seventeen 64 x 32
-    // pages of its own (core/texture/entity_skins.hpp), the art sheet is
-    // `art/kz.png` whole, and `particles.png` is a 128 x 128 grid. Each builder
-    // stands its own art in for what a pack does not have, so none of them can
-    // fail and none of them has anything to check.
-    std::vector<u8> entitySheet;
-    std::vector<u8> artSheet;
-    std::vector<u8> armourSheet;
-    std::vector<u8> particleSheet;
-    // `water.png`, the sheet drawn over a submerged view -- always filled, a
-    // pack's own image over Dev Art's mottled stand-in, so this needs no
-    // fallback branch the way the atlas above does.
-    std::vector<u8> waterOverlay;
-    // `clouds.png`, the cloud map. Empty when the pack has none, and then there
-    // are no clouds: the jar's file is never shipped. See core/texture/cloud_image.hpp.
-    std::vector<u8> cloudSheet;
-    // `shadow.png`: the pack's, else a stand-in disc of the same shape.
-    std::vector<u8> shadowSheet;
-    // `snow.png`, the falling snow. Empty without one, and then it does not fall.
-    std::vector<u8> snowSheet;
-    std::vector<std::string> splashes;
-
-    if (!name.empty()) {
-        const std::string path = from != nullptr ? std::string(fromPath)
-                                                 : texture::packPath(texture::kPacksDir, name);
-        const texture::PackError error = texture::buildAtlas(fs, path, &atlas);
-        if (error != texture::PackError::Ok || atlas.empty()) {
-            logPrintf("pack: %s -- %s", name.c_str(), texture::packErrorText(error));
-        } else {
-            terrain = atlas.rgba;
-            if (atlas.hasItems()) {
-                items = atlas.itemsRgba;
-            }
-            if (atlas.hasIcons()) {
-                icons = atlas.iconsRgba;
-            }
-            texture::buildBackground(fs, path, atlas, &tile);
-            // The sheets `buildAtlas` does not cut: a field of another original class, which is the
-            // hotbar and its selection box, and the four container windows.
-            // All five are square and are scaled to 256 x 256 as the atlases
-            // are, so an HD pack lands on the same coordinates -- which is why
-            // the stand-ins are laid out on them.
-            auto readSquare = [&](const char* entry, std::vector<u8>* out) {
-                std::vector<u8> raw;
-                texture::Image image;
-                if (texture::readPackFile(fs, path, entry, &raw) == texture::PackError::Ok
-                    && texture::decodePng(ConstByteSpan(raw.data(), raw.size()), &image)
-                           == texture::PngError::Ok
-                    && image.width == image.height) {
-                    texture::scaleSquare(image, kGuiSheetEdge, out);
-                }
-            };
-            readSquare("gui/gui.png", &guiSheet);
-            readSquare("misc/vignette.png", &vignetteSheet);
-            for (int i = 0; i < kWindowSheetCount; ++i) {
-                readSquare(kWindowSheetPaths[i], &windows[i]);
-            }
-            texture::FontImage packFont;
-            if (texture::buildFont(fs, path, &packFont) == texture::PackError::Ok
-                && !packFont.empty()) {
-                font = packFont;
-            }
-            texture::buildEntitySkins(fs, path, &entitySheet);
-            texture::buildArtSheet(fs, path, &artSheet);
-            texture::buildArmourSheet(fs, path, &armourSheet);
-            texture::buildParticleSheet(fs, path, &particleSheet);
-            texture::buildWaterOverlay(fs, path, &waterOverlay);
-            texture::buildCloudSheet(fs, path, &cloudSheet);
-            texture::buildShadowSheet(fs, path, &shadowSheet);
-            texture::buildSnowSheet(fs, path, &snowSheet);
-            texture::loadPackSplashes(fs, path, &splashes);
-            logPrintf("pack: %s", name.c_str());
-        }
+    const std::string path = name.empty()        ? std::string()
+                             : from != nullptr ? std::string(fromPath)
+                                               : texture::packPath(texture::kPacksDir, name);
+    texture::PackWants wants;
+    wants.vignetteEdge = texture::kGuiSheetEdge;
+    texture::PackSheets pack;
+    texture::loadPack(fs, path, wants, &pack);
+    if (pack.error != texture::PackError::Ok) {
+        logPrintf("pack: %s -- %s", name.c_str(), texture::packErrorText(pack.error));
+    } else {
+        logPrintf("pack: %s", name.empty() ? "Dev Art" : name.c_str());
+    }
+    texture::PackArt& art = pack.art;
+    texture::AtlasImage& atlas = pack.atlas;
+    const std::vector<u8>& terrain = atlas.rgba;
+    const std::vector<u8>& items = atlas.itemsRgba;
+    if (art.font.empty()) {
+        art.font = sheets_->fallbackFont();
     }
     // The platform's list only stands in when the pack brought none.
-    if (splashes.empty()) {
-        defaultSplashes(&splashes);
+    if (art.splashes.empty()) {
+        defaultSplashes(&art.splashes);
     }
 
-    if (terrain.empty()) {
-        texture::buildDevArt(&terrain);
-        atlas = texture::AtlasImage{};
-        atlas.rgba = terrain;
-        texture::buildBackground(fs_, "", atlas, &tile);
-        if (name.empty()) {
-            logPrintf("pack: Dev Art");
-        }
-    }
-    if (items.empty()) {
-        texture::buildDevArtItems(&items);
-    }
-    if (font.empty()) {
-        font = sheets_->fallbackFont();
-    }
-    // Dev Art's own stand-ins, which is what these three builders answer for a
-    // pack that is not there at all.
-    if (entitySheet.empty()) {
-        texture::buildEntitySkins(fs_, "", &entitySheet);
-    }
-    if (artSheet.empty()) {
-        texture::buildArtSheet(fs_, "", &artSheet);
-    }
-    if (armourSheet.empty()) {
-        texture::buildArmourSheet(fs_, "", &armourSheet);
-    }
-    if (particleSheet.empty()) {
-        texture::buildParticleSheet(fs_, "", &particleSheet);
-    }
-    if (waterOverlay.empty()) {
-        texture::buildWaterOverlay(fs_, "", &waterOverlay);
-    }
     // **The pack's own character, kept before the line below paints this
     // console's choice over it.** `buildAtlas` fills `entityRgba` for a real
     // pack and the Dev Art path above threw the image away, so this is the one
     // case that has to put it back: the Skins screen's Default row means the
     // pack's character, not the player's.
     if (atlas.entityRgba.size() != texture::kEntitySheetBytes) {
-        atlas.entityRgba = entitySheet;
+        atlas.entityRgba = pack.entities;
     }
     packSkinPage_.resize(net::kSkinPageBytes);
     if (!net::copyPlayerPage(atlas.entityRgba, packSkinPage_.data())) {
@@ -1066,28 +863,25 @@ void App::applyPack(const std::string& name, io::FileSystem* from, const char* f
         one_.world.streamer->setSnowHidesFloor(snowHidesFloor_, *one_.world.chunks);
     }
     renderer_->setItemSheet(items);
-    renderer_->setEntitySheet(entitySheet);
+    renderer_->setEntitySheet(pack.entities);
     applySkin();
-    renderer_->setArtSheet(artSheet);
-    renderer_->setArmourSheet(armourSheet);
-    renderer_->setParticleSheet(particleSheet);
-    renderer_->setWaterOverlay(waterOverlay);
-    renderer_->setCloudSheet(cloudSheet);
-    renderer_->setSnowSheet(snowSheet);
-    if (shadowSheet.empty()) {
-        texture::buildShadowSheet(fs_, "", &shadowSheet);
+    renderer_->setArtSheet(pack.paintings);
+    renderer_->setArmourSheet(pack.armour);
+    renderer_->setParticleSheet(art.particles);
+    renderer_->setWaterOverlay(art.waterOverlay);
+    renderer_->setCloudSheet(art.clouds);
+    renderer_->setSnowSheet(art.snow);
+    renderer_->setShadowSheet(art.shadow);
+    renderer_->setFont(art.font);
+    sheets_->setIcons(atlas.iconsRgba);
+    sheets_->setGui(art.gui);
+    sheets_->setVignette(art.vignette);
+    for (int i = 0; i < gui::kWindowSheetCount; ++i) {
+        sheets_->setWindow(gui::ArtSheet(i), art.windows[i]);
     }
-    renderer_->setShadowSheet(shadowSheet);
-    renderer_->setFont(font);
-    sheets_->setIcons(icons);
-    sheets_->setGui(guiSheet);
-    sheets_->setVignette(vignetteSheet);
-    for (int i = 0; i < kWindowSheetCount; ++i) {
-        sheets_->setWindow(gui::ArtSheet(i), windows[i]);
-    }
-    sheets_->setBackground(tile);
-    sheets_->font = font;
-    gui_->setFont(font);
+    sheets_->setBackground(art.background);
+    sheets_->font = art.font;
+    gui_->setFont(art.font);
     one_.setSheets(terrain, items);
     sheetTerrain_ = terrain;
     sheetItems_ = items;
@@ -1107,7 +901,7 @@ void App::applyPack(const std::string& name, io::FileSystem* from, const char* f
     // table's slab and the Skins screen's Default page out of the same atlas.
     if (menu_ != nullptr) {
         menu_->setActivePack(atlas);
-        menu_->setSplashes(std::move(splashes));
+        menu_->setSplashes(std::move(art.splashes));
     }
     packApplied_ = name;
 }
@@ -1642,12 +1436,8 @@ void App::frame(float dt)
             gfx::setFrameSettings(settings_.tvFpsLimit, settings_.tvRenderHeight,
                           settings_.handheldFpsLimit);
             if (sound_ != nullptr) {
-                sound_->setMusicVolume(settings_.musicVolume < 0
-                                           ? 1.0f
-                                           : float(settings_.musicVolume) / 100.0f);
-                sound_->setSoundVolume(settings_.soundVolume < 0
-                                           ? 1.0f
-                                           : float(settings_.soundVolume) / 100.0f);
+                sound_->setMusicVolume(settings::volumeGain(settings_.musicVolume));
+                sound_->setSoundVolume(settings::volumeGain(settings_.soundVolume));
             }
             userCommit();
             if (settings_.texturePack != packApplied_) {
@@ -1657,9 +1447,8 @@ void App::frame(float dt)
             }
             if (one_.game != nullptr) {
                 applyWorldRules();
-                one_.world.streamer->setAutosaveSeconds(settings_.autosaveSeconds < 0
-                                                  ? 30
-                                                  : settings_.autosaveSeconds);
+                one_.world.streamer->setAutosaveSeconds(
+                    settings::chosenOr(settings_.autosaveSeconds, kDefaultAutosave));
                 if (meshDistance() != one_.world.chunks->config().meshDistance) {
                     one_.world.resize(meshDistance(),
                                       [this](usize reclaim) { return memoryPlan(reclaim); });
@@ -1698,44 +1487,15 @@ void App::frame(float dt)
     // between the link and the channel `NetPlay` parses out of; a host applies
     // what the guests did and serves them what changed.
     if (guest_ != nullptr) {
-        guest_->pump();
-        // **The host's rules, adopted rather than chosen.** A guest in a
-        // Survival world must not be flying and a guest in a Creative one must
-        // not be starving, and the host's pause menu can change it without
-        // anybody leaving the world.
-        if (guest_->takeRulesChange()) {
-            worldSettings_.gamemode = guest_->gamemode();
-            worldSettings_.difficulty = guest_->difficulty();
+        // **The host's rules, adopted rather than chosen**, and changed from the host's
+        // pause menu without anybody leaving the world.
+        if (play::pumpGuest(*guest_, &worldSettings_)) {
             applyWorldRules();
         }
     }
     if (host_ != nullptr) {
-        // **This world's own pools, not a bare set of them.** Everything a
-        // guest does is applied through these: its break drops a stack and
-        // throws particles, its place fills a pool, its punch has to find the
-        // animal in one -- and `WorldServer` reads the mob pool through
-        // `ServerWorld::mobs` to decide what to tell the guests about at all.
-        // An empty `item::Effects` here was a host that sent no mob spawns, so
-        // a guest saw the items on the ground and nothing else alive.
-        const item::Effects effects = one_.game->effects();
-        // **Where this console is standing, before the session is pumped.**
-        // The server decides where the next guest lands from it and every
-        // guest draws this player from it, so without it the host was a body
-        // at the world origin that never moved. Once a frame; `reportPose` is
-        // what throttles the radio down to a tick.
-        //
-        // **Before `pump` rather than after it, which is 3DAlpha's order.**
-        // `pump` is what logs a waiting guest in, and the Named Entity Spawn
-        // it writes for this console is built from the pose -- and every guest
-        // who joined the lobby logs in on the *first* frame the world is open,
-        // which is exactly the frame that has no pose yet. After `pump` they
-        // each saw the host standing at 0, 0, 0 until the next position update
-        // moved them. `reportPose` says the same thing about itself: the
-        // server has to know this before anybody has joined.
-        host_->reportPose(one_.game->body(), one_.game->camera(1.0f));
-        host_->pump(*one_.world.streamer, *one_.world.chunks, effects, one_.game->editableDrops(),
-                    one_.game->editableFallingBlocks(), one_.game->editablePrimedTnt(), one_.chat,
-                    gui_->fontWidths());
+        play::pumpHost(*host_, *one_.game, *one_.world.streamer, *one_.world.chunks, one_.chat,
+                       gui_->fontWidths());
     }
     serveLocals();
 
@@ -1760,16 +1520,10 @@ void App::frame(float dt)
     int ticks = 0;
     const bool running = !everybodyPaused();
     if (running) {
-        tickDebt_ += double(dt);
-        while (tickDebt_ >= kTickSeconds && ticks < kMaxTicksPerFrame) {
-            tickDebt_ -= kTickSeconds;
-            ++ticks;
-        }
-        if (tickDebt_ > kTickSeconds) {
-            tickDebt_ = 0.0;
-        }
+        tickTimer_.step(double(dt));
+        ticks = tickTimer_.elapsedTicks();
     }
-    partial_ = float(tickDebt_ / kTickSeconds);
+    partial_ = tickTimer_.partialTicks();
 
     // **The palette's icons are drawn a couple a frame in the background**, so
     // opening it and turning its pages never has to rasterise a page at once.
@@ -1901,17 +1655,14 @@ void App::frame(float dt)
         menu_->setLoading("Downloading terrain", line, -1);
         // **And then the ground under them**, because a player dropped into a
         // column that has not arrived falls through the world for as long as
-        // it takes. Bounded: past `kGroundGraceFrames` the world is entered
+        // it takes. Bounded: past `JoinWait::kGroundGraceMs` the world is entered
         // anyway, since a server that will not send that one column is a
         // failure the disconnect screen cannot describe and standing in the
         // air at least says something.
-        const tick::TickWorld* ground = one_.world.streamer->worldTick();
-        const bool standing =
-            ground != nullptr
-            && ground->chunkResident(chunkOf(one_.game->body().x), chunkOf(one_.game->body().z));
-        placedFrames_ = one_.net->placed() ? placedFrames_ + 1 : 0;
-        if (++loadingFrames_ > 30 && one_.net->placed()
-            && (standing || placedFrames_ > kGroundGraceFrames) && !soundsLoading()) {
+        const bool ready = joinWait_.step(
+            one_.net->placed(), play::groundArrived(*one_.game, *one_.world.streamer),
+            nowMillis());
+        if (++loadingFrames_ > 30 && ready && !soundsLoading()) {
             mode_ = Mode::Playing;
         }
     } else if (mode_ == Mode::Loading) {
@@ -1930,8 +1681,8 @@ void App::frame(float dt)
         // feeding it input.
         one_.closeScreens();
     }
-    if (mode_ == Mode::Playing && one_.game->dead()
-        && one_.game->vitals().deathTime >= entity::kPlayerDeathTicks) {
+    // **At once**, as a1.1.2 opens `GuiGameOver`: the body falls over behind it.
+    if (mode_ == Mode::Playing && one_.game->dead()) {
         mode_ = Mode::Dead;
         menu_->setScore(one_.game->score());
         menu_->open(Menu::Screen::GameOver);
@@ -1987,43 +1738,12 @@ void App::frame(float dt)
 // the player's, for the needle of a compass.
 void App::animateTiles(int ticks, double x, double z, float yaw)
 {
-    // **The fire tiles, on the world's clock and ahead of the draw.**
-    //
-    // `RenderEngine.updateDynamicTextures` steps every registered `TextureFX`
-    // once per *frame*; this steps them once per *tick*, for the same reason
-    // the particles and the music counter do -- a console drawing 30 frames a
-    // second and one drawing 60 should see the same fire, only sampled less
-    // often. `ticks` is zero on most frames and on a paused game, so the
-    // common case is a compare and the flame stands still with the world.
-    //
-    // Fire was the one animated tile this port drew from the atlas alone: the
-    // settled picture `applyAnimatedTiles` bakes in, held still. See
-    // core/texture/texture_fx.hpp.
-    if (ticks > 0 && flames_ != nullptr && flames_->present()) {
-        MC_SECTION("app.fxFlames");
-        flames_->tick(ticks);
-        for (int which = 0; which < texture::kFlameCount; ++which) {
-            const int tile = flames_->tile(which);
-            if (tile >= 0) {
-                renderer_->setAtlasTile(tile, flames_->texels(which));
-            }
-        }
+    // On the world's clock and ahead of the draw: see core/texture/animated_tiles.hpp.
+    if (animatedTerrain_ != nullptr) {
+        animatedTerrain_->tick(ticks, [this](int tile, const u8* texels, int across) {
+            renderer_->setAtlasTile(tile, texels, across);
+        });
     }
-
-    // **Water and lava, on the same clock and in the same place.** Six runs
-    // rather than six tiles: a flowing fluid's four tiles hold one picture and
-    // a row of two of them is one push, because `setAtlasTile`'s `across`
-    // writes a run side by side. That is what `tileSize = 2` means, and those
-    // four tiles are the ones core/mesh/fluid.cpp already spins its sample
-    // square across.
-    if (ticks > 0 && fluids_ != nullptr && fluids_->present()) {
-        MC_SECTION("app.fxFluids");
-        fluids_->tick(ticks);
-        for (int i = 0; i < fluids_->writeCount(); ++i) {
-            renderer_->setAtlasTile(fluids_->tile(i), fluids_->texels(i), fluids_->across(i));
-        }
-    }
-
     one_.animateCompass(ticks, x, z, yaw);
 }
 
@@ -2904,12 +2624,12 @@ void App::mapInput(const PadStatus& pad, float dt)
     }
     mapTouched_ = pad.touched;
     if (kind != net::UiKind::MapFocused) {
-        map_.clearPan();  // or it would show somewhere else and not say why
+        map_.controls().clearPan();  // or it would show somewhere else and not say why
         return;
     }
-    map_.cycleGrid(((pad.trigger & PAD_BUTTON_RIGHT) != 0 ? 1 : 0)
+    map_.controls().cycleGrid(((pad.trigger & PAD_BUTTON_RIGHT) != 0 ? 1 : 0)
                    - ((pad.trigger & PAD_BUTTON_LEFT) != 0 ? 1 : 0));
-    map_.cycleZoom(((pad.trigger & PAD_BUTTON_UP) != 0 ? 1 : 0)
+    map_.controls().cycleZoom(((pad.trigger & PAD_BUTTON_UP) != 0 ? 1 : 0)
                    - ((pad.trigger & PAD_BUTTON_DOWN) != 0 ? 1 : 0));
     map_.scroll(stickDeadzone(pad.leftStick.x), stickDeadzone(pad.leftStick.y), dt);
 }
@@ -2962,16 +2682,10 @@ void App::watchFrame(float dt)
     const net::ViewState view = screen->view().at(u32(monotonicNanos() / 1000));
     int ticks = 0;
     if (!view.paused) {
-        tickDebt_ += double(dt);
-        while (tickDebt_ >= kTickSeconds && ticks < kMaxTicksPerFrame) {
-            tickDebt_ -= kTickSeconds;
-            ++ticks;
-        }
-        if (tickDebt_ > kTickSeconds) {
-            tickDebt_ = 0.0;
-        }
+        tickTimer_.step(double(dt));
+        ticks = tickTimer_.elapsedTicks();
     }
-    partial_ = float(tickDebt_ / kTickSeconds);
+    partial_ = tickTimer_.partialTicks();
     if (ticks > 0) {
         watch_->tick(view, ticks);
         tickCount_ += ticks;
@@ -3082,12 +2796,8 @@ void App::openWatched(const net::pad::State& state)
     watchSkin_ = 0;
     const int sent = state.distance > 0 ? int(state.distance) : 1;
     watchedDistance_ = isAppletMode() ? std::min(sent, kAppletMaxDistance) : sent;
-    const MemoryPlan plan = memoryPlan(0);
-    prepareWorld(plan);
-    one_.world.streamer->setGenerateMissing(false);
-    one_.world.streamer->setAutosaveSeconds(0);
-    one_.world.streamer->setServerViewRadius(sent);
-    if (one_.world.streamer->openRemote(meshDistance())) {
+    prepareWorld(memoryPlan(0));
+    if (play::openRemote(one_.world, meshDistance(), sent)) {
         watch_ = std::make_unique<play::WatchPlay>(*one_.world.streamer, *one_.world.chunks);
         if (watch_->begin()) {
             renderer_->setEffects(settings_.entityShadows, settings_.clouds);
@@ -3099,7 +2809,7 @@ void App::openWatched(const net::pad::State& state)
                 gui_->open(&page, kPadWidth, kPadHeight);
                 map_.configure(page.width, page.height);
             }
-            tickDebt_ = 0.0;
+            tickTimer_.reset();
             logPrintf("gamepad: drawing the other console's world, %d chunks far",
                       meshDistance());
             return;
@@ -3123,12 +2833,8 @@ void App::closeWatched(u8 keep)
     watch_.reset();
     if (one_.world.streamer != nullptr) {
         one_.world.streamer->close(nowMillis(), nullptr, nullptr);
-        one_.world.streamer.reset();
     }
-    if (one_.world.chunks != nullptr) {
-        one_.world.chunks->shutdown();
-        one_.world.chunks.reset();
-    }
+    one_.world.drop();
     watchedDistance_ = 0;
 }
 

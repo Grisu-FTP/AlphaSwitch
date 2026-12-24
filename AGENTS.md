@@ -1,8 +1,7 @@
 # Working in AlphaSwitch
 
 Minecraft Java Alpha 1.1.2 for the Nintendo Switch; C++17, no exceptions/RTTI. A port of **AlphaU**
-(the Wii U port) and through it **3DAlpha** (the 3DS original), whose data and behaviour docs were
-copied here from AlphaU. Preserve format/protocol compatibility. Commands in these docs are POSIX
+(the Wii U port) and through it **3DAlpha** (the 3DS original). Preserve format/protocol compatibility. Commands in these docs are POSIX
 `sh`, run from the repository root; adapt them if your shell differs.
 
 **The core is the AlphaCore submodule at `AlphaCore/`** (`src/core`, `src/impl`, `tests/`; GitHub
@@ -27,7 +26,9 @@ if neither is available, say so rather than guess what the file holds.
   `src/platform/switch/`. In every doc, `src/core/...`, `src/impl/...` and `tests/...` are in
   **`AlphaCore/`** (`AlphaCore/src/core/...`); `code-map.md` already prints the full paths.
 - Behaviour docs (`physics-`, `tick-`, `mobs-`, `worldgen-`, `protocol-`, `audio-a1.1.2.md`,
-  `world-format.md`, ...) apply unchanged. Use `doc-index.md` ranges rather than whole files.
+  `world-format.md`, `online-play.md`, ...) are in **`AlphaCore/docs/`**, shared by the ports; a doc named
+  without a path is in `docs/` or there. The version data is in `AlphaCore/data/` and the tools that
+  read a client jar are in `AlphaCore/tools/`. Use `doc-index.md` ranges rather than whole files.
 - `status.md`, `3ds-performance.md`, `todo-m3.md`, `map.md` and `working-guide.md` are 3DAlpha's
   and are not in this repo: a mention of one (in these docs or in `AlphaCore/` comments) means
   `3DAlpha/docs/`. Its measurements are **3DS measurements**; don't open `status.md` whole

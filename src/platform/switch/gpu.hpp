@@ -23,10 +23,13 @@
 // a GL buffer behind it; the GL half is created on the first flush, so
 // `allocate` and `release` themselves are safe from anywhere.
 
+#include "core/gui/sheet.hpp"
 #include "core/render/vbo_pool.hpp"
 #include "core/util/types.hpp"
 
 #include <GLES3/gl3.h>
+
+#include <memory>
 
 namespace mc::nx {
 
@@ -48,33 +51,32 @@ enum class Primitive { Quads, Triangles, Lines };
 enum class Sampler { Nearest, Linear, Repeat };
 
 // An RGBA8 texture, written by the CPU a row at a time and sampled by the GPU.
-class Texture {
+class Texture final : public gui::Sheet {
 public:
     // Kept so call sites read as they did; a GL texture has no tiling to choose.
     enum class Tiling { Linear, Tiled };
 
-    ~Texture() { destroy(); }
+    ~Texture() override { destroy(); }
     Texture() = default;
-    Texture(const Texture&) = delete;
-    Texture& operator=(const Texture&) = delete;
 
-    bool create(int width, int height, Tiling tiling = Tiling::Linear);
-    void destroy();
+    bool create(int width, int height) override { return create(width, height, Tiling::Linear); }
+    bool create(int width, int height, Tiling tiling);
+    void destroy() override;
 
     // Tightly packed RGBA bytes, top row first -- the layout core/texture
     // produces.
-    void upload(const u8* rgba);
+    void upload(const u8* rgba) override;
     // A pointer to row `y` for writing in place; call flush() afterwards.
-    u8* row(int y);
-    void flush();
+    u8* row(int y) override;
+    void flush() override;
     // flush() for a band of rows, for an animated atlas tile that changes
     // sixteen rows twenty times a second.
     void flushRows(int y, int rows);
 
     GLuint id() const { return id_; }
-    bool valid() const { return id_ != 0; }
-    int width() const { return width_; }
-    int height() const { return height_; }
+    bool valid() const override { return id_ != 0; }
+    int width() const override { return width_; }
+    int height() const override { return height_; }
 
     // **Who this is and how often it has changed**, for whoever keeps a copy of
     // it somewhere else (gui_feed.hpp): `serial` is never given out twice, not
@@ -92,6 +94,11 @@ private:
     u32 version_ = 0;
     u8* pixels_ = nullptr;
 };
+// For the screens in core/gui, which own a few.
+inline std::unique_ptr<gui::Sheet> makeTexture()
+{
+    return std::make_unique<Texture>();
+}
 
 // An off-screen colour + depth pair the world is drawn into and then sampled out
 // of as a texture -- 3DAlpha's `docs/3ds-performance.md` section 6's resolution scale. A
@@ -291,6 +298,8 @@ void blendOff();
 void colourMask(bool on);
 // Blending on, as `glBlendFuncSeparate`.
 void blend(GLenum srcRgb, GLenum dstRgb, GLenum srcAlpha, GLenum dstAlpha);
+// Blending on, with `alpha` for everything drawn whatever its texel's own is.
+void blendConstant(float alpha);
 void lineWidth(float pixels);
 
 void use(const Program& program);

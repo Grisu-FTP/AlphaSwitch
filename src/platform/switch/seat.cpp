@@ -2,6 +2,7 @@
 
 #include "platform/switch/seat.hpp"
 
+#include "core/play/open_world.hpp"
 #include "core/entity/player_vitals.hpp"
 #include "core/item/use.hpp"
 #include "core/net/world_server.hpp"
@@ -28,10 +29,6 @@ constexpr int kHintRoom = 18;   // and under them
 
 constexpr float kRepeatDelay = 0.35f;
 constexpr float kRepeatInterval = 0.12f;
-
-// As `App`'s for the first player: the world is entered without the ground under
-// their feet rather than waited for without end.
-constexpr int kGroundGraceFrames = 300;
 
 constexpr int kMenuBack = 0;  // the first row of `State::Menu` and `State::Dead`
 constexpr int kMenuGamemode = 1;  // of `State::Menu`, in a world of this console's
@@ -125,34 +122,21 @@ bool Seat::enter(net::PacketChannel& channel, const MemoryPlan& plan, int distan
 {
     WorldView& world = view_.world;
     world.prepare(plan, distance, snowHidesFloor);
-    world.streamer->setGenerateMissing(false);
-    world.streamer->setAutosaveSeconds(0);
-    if (own) {
-        // What a console sends until `wantDistance` is answered; a Java server sends
-        // its ten.
-        world.streamer->setServerViewRadius(net::WorldServer::kViewDistance);
-    }
-    if (!world.streamer->openRemote(distance)) {
+    // What a console sends until `wantDistance` is answered; a Java server sends its ten.
+    if (!play::openRemote(world, distance, own ? net::WorldServer::kViewDistance : 0)) {
         world.drop();
         return false;
     }
     distance_ = distance;
-    view_.net = std::make_unique<play::NetPlay>(channel);
-    if (own) {
-        view_.net->allowExtensions(true);
-        view_.net->wantDistance(distance);
-        view_.net->setOwnSkin(skin.data(), skin.size());
-    }
+    view_.net = own ? play::joinConsole(channel, distance, skin)
+                    : std::make_unique<play::NetPlay>(channel);
     view_.chat.clear();
-    view_.game = std::make_unique<play::Game>(*world.streamer, *world.chunks, nowMillis());
-    view_.game->setMeshDistance(distance);
-    view_.game->setNet(view_.net.get());
     // The world around them is the first player's to be heard.
-    view_.game->setSound(sound_, play::Game::SoundScope::Own);
-    view_.game->begin();
+    view_.game = play::startGame(world, distance, nowMillis(), sound_, view_.net.get(), nullptr,
+                                 play::Game::SoundScope::Own);
     applyRules();
     applyLook();
-    placedFrames_ = 0;
+    joinWait_.reset();
     loadingFrames_ = 0;
     show(State::Loading);
     return true;
@@ -173,7 +157,7 @@ void Seat::leave()
         view_.net->reportInventory(view_.game->inventory());
     }
     view_.game->end();
-    view_.pendingTile = PlayerView::PendingTile{};
+    view_.remoteContainer.reset();
     view_.scene = play::EntityScene{};
     view_.game.reset();
     view_.net.reset();
@@ -255,23 +239,16 @@ void Seat::tick(int ticks)
     view_.chat.tick(ticks);
 
     if (state_ == State::Loading) {
-        const tick::TickWorld* ground = view_.world.streamer->worldTick();
-        const entity::PlayerBody& body = view_.game->body();
-        const bool standing =
-            ground != nullptr
-            && ground->chunkResident(i32(std::floor(body.x / 16.0)),
-                                     i32(std::floor(body.z / 16.0)));
-        placedFrames_ = view_.net->placed() ? placedFrames_ + 1 : 0;
-        if (++loadingFrames_ > 10 && view_.net->placed()
-            && (standing || placedFrames_ > kGroundGraceFrames)) {
+        const bool ready = joinWait_.step(
+            view_.net->placed(), play::groundArrived(*view_.game, *view_.world.streamer),
+            nowMillis());
+        if (++loadingFrames_ > 10 && ready) {
             show(State::Playing);
         }
     }
     if (view_.game->dead() && (state_ == State::Playing || state_ == State::Menu)) {
         view_.closeScreens();
-        if (view_.game->vitals().deathTime >= entity::kPlayerDeathTicks) {
-            show(State::Dead);
-        }
+        show(State::Dead);  // at once: see `App::frame`
     }
 }
 
@@ -497,7 +474,7 @@ PlayerView::Screens Seat::build(const Menu& menu, i64 tickCount, float partial)
     case State::Dead: {
         title = "Game over!";
         char score[32];
-        std::snprintf(score, sizeof(score), "Score: %d", view_.game->score());
+        std::snprintf(score, sizeof(score), "Score: \xC2\xA7" "e%d", view_.game->score());
         under = score;
         break;
     }

@@ -74,7 +74,7 @@ void Menu::updatePanorama(bool shown)
     if (panoramaRowsDirty_) {
         panoramaRowsDirty_ = false;
         std::vector<preview::PanoramaRow> list(1);  // "Create New World": the bare table
-        for (const world::WorldEntry& world : worlds_) {
+        for (const world::WorldEntry& world : worldMenu_.worlds()) {
             list.push_back({world.path, world.lastPlayed});
         }
         panorama_->setRows(list);

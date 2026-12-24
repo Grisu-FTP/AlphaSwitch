@@ -53,7 +53,7 @@ bool Menu::padsHoldRadio() const
 
 std::string Menu::pairRefusal() const
 {
-    const bool session = multiplayer_ || sessionLive_ || arrangingSession(screen_);
+    const bool session = multiplayer_ || lobby_.live() || arrangingSession(screen_);
     if (!session || (local_ != nullptr && local_->hosting())) {
         return std::string();
     }
@@ -98,7 +98,7 @@ void Menu::openPairing()
         return;
     }
     // Whatever login a screen underneath still had: the radio takes the Wi-Fi.
-    stopOnline();
+    lobby_.stopLogin();
     paired_->openScreen(username());
     overlay_ = Overlay::Pair;
     overlayScroll_ = 0;
@@ -108,7 +108,7 @@ void Menu::openPairing()
 
 void Menu::openConnecting()
 {
-    stopOnline();
+    lobby_.stopLogin();
     overlay_ = Overlay::Connect;
     overlayScroll_ = 0;
     overlayCursor_ = kConnBack;

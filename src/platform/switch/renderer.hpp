@@ -44,6 +44,7 @@
 #include "core/world/view_fog.hpp"
 #include "core/play/camera.hpp"
 #include "core/play/entities.hpp"
+#include "core/play/entity_meshes.hpp"
 #include "platform/switch/gpu.hpp"
 
 #include <vector>
@@ -564,29 +565,12 @@ private:
     // What bodies wear (armour sheet) and carry (terrain and items sheets).
     Scratch bodyArmourBuf_, bodyHeldBuf_[2];
 
-    // The spans inside the buffers that hold more than one sheet's geometry.
-    // 3DAlpha builds both before either is drawn for a reason that holds here
-    // too: a draw is a recorded command against an address, so building over a
-    // span that has been submitted draws the wrong geometry with the wrong
-    // sheet.
-    int itemTerrainCount_ = 0;
-    int itemSheetCount_ = 0;
-    int particleSpan_[3] = {0, 0, 0};  // particles.png, terrain, items
-    int signBoardCount_ = 0;
-    int signTextCount_ = 0;
+    // Where each mesh went, and the spans inside the buffers that hold more than one
+    // sheet's geometry.
+    play::EntityMeshes meshes_;
     // What `prepareEntities` built, all pools together. Held outside
     // `FrameStats` because that is reset between the build and the draws.
     int entityVertices_ = 0;
-
-    // **One entry per flashing block of TNT**, built by `prepareEntities` and
-    // drawn one at a time: the tint is a uniform, so the pass cannot be a single
-    // call, and the geometry cannot be rebuilt between calls -- a draw is a
-    // recorded command against an address the GPU reads later. Bounded by
-    // `render::kPrimedTntFlashBudget`.
-    int tntFlashes_ = 0;
-    float tntFlashAlpha_[render::kPrimedTntFlashBudget] = {};
-    int tntFlashFirst_[render::kPrimedTntFlashBudget] = {};
-    int tntFlashCount_[render::kPrimedTntFlashBudget] = {};
 
     // The hand. `heldMesh_` is what the build answered, which includes *which*
     // of the three sheets the one draw has to be bound to.

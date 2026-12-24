@@ -51,12 +51,7 @@ void Menu::showVersionWarning(const world::WorldEntry& entry)
     versionScroll_ = scroll_;
     versionHot_ = versionPressed_ = gui::VersionAction::None;
     // What Extra Settings edits when the fixes are opened from here.
-    editingLive_ = false;
-    selectedDir_ = entry.path;
-    selectedName_ = entry.name;
-    chosenFormat_ = entry.format;
-    selected_ = settings::WorldSettings{};
-    settings::loadWorldSettings(*fs_, selectedDir_, &selected_);
+    worldMenu_.edit(entry);
     open(Screen::VersionWarning);
 }
 
@@ -92,7 +87,7 @@ MenuResult Menu::updateVersionWarning(const MenuInput& input, int scale, int w, 
                                       int originY)
 {
     const bool fixes = versionChange_ == gui::VersionChange::Upgrade
-                       && gui::availableFixes(selected_) > 0;
+                       && gui::availableFixes(*worldMenu_.target()) > 0;
     const gui::VersionButtons buttons = gui::versionButtons(w, h, fixes);
 
     if (input.pointerMoved && !input.touchHeld) {
@@ -133,7 +128,7 @@ void Menu::buildVersionWarning(GuiDraw& gui, GuiDraw::List* list) const
 {
     const int w = list->width, h = list->height;
     const int fixes = versionChange_ == gui::VersionChange::Upgrade
-                          ? gui::availableFixes(selected_) : 0;
+                          ? gui::availableFixes(*worldMenu_.target()) : 0;
 
     const gui::VersionText text = gui::layoutVersionText(
         gui.fontWidths(), gui::versionWarningText(versionChange_, versionFrom_, fixes), message_,
@@ -187,14 +182,14 @@ MenuResult Menu::runBackup(ConvertFrame frame, void* context)
         }
     };
 
-    // Nothing may be writing it or holding it open; see `beginConvert`.
-    sizeScan_.cancel();
-    quiescePreview(chosenPath_);
+    // Nothing may be writing it or holding it open; see `WorldMenu::estimate`.
+    worldMenu_.stopMeasuring();
+    quiescePreview(worldMenu_.chosenPath());
 
     std::string problem;
     world::WorldSize size;
     io::VolumeInfo volume;
-    if (!world::worldSize(*fs_, chosenPath_, &size)) {
+    if (!world::worldSize(*fs_, worldMenu_.chosenPath(), &size)) {
         problem = "The world could not be read, so it was not copied.";
     } else if (io::queryVolumeInfo(savesDir_.c_str(), &volume)
                && volume.freeBytes < size.onDiskBytes) {
@@ -202,9 +197,9 @@ MenuResult Menu::runBackup(ConvertFrame frame, void* context)
     } else {
         Pump pump{frame, context, size.fileCount};
         const std::string target = world::worldPath(
-            savesDir_, world::backupWorldName(*fs_, savesDir_, chosenName_));
+            savesDir_, world::backupWorldName(*fs_, savesDir_, worldMenu_.chosenName()));
         errno = 0;
-        if (!world::copyWorld(*fs_, chosenPath_, target, &pump, &Pump::copied)) {
+        if (!world::copyWorld(*fs_, worldMenu_.chosenPath(), target, &pump, &Pump::copied)) {
             problem = "The world could not be copied";
             if (errno != 0) {
                 problem += std::string(": ") + std::strerror(errno);

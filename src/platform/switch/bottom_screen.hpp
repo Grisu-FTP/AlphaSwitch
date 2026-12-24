@@ -21,8 +21,8 @@
 // bottom_screen.
 
 #include "core/settings/world_settings.hpp"
-#include "platform/switch/container.hpp"
-#include "platform/switch/creative.hpp"
+#include "core/gui/container_screen.hpp"
+#include "core/gui/creative_screen.hpp"
 #include "platform/switch/gui_draw.hpp"
 
 namespace mc::nx {

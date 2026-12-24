@@ -39,8 +39,8 @@
 #include "core/net/client_session.hpp"
 #include "core/settings/settings_file.hpp"
 #include "core/settings/world_settings.hpp"
-#include "core/texture/fluid_fx.hpp"
-#include "core/texture/texture_fx.hpp"
+#include "core/texture/animated_tiles.hpp"
+#include "core/tick/tick_timer.hpp"
 #include "core/audio/sound_engine.hpp"
 #include "platform/switch/audio.hpp"
 #include "platform/switch/debug_stats.hpp"
@@ -49,6 +49,7 @@
 #include "core/play/debug_overlay.hpp"
 #include "core/play/guest_play.hpp"
 #include "core/play/host_play.hpp"
+#include "core/play/session_pump.hpp"
 #include "core/play/watch_play.hpp"
 #include "platform/switch/ldn_radio.hpp"
 #include "platform/switch/map_screen.hpp"
@@ -238,15 +239,13 @@ private:
     // be given back (the old arena, twice, and the columns).
     MemoryPlan memoryPlan(usize reclaimable) const;
     int servedDistance() const;
-    // The chunk cache's sizes, for a streamer about to open.
-    static world::ChunkCache::Config cacheConfigFor(const MemoryPlan& plan);
 
     io::PosixFileSystem fs_;
     settings::GameSettings settings_;
     std::unique_ptr<AudioOutBackend> audioBackend_;
     std::unique_ptr<audio::SoundEngine> sound_;
     std::unique_ptr<Renderer> renderer_;
-    std::unique_ptr<GuiDraw> gui_;
+    std::unique_ptr<GuiRenderer> gui_;
     std::unique_ptr<GuiSheets> sheets_;
     // What every player's view borrows of these, and the sheets one that comes later
     // starts with.
@@ -312,17 +311,8 @@ private:
     bool ownPageGone_ = false; // ...where this console's own was
     bool watchReady_ = false;  // there has been ground to stand on
     bool watchShown_ = false;  // this frame has a world to draw
-    // **The two fire tiles, still running.** `applyAnimatedTiles` bakes a
-    // settled flame into every atlas this loads, which is what a software
-    // reader of it gets; this is the same two simulations kept going at 20 Hz
-    // for the one reader that can show them moving. See
-    // core/texture/texture_fx.hpp and `Renderer::setAtlasTile`.
-    std::unique_ptr<texture::FlameAnimation> flames_;
-    // **And the four fluid tiles, for the same reason.** A build that draws
-    // what a pack holds at water's and lava's tiles draws lava in a red the
-    // client never shows: `TextureLavaFX` pulls green up as the square of the
-    // heat and the static tile has none of it. See core/texture/fluid_fx.hpp.
-    std::unique_ptr<texture::FluidAnimation> fluids_;
+    // The fire, water and lava tiles, kept moving: see core/texture/animated_tiles.hpp.
+    std::unique_ptr<texture::AnimatedTerrain> animatedTerrain_;
     settings::WorldSettings worldSettings_;
     std::string worldDir_;
 
@@ -363,12 +353,12 @@ private:
     // Frame and tick clocks.
     u32 frame_ = 0;
     i64 tickCount_ = 0;
-    double tickDebt_ = 0.0;
+    // Five ticks a frame at most: a hitch is slowness, not a jump.
+    tick::TickTimer tickTimer_{20.0f, 5};
     float partial_ = 0.0f;
     int loadingFrames_ = 0;
-    // Frames since the server placed the player, for the ground grace on the
-    // Downloading Terrain screen.
-    int placedFrames_ = 0;
+    // For the Downloading Terrain screen: the ground under the player, or its grace.
+    play::JoinWait joinWait_;
 
     // Input edges.
     bool touchedBefore_ = false;

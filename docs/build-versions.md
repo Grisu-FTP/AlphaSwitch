@@ -36,7 +36,7 @@ Blocks, items, recipes, packet tables, atlas mapping. These are pure data, so ve
 just picking which generated file compiles.
 
 ```
-data/a1.1.2/{blocks,items,recipes}.json
+AlphaCore/data/a1.1.2/{blocks,items,recipes}.json
         │
         ├── tools/gen_tables.py
         ▼
@@ -148,7 +148,7 @@ Everything version-specific, in one file. `versions/a1.1.2.json`:
     "loginSeedAndDimension": false, "nether": false, "biomes": false, "hunger": false
   },
 
-  "data": "data/a1.1.2"
+  "data": "AlphaCore/data/a1.1.2"
 }
 ```
 
@@ -173,7 +173,7 @@ the tree changes.
 The build is **CMake**, using devkitPro's `3ds-cmake` toolchain (`arm-none-eabi-cmake`, which
 provides `ctr_generate_smdh`, `ctr_create_3dsx`, `ctr_add_shader_library`). One `CMakeLists.txt`
 serves both the 3DS and host targets, which is what the core/platform split in
-[architecture.md](architecture.md) needs.
+[architecture.md](https://github.com/Grisu-FTP/AlphaCore/blob/main/docs/architecture.md) needs.
 
 `configure.py` runs at configure time, before any source list is evaluated:
 
@@ -245,7 +245,7 @@ append-only (see the rules at the end of this file), so a block is never re-used
 `tools/configure.py` rejects a Switch 2 ID that another manifest holds on either console.
 
 `tools/configure.py` refuses a malformed ID and one that another manifest already holds. Adding a
-version is a new `versions/<id>.json` with its own title ID and a `data/<id>/`; CI picks it up by
+version is a new `versions/<id>.json` with its own title ID and an `AlphaCore/data/<id>/`; CI picks it up by
 itself. Every version currently shares `packaging/icon.jpg`. An NRO runs inside the Homebrew Menu's
 host title and needs none of this, so several coexist in `sdmc:/switch/` by file name.
 

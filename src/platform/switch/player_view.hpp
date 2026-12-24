@@ -17,15 +17,16 @@
 #include "core/play/game.hpp"
 #include "core/play/net_play.hpp"
 #include "core/play/player_profile.hpp"
+#include "core/play/remote_container.hpp"
 #include "core/settings/settings_file.hpp"
 #include "core/settings/world_settings.hpp"
-#include "core/texture/compass_fx.hpp"
+#include "core/texture/animated_tiles.hpp"
 #include "platform/switch/bottom_screen.hpp"
-#include "platform/switch/container.hpp"
-#include "platform/switch/creative.hpp"
+#include "core/gui/container_screen.hpp"
+#include "core/gui/creative_screen.hpp"
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
-#include "platform/switch/hud.hpp"
+#include "core/gui/hud.hpp"
 #include "platform/switch/input.hpp"
 #include "platform/switch/keyboard.hpp"
 #include "platform/switch/renderer.hpp"
@@ -117,11 +118,11 @@ public:
 
     // ---- The windows -----------------------------------------------------------
 
-    ContainerInput containerInput(const PadStatus& pad, float dt);
+    gui::ContainerInput containerInput(const PadStatus& pad, float dt);
     // The pad as the Creative palette means it. Same shape and the same
     // once-a-frame touch edge as `containerInput`; the buttons differ because
     // the screens do -- see creative.hpp.
-    CreativeInput creativeInput(const PadStatus& pad, float dt);
+    gui::CreativeInput creativeInput(const PadStatus& pad, float dt);
     // X while a world is up and no screen is open. **It does not toggle**: B
     // closes, which is what frees X to be the shift-click inside the screen.
     void openInventory();
@@ -135,19 +136,13 @@ public:
     bool creativeOpen() const;
     // Every one of them, and the sign editor; the buttons are the game's again.
     void closeScreens();
-    // **The screen a block asked for**, taken from `Game` the moment its frame
-    // returns: a workbench, a furnace or a chest that was right-clicked.
-    void openBlockContainer();
+    // **The screen a click asked for**, taken from `Game` the moment its frame
+    // returns: a workbench, a furnace, a chest, or a chest cart.
+    void openAskedContainer();
     // The part of it that puts the window up, once there is something true to
     // show: at once in single player and for a workbench, and for a chest or a
     // furnace on a guest only after the host has sent what is in it.
     void openBlockScreen(const play::ContainerRequest& request);
-    // **Waiting on the host's answer for a chest or a furnace**, and giving up on
-    // it. See `pendingTile`.
-    void pumpPendingTile();
-    // The two screens an *entity* asks for: a chest minecart's window, which has
-    // no cell to be opened on, and the editor a freshly placed sign wants.
-    void openMinecartChest();
     // The window itself, once the cart's slots are here (a guest) or at once.
     void openCartScreen(u32 cart);
     void editPlacedSign(const PadStatus& pad);
@@ -204,9 +199,9 @@ public:
     // `GuiIngame`'s message list -- the server's chat, and this port's own notices.
     gui::ChatLog chat;
 
-    std::unique_ptr<Hud> hud;
-    std::unique_ptr<ContainerScreen> container;
-    std::unique_ptr<CreativeScreen> creative;
+    std::unique_ptr<gui::Hud> hud;
+    std::unique_ptr<gui::ContainerScreen> container;
+    std::unique_ptr<gui::CreativeScreen> creative;
     // **The sign editor**, open on the sign a placement just made. While it is
     // waiting for a line (`awaitingLine`) the keyboard's answer is the sign's.
     gui::SignEditor signEditor;
@@ -215,9 +210,7 @@ public:
     // is a plain `di` with no behaviour at all; the whole of a working compass
     // is `TextureCompassFX` rewriting one tile of `gui/items.png` every tick with a needle
     // aimed at the world's spawn. See core/texture/compass_fx.hpp.
-    std::unique_ptr<texture::CompassTexture> compass;
-    // Which items-sheet tile that is, or -1 for a version with no such item.
-    int compassTile = -1;
+    std::unique_ptr<texture::AnimatedCompass> compass;
 
     // The player's 2D list, laid out every frame and read by the touch maths.
     GuiDraw::List list;
@@ -228,21 +221,8 @@ public:
     // The palette's own count of the edits it made, so a stack taken out of the
     // catalogue redraws the hotbar.
     u32 creativeSerial = 0;
-    // **A guest's chest or furnace that has been asked for and not yet sent.**
-    // The window opens when the host's contents arrive, never before: a window
-    // on the empty copy a guest grows locally would let the player "take" things
-    // that are not there.
-    struct PendingTile {
-        bool waiting = false;
-        play::ContainerRequest request;
-        int frames = 0;
-        // **Or a chest cart**: the screen opens on `cartId` (local) once the
-        // host has sent `cartEntity`'s slots. See `net::kCartTileY`.
-        bool cart = false;
-        u32 cartId = 0;
-        i32 cartEntity = 0;
-    };
-    PendingTile pendingTile;
+    // A guest's chest, furnace or cart that has been asked for and not yet sent.
+    play::RemoteContainer remoteContainer;
     // **B closed a screen, so B is not a jump until it is let go.** Closing is
     // a press and jumping is a hold, so without this the hold that shut the
     // inventory would still be down on the next frame and the player would
@@ -298,8 +278,6 @@ public:
     bool secondUp = false;
 
 private:
-    // The pack's face of the compass, which the needle is drawn over.
-    void setCompassFace(const std::vector<u8>& items);
     // The renderer, on this view of `shown`.
     void aim() const;
 

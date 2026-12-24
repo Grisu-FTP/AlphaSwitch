@@ -1021,6 +1021,12 @@ void blend(GLenum srcRgb, GLenum dstRgb, GLenum srcAlpha, GLenum dstAlpha)
     glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
 }
 
+void blendConstant(float alpha)
+{
+    glBlendColor(0.0f, 0.0f, 0.0f, alpha);
+    blend(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 void lineWidth(float pixels)
 {
     glLineWidth(pixels);

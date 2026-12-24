@@ -13,6 +13,7 @@
 #include "core/audio/sound_engine.hpp"
 #include "core/net/client_session.hpp"
 #include "core/net/packet_channel.hpp"
+#include "core/play/session_pump.hpp"
 #include "core/util/memory_plan.hpp"
 #include "platform/switch/menu.hpp"
 #include "platform/switch/player_view.hpp"
@@ -144,7 +145,7 @@ private:
     PlayerView view_;
     State state_ = State::Choosing;
     int distance_ = 0;
-    int placedFrames_ = 0;
+    play::JoinWait joinWait_;
     int loadingFrames_ = 0;
 
     std::vector<Row> rows_;

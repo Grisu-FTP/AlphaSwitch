@@ -908,387 +908,54 @@ void Renderer::prepareFrame()
     }
 }
 
-// **One builder call per pool**, all of them into the eye's block and all of
-// them once a frame -- `drawWorld` then runs twice, for the television and the
-// GamePad, and reads what this wrote.
-//
-// **Every span of every buffer is built before any of them is drawn.** A draw is
-// a recorded command against an address that the GPU does not read until the
-// frame is submitted, so building over a span that has already been "drawn"
-// draws the new geometry with the old texture. That is why the two- and
-// three-sheet passes below fill disjoint parts of one buffer here rather than
-// building and drawing a span at a time.
+// **The meshes are core's** (core/play/entity_meshes.hpp); this hands over the buffers and
+// publishes what was built. Once a frame, whatever is drawn from it.
 void Renderer::prepareEntities()
 {
-    for (Scratch* b : {&itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &tntFlashBuf_,
-                       &paintingBuf_, &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_,
-                       &mobBuf_, &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_,
-                       &bodyHeldBuf_[0], &bodyHeldBuf_[1], &shadowBuf_, &snowBuf_}) {
-        b->clear();
+    using Meshes = play::EntityMeshes;
+    // In `EntityMeshes::Mesh`'s order.
+    Scratch* const buffers[Meshes::Count] = {
+        &itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &tntFlashBuf_, &paintingBuf_,
+        &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_, &mobBuf_, &mobShellBuf_,
+        &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_, &bodyHeldBuf_[0],
+        &bodyHeldBuf_[1], &shadowBuf_, &snowBuf_};
+    for (int i = 0; i < Meshes::Count; ++i) {
+        buffers[i]->clear();
+        meshes_.target[i].verts = buffers[i]->valid() ? buffers[i]->write(frameParity_) : nullptr;
+        meshes_.target[i].max = buffers[i]->max();
     }
-    itemTerrainCount_ = 0;
-    itemSheetCount_ = 0;
-    particleSpan_[0] = particleSpan_[1] = particleSpan_[2] = 0;
-    signBoardCount_ = 0;
-    signTextCount_ = 0;
-    if (scene_.world == nullptr) {
-        return;  // no world open; nothing here exists
+    play::EntityMeshView view;
+    view.eyeX = eyeX_;
+    view.eyeY = eyeY_;
+    view.eyeZ = eyeZ_;
+    view.yaw = viewYaw_;
+    view.pitch = viewPitch_;
+    view.partial = partial_;
+    view.frustum = frustum_;
+    view.originChunkX = originChunkX_;
+    view.originChunkZ = originChunkZ_;
+    view.viewProjection = viewProjection_;
+    view.ticks = cloudTicks_;
+    view.itemSheet = hasItemSheet_;
+    view.particleSheet = hasParticleSheet_;
+    view.paintingSheet = hasArtSheet_;
+    view.entitySheet = hasEntitySheet_;
+    view.armourSheet = hasArmourSheet_;
+    view.snowSheet = hasSnowSheet_;
+    view.shadows = shadowsOn_;
+    view.mobVertices = kMobVertices;
+    if (scene_.world != nullptr && scene_.players != nullptr && hasEntitySheet_) {
+        syncPlayerSkins(scene_.players->skins());
     }
-
-    double ox = 0.0, oy = 0.0, oz = 0.0;
-    entityOrigin(&ox, &oy, &oz);
-
-    // **What the camera can see**, in the builders' own origin. Asked before
-    // each pass's budget -- see core/render/entity_view.hpp.
-    render::EntityView view(frustum_, ox - double(originChunkX_) * 16.0, oy,
-                            oz - double(originChunkZ_) * 16.0);
-    // **And where a1.1.2 measures its draw distances from**: the player's
-    // interpolated position (`dm.e(F)`, whose `posY` is the eye). In first
-    // person that is the camera. In the third-person views the camera is up to
-    // four blocks back along the boom and the player is the body drawn in front
-    // of it, whose feet plus 1.62 are that same `posY`.
-    if (scene_.self != nullptr) {
-        view.setEye(scene_.self->renderX(partial_) - ox,
-                    scene_.self->renderY(partial_) + double(entity::kEyeHeight) - oy,
-                    scene_.self->renderZ(partial_) - oz);
-    } else {
-        view.setEye(eyeX_ - ox, eyeY_ - oy, eyeZ_ - oz);
-    }
-
-    // **The camera basis a billboard is spanned by**, which the particles and
-    // the name tags both want. 3DAlpha builds the horizontal half from the same
-    // yaw, in radians there and degrees here; the vertical half is the view
-    // matrix's own second row, which *is* the camera's up -- the projection
-    // scales that row and nothing else, so normalising recovers it, lean and
-    // all.
-    render::Billboard basis{};
-    {
-        constexpr float kDeg = 3.14159265358979f / 180.0f;
-        basis.rightX = std::cos(viewYaw_ * kDeg);
-        basis.rightY = 0.0f;
-        basis.rightZ = std::sin(viewYaw_ * kDeg);
-        const float upX = viewProjection_.m[1][0], upY = viewProjection_.m[1][1],
-                    upZ = viewProjection_.m[1][2];
-        const float len = std::sqrt(upX * upX + upY * upY + upZ * upZ);
-        const float k = len > 0.0f ? 1.0f / len : 0.0f;
-        basis.upX = upX * k;
-        basis.upY = upY * k;
-        basis.upZ = upZ * k;
-    }
-
-    // **The particles, off three sheets.** Ten of a1.1.2's twelve kinds are
-    // sprites on `particles.png`, a digging fleck is a quarter of a terrain
-    // tile and the two breaking ones are a quarter of an item icon -- see
-    // core/entity/particle.hpp. The three share one `DrawCutoff`, settled by the
-    // first, which is the one handed the whole buffer as draw_budget.hpp asks.
-    if (scene_.particles != nullptr && particleBuf_.valid()) {
-        auto* verts = static_cast<mesh::DetailVertex*>(particleBuf_.write(frameParity_));
-        const entity::ParticleSheet order[3] = {entity::ParticleSheet::Particles,
-                                                entity::ParticleSheet::Terrain,
-                                                entity::ParticleSheet::Items};
-        render::DrawCutoff cutoff;
-        int built = 0;
-        for (int i = 0; i < 3; ++i) {
-            // A pack with no `gui/items.png`, or a console with no memory for
-            // `particles.png`, cannot draw those kinds. A missing sprite rather
-            // than a lie, which is the call the dropped items already make.
-            const bool have = order[i] == entity::ParticleSheet::Items    ? hasItemSheet_
-                              : order[i] == entity::ParticleSheet::Particles
-                                  ? hasParticleSheet_
-                                  : true;
-            if (!have) {
-                continue;
-            }
-            particleSpan_[i] =
-                render::buildParticles(*scene_.particles, basis, ox, oy, oz, partial_, order[i],
-                                       verts + built, particleBuf_.max() - built, &cutoff, &view);
-            built += particleSpan_[i];
-        }
-        particleBuf_.wrote(frameParity_, built);
-    }
-
-    // **The dropped items, off two.** A quarter-size spinning block out of the
-    // terrain atlas, or a half-block sprite off `gui/items.png` turned to face
-    // the camera. One cutoff for both: every entity belongs to exactly one
-    // sheet, the first pass settles the distance against the whole buffer and
-    // the second charges what is left, so the nearest items are the ones drawn.
-    if (scene_.items != nullptr && itemBuf_.valid()) {
-        auto* verts = static_cast<mesh::DetailVertex*>(itemBuf_.write(frameParity_));
-        render::DrawCutoff cutoff;
-        itemTerrainCount_ =
-            render::buildItemEntities(*scene_.items, viewYaw_, ox, oy, oz, partial_,
-                                      item::IconSheet::Terrain, verts, itemBuf_.max(), &cutoff, &view);
-        itemSheetCount_ =
-            hasItemSheet_ ? render::buildItemEntities(*scene_.items, viewYaw_, ox, oy, oz,
-                                                      partial_, item::IconSheet::Items,
-                                                      verts + itemTerrainCount_,
-                                                      itemBuf_.max() - itemTerrainCount_,
-                                                      &cutoff, &view)
-                          : 0;
-        // **Thrown snowballs ride the same sheet pass**, appended after the
-        // dropped sprites: they are `gui/items.png` quads like those.
-        if (hasItemSheet_ && scene_.snowballs != nullptr) {
-            const int used = itemTerrainCount_ + itemSheetCount_;
-            itemSheetCount_ += render::buildSnowballs(*scene_.snowballs, viewYaw_, viewPitch_, ox, oy, oz,
-                                                      partial_, verts + used,
-                                                      itemBuf_.max() - used, &view);
-        }
-        itemBuf_.wrote(frameParity_, itemTerrainCount_ + itemSheetCount_);
-    }
-
-    // Full-size terrain cubes, not turned to face anybody.
-    if (scene_.fallingBlocks != nullptr && fallingBuf_.valid()) {
-        fallingBuf_.wrote(
-            frameParity_,
-            render::buildFallingBlocks(
-                *scene_.fallingBlocks, ox, oy, oz, partial_,
-                static_cast<mesh::DetailVertex*>(fallingBuf_.write(frameParity_)),
-                fallingBuf_.max(), &view));
-    }
-
-    // **TNT is two draws, because `hw` is two draws.** The cube is a falling
-    // block that swells with the fuse; the white flash cannot be a colour on it,
-    // because the detail pipeline modulates the atlas by the vertex colour and
-    // modulation only darkens. The flash goes through the outline pipeline --
-    // texture-free, blended, uniform-tinted -- which is a faithful reading of
-    // disabling texturing and setting a white colour with the given alpha.
-    //
-    // **The tint is a uniform, so the flash is one draw per entity.** Each one's
-    // geometry is built into its own slice of the buffer here and the alpha goes
-    // beside it, because a draw cannot rebuild what an earlier draw is pointing
-    // at.
-    if (scene_.primedTnt != nullptr && tntBuf_.valid()) {
-        tntBuf_.wrote(frameParity_,
-                      render::buildPrimedTnt(
-                          *scene_.primedTnt, ox, oy, oz, partial_,
-                          static_cast<mesh::DetailVertex*>(tntBuf_.write(frameParity_)),
-                          tntBuf_.max(), &view));
-        int flashVertices = 0;
-        tntFlashes_ = 0;
-        if (tntFlashBuf_.valid()) {
-            auto* verts = static_cast<render::OutlineVertex*>(tntFlashBuf_.write(frameParity_));
-            const int live = scene_.primedTnt->count();
-            for (int i = 0; i < live && tntFlashes_ < render::kPrimedTntFlashBudget; ++i) {
-                const entity::PrimedTnt& e = (*scene_.primedTnt)[i];
-                const int written = render::buildPrimedTntFlash(
-                    e, ox, oy, oz, partial_, verts + flashVertices,
-                    tntFlashBuf_.max() - flashVertices, &view);
-                if (written == 0) {
-                    continue;
-                }
-                tntFlashAlpha_[tntFlashes_] = render::primedTntFlashAlpha(e.fuse, partial_);
-                tntFlashFirst_[tntFlashes_] = flashVertices;
-                tntFlashCount_[tntFlashes_] = written;
-                ++tntFlashes_;
-                flashVertices += written;
-            }
-            tntFlashBuf_.wrote(frameParity_, flashVertices);
+    play::buildEntityMeshes(scene_, view, fontImage_, &meshes_);
+    for (int i = 0; i < Meshes::Count; ++i) {
+        if (meshes_.target[i].count > 0) {
+            buffers[i]->wrote(frameParity_, meshes_.target[i].count);
         }
     }
-
-    // Paintings do not move and do not interpolate, so this is the pool and an
-    // origin and nothing else.
-    if (scene_.paintings != nullptr && hasArtSheet_ && paintingBuf_.valid()) {
-        paintingBuf_.wrote(
-            frameParity_,
-            render::buildPaintings(
-                *scene_.paintings, ox, oy, oz,
-                static_cast<mesh::DetailVertex*>(paintingBuf_.write(frameParity_)),
-                paintingBuf_.max(), &view));
-    }
-
-    // The three box models off the entity sheet. All of them are invisible
-    // without it, every UV in them naming one of its pages.
-    if (hasEntitySheet_) {
-        if (scene_.arrows != nullptr && arrowBuf_.valid()) {
-            arrowBuf_.wrote(
-                frameParity_,
-                render::buildArrows(*scene_.arrows, ox, oy, oz, partial_,
-                                    static_cast<mesh::DetailVertex*>(
-                                        arrowBuf_.write(frameParity_)),
-                                    arrowBuf_.max(), &view));
-        }
-        if (scene_.boats != nullptr && boatBuf_.valid()) {
-            boatBuf_.wrote(frameParity_,
-                           render::buildBoats(*scene_.boats, ox, oy, oz, partial_,
-                                              static_cast<mesh::DetailVertex*>(
-                                                  boatBuf_.write(frameParity_)),
-                                              boatBuf_.max(), &view));
-        }
-        if (scene_.minecarts != nullptr && cartBuf_.valid()) {
-            cartBuf_.wrote(frameParity_,
-                           render::buildMinecarts(*scene_.minecarts, *scene_.world, ox, oy, oz,
-                                                  partial_,
-                                                  static_cast<mesh::DetailVertex*>(
-                                                      cartBuf_.write(frameParity_)),
-                                                  cartBuf_.max(), &view));
-        }
-    }
-    // **A chest or furnace cart's cargo is a terrain cube**, not a page of the
-    // entity sheet, so it is a pass of its own and needs no sheet.
-    if (scene_.minecarts != nullptr && cartBlockBuf_.valid()) {
-        cartBlockBuf_.wrote(
-            frameParity_,
-            render::buildMinecartBlocks(
-                *scene_.minecarts, *scene_.world, ox, oy, oz, partial_,
-                static_cast<mesh::DetailVertex*>(cartBlockBuf_.write(frameParity_)),
-                cartBlockBuf_.max(), &view));
-    }
-
-    // **The animals, the cages' miniatures and the other people, in one
-    // buffer.** All three are box models off the entity sheet, so they cost one
-    // bind and one draw call between them; each is given room of its own rather
-    // than the remainder, so a field of sheep cannot hide a visitor.
-    //
-    // **Which animals were drawn is kept**, so the two blended passes below draw
-    // the shell and the eyes of exactly those -- see `buildMobShells`.
-    render::DrawCutoff mobsDrawn;
-    if (hasEntitySheet_ && mobBuf_.valid()) {
-        auto* verts = static_cast<mesh::DetailVertex*>(mobBuf_.write(frameParity_));
-        int written = 0;
-        if (scene_.mobs != nullptr) {
-            written = render::buildMobs(*scene_.mobs, ox, oy, oz, partial_, verts, kMobVertices,
-                                        &view, &mobsDrawn);
-        }
-        if (scene_.spawners != nullptr) {
-            written += render::buildSpawnerMobs(*scene_.spawners, ox, oy, oz, partial_,
-                                                verts + written, render::kSpawnerMaxVertices, &view);
-        }
-        render::PlayerPasses bodies;
-        bodies.body = verts + written;
-        bodies.bodyMax = kMaxMobVertices - written;
-        if (bodyArmourBuf_.valid() && hasArmourSheet_) {
-            bodies.armour = static_cast<mesh::DetailVertex*>(bodyArmourBuf_.write(frameParity_));
-            bodies.armourMax = bodyArmourBuf_.max();
-        }
-        for (int sheet = 0; sheet < 2; ++sheet) {
-            if (bodyHeldBuf_[sheet].valid() && (sheet == 0 || hasItemSheet_)) {
-                bodies.held[sheet] =
-                    static_cast<mesh::DetailVertex*>(bodyHeldBuf_[sheet].write(frameParity_));
-                bodies.heldMax[sheet] = bodyHeldBuf_[sheet].max();
-            }
-        }
-        if (scene_.players != nullptr) {
-            syncPlayerSkins(scene_.players->skins());
-            render::buildRemotePlayers(*scene_.players, ox, oy, oz, partial_, &bodies, &view);
-        }
-        if (scene_.self != nullptr) {
-            render::buildSelfPlayer(*scene_.self, ox, oy, oz, partial_, &bodies);
-        }
-        written += bodies.bodyCount;
-        bodyArmourBuf_.wrote(frameParity_, bodies.armourCount);
-        bodyHeldBuf_[0].wrote(frameParity_, bodies.heldCount[0]);
-        bodyHeldBuf_[1].wrote(frameParity_, bodies.heldCount[1]);
-        mobBuf_.wrote(frameParity_, written);
-
-        // **`gq`'s render pass 0**: the slime's outer jelly, the one thing in
-        // the game that is neither opaque nor cut out -- its texels are alpha
-        // 199 and the world's 0.1 alpha reference would pass all of them at full
-        // opacity. Its own buffer, so the blended pass can run after everything
-        // solid has gone down. And **`ok`'s render pass 0**: the spider's head
-        // redrawn from the eye page, blended at `(1 - brightness) * 0.5`, whose
-        // alpha the combiner computes out of the lightmap.
-        if (scene_.mobs != nullptr) {
-            mobShellBuf_.wrote(
-                frameParity_,
-                render::buildMobShells(
-                    *scene_.mobs, ox, oy, oz, partial_,
-                    static_cast<mesh::DetailVertex*>(mobShellBuf_.write(frameParity_)),
-                    mobShellBuf_.max(), &view, &mobsDrawn));
-            mobEyeBuf_.wrote(
-                frameParity_,
-                render::buildMobEyes(
-                    *scene_.mobs, ox, oy, oz, partial_,
-                    static_cast<mesh::DetailVertex*>(mobEyeBuf_.write(frameParity_)),
-                    mobEyeBuf_.max(), &view, &mobsDrawn));
-        }
-    }
-
-    // **Everything alight, in one buffer and one draw.** Every sheet is the same
-    // tile of the same atlas, so a world with four things burning in it costs
-    // one draw call rather than four -- see core/render/entity_fire_mesh.hpp.
-    if (fireBuf_.valid()) {
-        render::FireScene fire;
-        fire.mobs = scene_.mobs;
-        fire.items = scene_.items;
-        fire.boats = scene_.boats;
-        fire.minecarts = scene_.minecarts;
-        fire.fallingBlocks = scene_.fallingBlocks;
-        fire.primedTnt = scene_.primedTnt;
-        fire.self = scene_.self;
-        fireBuf_.wrote(frameParity_,
-                       render::buildEntityFires(
-                           fire, viewYaw_, ox, oy, oz, partial_,
-                           static_cast<mesh::DetailVertex*>(fireBuf_.write(frameParity_)),
-                           fireBuf_.max(), &view));
-    }
-
-    // **The signs, boards then text, in one buffer and two draws.** The board is
-    // a page of the entity sheet and a glyph is a cell of the pack's font, so
-    // the two cannot share a bind; they do share a cutoff, so a sign near enough
-    // for a board is near enough for its words.
-    if (scene_.signs != nullptr && hasEntitySheet_ && signBuf_.valid()) {
-        auto* verts = static_cast<mesh::DetailVertex*>(signBuf_.write(frameParity_));
-        render::DrawCutoff cutoff;
-        signBoardCount_ = render::buildSignBoards(*scene_.signs, ox, oy, oz, verts,
-                                                  signBuf_.max(), &cutoff, &view);
-        signTextCount_ =
-            fontImage_.empty()
-                ? 0
-                : render::buildSignText(*scene_.signs, fontImage_, ox, oy, oz,
-                                        verts + signBoardCount_,
-                                        signBuf_.max() - signBoardCount_, &cutoff, &view);
-        // **The name over each head rides the sign's text span**, which is what
-        // core/render/remote_player_mesh.hpp asks for: the font is already
-        // bound, so a nametag costs no bind and no draw call of its own.
-        if (scene_.players != nullptr && !fontImage_.empty()) {
-            signTextCount_ += render::buildNameTags(
-                *scene_.players, fontImage_, basis, ox, oy, oz, partial_,
-                verts + signBoardCount_ + signTextCount_,
-                signBuf_.max() - signBoardCount_ - signTextCount_);
-        }
-        signBuf_.wrote(frameParity_, signBoardCount_ + signTextCount_);
-    }
-
-    // **Shadows**, `Render.renderShadow` for every entity that casts one. Switchable.
-    if (shadowsOn_ && scene_.world != nullptr && shadowBuf_.valid()) {
-        auto* verts = static_cast<mesh::DetailVertex*>(shadowBuf_.write(frameParity_));
-        shadowBuf_.wrote(frameParity_,
-                         render::buildShadows(*scene_.world, play::shadowCasters(scene_), eyeX_,
-                                              eyeY_, eyeZ_, ox, oy, oz, partial_, verts,
-                                              shadowBuf_.max(), &view));
-    }
-
-    // **Falling snow**, `EntityRenderer.renderSnow`: only in a world that rolled `SnowCovered`.
-    // The jar picks the columns from the camera entity's current position and
-    // places them from its interpolated one; this has only the interpolated one,
-    // so the cell choice and the fade lag by at most one tick of movement.
-    if (scene_.world != nullptr && hasSnowSheet_ && snowBuf_.valid()) {
-        render::SnowView snow;
-        snow.posX = snow.camX = eyeX_;
-        snow.posY = snow.camY = eyeY_;
-        snow.posZ = snow.camZ = eyeZ_;
-        snow.originX = ox;
-        snow.originY = oy;
-        snow.originZ = oz;
-        snow.ticks = cloudTicks_;
-        snow.partial = partial_;
-        auto* verts = static_cast<mesh::DetailVertex*>(snowBuf_.write(frameParity_));
-        snowBuf_.wrote(frameParity_, render::buildSnow(*scene_.world, snow, verts, snowBuf_.max()));
-    }
-
-    // **Not into `stats_`**, which `App` resets between the build and the two
-    // draws: a count taken here would always read as zero by the time anything
-    // asked for it. `drawEntities` copies it across instead, which is also
-    // idempotent -- the world is drawn twice, for the television and the
-    // GamePad, and this is one frame's geometry either way.
-    entityVertices_ = 0;
-    for (const Scratch* b : {&itemBuf_, &particleBuf_, &fallingBuf_, &tntBuf_, &paintingBuf_,
-                             &arrowBuf_, &boatBuf_, &cartBuf_, &cartBlockBuf_, &mobBuf_,
-                             &mobShellBuf_, &mobEyeBuf_, &fireBuf_, &signBuf_, &bodyArmourBuf_,
-                             &bodyHeldBuf_[0], &bodyHeldBuf_[1]}) {
-        entityVertices_ += b->count();
-    }
+    // Not into `stats_`, which `App` resets between this and the draws; `drawEntities`
+    // copies it across.
+    entityVertices_ = meshes_.vertices();
 }
 
 // The state every entity pass runs under: the detail shader, the world's fog,
@@ -1347,12 +1014,13 @@ void Renderer::drawEntities()
 
     // The particles first: `particles.png`, then the terrain flecks, then the
     // item ones.
-    drawSpan(particleBuf_, particleSheet_, 0, particleSpan_[0]);
-    drawSpan(particleBuf_, terrain_, particleSpan_[0], particleSpan_[1]);
-    drawSpan(particleBuf_, items_[view_], particleSpan_[0] + particleSpan_[1], particleSpan_[2]);
+    drawSpan(particleBuf_, particleSheet_, 0, meshes_.particleSpan[0]);
+    drawSpan(particleBuf_, terrain_, meshes_.particleSpan[0], meshes_.particleSpan[1]);
+    drawSpan(particleBuf_, items_[view_], meshes_.particleSpan[0] + meshes_.particleSpan[1],
+             meshes_.particleSpan[2]);
 
-    drawSpan(itemBuf_, terrain_, 0, itemTerrainCount_);
-    drawSpan(itemBuf_, items_[view_], itemTerrainCount_, itemSheetCount_);
+    drawSpan(itemBuf_, terrain_, 0, meshes_.itemTerrain);
+    drawSpan(itemBuf_, items_[view_], meshes_.itemTerrain, meshes_.itemSheet);
 
     drawSpan(fallingBuf_, terrain_, 0, fallingBuf_.count());
     drawSpan(tntBuf_, terrain_, 0, tntBuf_.count());
@@ -1384,8 +1052,8 @@ void Renderer::drawEntities()
     drawSpan(fireBuf_, terrain_, 0, fireBuf_.count());
 
     // The signs and the names over the other players' heads.
-    drawSpan(signBuf_, entity_[view_], 0, signBoardCount_);
-    drawSpan(signBuf_, font_, signBoardCount_, signTextCount_);
+    drawSpan(signBuf_, entity_[view_], 0, meshes_.signBoards);
+    drawSpan(signBuf_, font_, meshes_.signBoards, meshes_.signText);
 
     drawPrimedTntFlash();
     // The colour write mask goes back to the world's, which every pass after
@@ -1398,7 +1066,7 @@ void Renderer::drawEntities()
 // entity rather than one for the lot.
 void Renderer::drawPrimedTntFlash()
 {
-    if (tntFlashes_ == 0 || !tntFlashBuf_.valid()) {
+    if (meshes_.flashes == 0 || !tntFlashBuf_.valid()) {
         return;
     }
     double ox = 0.0, oy = 0.0, oz = 0.0;
@@ -1424,14 +1092,14 @@ void Renderer::drawPrimedTntFlash()
     // what the effect looks like on a real client.
     gfx::blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
                GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    for (int i = 0; i < tntFlashes_; ++i) {
+    for (int i = 0; i < meshes_.flashes; ++i) {
         if (outline_.uColour >= 0) {
             // `glColor4f(1.0F, 1.0F, 1.0F, f1)`.
-            const float colour[4] = {1.0f, 1.0f, 1.0f, tntFlashAlpha_[i]};
+            const float colour[4] = {1.0f, 1.0f, 1.0f, meshes_.flashAlpha[i]};
             gfx::uniform4(outline_.uColour, colour, 1);
         }
         gfx::draw(tntFlashBuf_.buffer(frameParity_), VertexLayout::Line, Primitive::Triangles,
-                  u32(tntFlashFirst_[i]), u32(tntFlashCount_[i]));
+                  u32(meshes_.flashFirst[i]), u32(meshes_.flashCount[i]));
         ++stats_.drawCalls;
     }
 }
@@ -2098,17 +1766,8 @@ void Renderer::drawHeldItem()
 // entry in docs/current-work.md -- not because anything here rebuilds the
 // quad), and no depth write, so nothing drawn after this can be hidden by it.
 //
-// **One platform deviation.** a1.1.2 draws this blended at a flat 0.9 alpha
-// (`glColor4f(1, 1, 1, 0.9F)`), which the 3DS expresses as a texenv combiner
-// constant -- a per-draw multiply the blend here has no
-// equivalent of, and editing detail.frag to add one would change every other
-// draw that shares it (see its own header: it "must match world.vert exactly
-// or a flower is lit differently"). The fire tile is a hard cutout with no
-// partial alpha in the first place -- terrain.png draws it 0 or 255, never
-// between -- so this draws it alpha-tested instead, the same as the block
-// fire and the held item: fully opaque rather than 10 % see-through. Not
-// measured against a Cemu capture; the shape and the tiles it animates with
-// are the same either way.
+// a1.1.2 draws it at a flat 0.9 alpha (`glColor4f(1, 1, 1, 0.9F)`). That is the blend's
+// constant here, as the shader has no tint, and the alpha test still cuts the tile out.
 void Renderer::drawFireOverlay()
 {
     if (!burning_ || fireOverlayBuf_.count() < 4 || !fireOverlayBuf_.valid()) {
@@ -2140,7 +1799,7 @@ void Renderer::drawFireOverlay()
     gfx::depthRange(kHeldDepthNear, kHeldDepthFar);
     gfx::depth(true, false, gfx::Compare::Less);
     gfx::cull(false);
-    gfx::blendOff();
+    gfx::blendConstant(render::kFireOverlayAlpha);
     setAlphaTest(true);
     const int count = fireOverlayBuf_.count();
     gfx::draw(fireOverlayBuf_.buffer(0), VertexLayout::Detail, Primitive::Quads, 0,

@@ -39,20 +39,16 @@
 #include "core/gui/controller_menu.hpp"
 #include "core/gui/version_warning.hpp"
 #include "core/entity/mob.hpp"
+#include "core/gui/menu_rows.hpp"
+#include "core/gui/server_menu.hpp"
+#include "core/gui/world_menu.hpp"
 #include "core/io/file_system.hpp"
-#include "core/net/server_list.hpp"
-#include "core/play/guest_play.hpp"
-#include "core/play/host_play.hpp"
-#include "core/play/online.hpp"
-#include "core/play/online_share.hpp"
+#include "core/play/online_lobby.hpp"
 #include "core/settings/settings_file.hpp"
 #include "core/settings/world_settings.hpp"
 #include "core/texture/jar_import.hpp"
 #include "core/texture/pack_list.hpp"
 #include "core/texture/skin_list.hpp"
-#include "core/world/format/converter.hpp"
-#include "core/world/size_scan.hpp"
-#include "core/world/world_list.hpp"
 #include "platform/switch/debug_stats.hpp"
 #include "platform/switch/gui_draw.hpp"
 #include "platform/switch/gui_sheets.hpp"
@@ -74,13 +70,6 @@ class GamepadMode;
 class LdnRadio;
 class PairedPads;
 
-// **The menus' button**, off the pack's `gui/gui.png`, also for a screen outside
-// the menus that wants one that looks the same (the sign editor's Done). The
-// rectangle is its face and bevel; the outline goes a pixel around it.
-void drawButtonFace(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
-                    bool selected, bool enabled = true);
-void drawMenuButton(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h,
-                    std::string_view label, bool selected, bool enabled = true);
 // The same shape pressed in, in the menus' own colours: an empty place.
 void drawSunkenFace(GuiDraw& gui, GuiDraw::List* list, int x, int y, int w, int h, u32 fill);
 
@@ -135,22 +124,6 @@ enum class MenuResult {
     BackupWorld,
     // A Debug Menu row asked the world for something: `takeDebugCommand`.
     DebugCommand,
-};
-
-// What Create World asks for, handed to the caller to make.
-struct NewWorld {
-    std::string name = "World";
-    i64 seed = 0;
-    bool seedChosen = false;  // false: a fresh random one at creation
-    settings::Gamemode gamemode = settings::kNewWorldGamemode;
-    settings::Difficulty difficulty = settings::Difficulty::Normal;
-    // a1.1.2 rolls one world in four snow-covered; the row can force it.
-    enum class Snow { Roll, Yes, No };
-    Snow snow = Snow::Roll;
-    settings::WorldSettings extras;  // the Extra Settings rows
-    // How the chunks are stored, chosen per world: one file per chunk like the
-    // original, or packed region files. Either can be converted afterwards.
-    world::WorldFormat format = world::WorldFormat::Packed;
 };
 
 class Menu {
@@ -319,13 +292,8 @@ public:
     u16 serverPort() const { return joinPort_; }
     const std::string& serverName() const { return joinName_; }
 
-    // **The name this console plays under, which nobody types.** The
-    // AlphaComputer display name while logged in -- that is the name the server
-    // has decided and the one other consoles will see -- and the Wii U
-    // account's own name otherwise. 3DAlpha's `onlineUsername`, and the same
-    // reason: a name the player could edit would disagree with the one the
-    // server shows the moment they linked an account.
-    std::string username() const;
+    // The name this console plays under, which nobody types: see `OnlineLobby::username`.
+    std::string username() const { return lobby_.username(); }
 
     // What the Chat row came back with, cleared by the read.
     std::string takeChat();
@@ -337,27 +305,16 @@ public:
     // link from `Online`, which this menu owns and would otherwise let go the
     // moment it leaves the lobby screen -- and the world opens by leaving it.
     // See `stopOnline` and `endSession`.
-    std::unique_ptr<play::HostPlay> takeHost()
-    {
-        sessionLive_ = host_ != nullptr;
-        return std::move(host_);
-    }
-    std::unique_ptr<play::GuestPlay> takeGuest()
-    {
-        sessionLive_ = guest_ != nullptr;
-        return std::move(guest_);
-    }
+    std::unique_ptr<play::HostPlay> takeHost() { return lobby_.takeHost(); }
+    std::unique_ptr<play::GuestPlay> takeGuest() { return lobby_.takeGuest(); }
     // The world that was running over the session has closed: the pin comes
     // off and the login goes with it.
     void endSession();
-    void putHost(std::unique_ptr<play::HostPlay> host) { host_ = std::move(host); }
-    void putGuest(std::unique_ptr<play::GuestPlay> guest) { guest_ = std::move(guest); }
     // `HostWorld` refers to these.
     const std::string& hostWorldPath() const { return hostWorldPath_; }
-    const std::string& hostWorldName() const { return hostWorldName_; }
-    // **The host's Login has arrived**, which is when a guest has a world to
-    // enter. Polled by the frame loop after `pumpOnline`.
-    bool guestReady() const;
+    const std::string& hostWorldName() const { return lobby_.worldName(); }
+    // The host's Login has arrived, which is when a guest has a world to enter.
+    bool guestReady() const { return lobby_.guestReady(); }
 
     // **Once a frame, and only while there is a login to carry.** `Online`
     // costs nothing while it does not exist, which is the whole of single
@@ -468,10 +425,10 @@ public:
     void cancelEdit() { edit_ = Edit::None; }
 
     // What PlayWorld refers to.
-    const std::string& worldPath() const { return chosenPath_; }
-    const std::string& worldName() const { return chosenName_; }
-    bool creating() const { return creating_; }
-    const NewWorld& newWorld() const { return newWorld_; }
+    const std::string& worldPath() const { return worldMenu_.chosenPath(); }
+    const std::string& worldName() const { return worldMenu_.chosenName(); }
+    bool creating() const { return worldMenu_.creating(); }
+    const gui::NewWorld& newWorld() const { return worldMenu_.newWorld(); }
 
 private:
     enum class Overlay : u8 { None, Controllers, User, Pair, Connect };
@@ -497,26 +454,7 @@ private:
     int shownScroll() const { return overlay_ == Overlay::None ? scroll_ : overlayScroll_; }
 
     void pickSplash();
-    void renameSelected(const std::string& name);
-    struct Row {
-        int id = 0;
-        std::string name;
-        std::string value;  // empty: a plain button
-        bool enabled = true;
-        u8 group = 0;
-        bool dimValue = false;
-        // **This row shares its line with the next one**, left half and right
-        // half -- 3DAlpha's Host Game / Join Game pair. Two buttons that are
-        // one choice read as one choice; stacked, they read as the top of a
-        // list. The d-pad moves between the halves with left and right and
-        // steps over the pair with up and down, and a touch picks by which
-        // side of the line it landed on.
-        bool half = false;
-        // A world or pack from another version of the game: -1 older than this
-        // build (red dot), 1 newer (green dot), 0 none -- the same version, or
-        // nothing recorded. Drawn inside the right end of the button.
-        i8 versionMark = 0;
-    };
+    using Row = gui::MenuRow;
 
     void rows(Screen screen, std::vector<Row>* out) const;
 
@@ -585,20 +523,23 @@ private:
     std::vector<PreviewRow> previewRows() const;
     int previewCursor() const;
     void syncPreview();
-    settings::WorldSettings* target() const;
-    const std::string& targetDir() const;
     std::string explainRow(int id) const;
     std::string explainLong(int id) const;
     static bool stepsValue(int id);
     MenuResult activate(int id, int step);
+    // The world under `index` in the list, to be played or hosted.
+    MenuResult playWorldRow(usize index);
+    // The rows of core's world and server screens; false for any other.
+    bool pressWorld(int id, int step, MenuResult* out);
+    bool pressServer(int id, int step, MenuResult* out);
+    MenuResult askFor(Edit edit);
+    static void forgetEntry(void* self, const std::string& worldPath);
     void refreshWorlds();
     // The screens a session is arranged on, which keep its link alive.
     static bool arrangingSession(Screen screen)
     {
         return screen == Screen::Session || screen == Screen::SessionPlayers;
     }
-    void startOnline(bool hosting);
-    void stopOnline();
     void leaveSession();
     // The local session's half of `pumpOnline`: the scan, the network and the
     // lobby that runs over it.
@@ -609,15 +550,11 @@ private:
     std::string localStatusText() const;
     // **The internet answer to Import and Export**: World Settings' Export row
     // and `ImportWorld`'s Go button both land here. Export logs in and uploads
-    // the world under `selectedDir_`/`selectedName_`; import logs in and
+    // the world World Settings is open for; import logs in and
     // downloads whatever `importCode_` names, saving it as `importName_`. See
     // platform/switch/online_share.hpp.
     void startOnlineExport();
     void startOnlineImport();
-    // Once a frame, from `pumpOnline`: starts the job when the login lands,
-    // collects a worker that finished, and leaves once a cancel or a
-    // withdrawal has gone through.
-    void pumpOnlineShare();
     // Down, and back to World Settings (export) or the world list (a
     // finished import), or to `ImportWorld` (a failed one, so a mistyped code
     // is one press and one field away from a second try).
@@ -625,18 +562,8 @@ private:
     // What `kXferAction` and B both do on `Screen::Transfer`: withdraw a share
     // that is live, cancel one still running, or close a finished one.
     void handleTransferAction();
-    std::string profileStatusText() const;
-    std::string profileAccountText() const;
     std::string sessionStatusText() const;
     std::string sessionPeerText() const;
-    std::string transferStatusText() const;
-    std::string transferActionLabel() const;
-    // Whether `kXferAction` closes the screen outright rather than asking the
-    // worker to stop something first.
-    bool transferClosable() const;
-    void refreshServers();
-    // The working copy in `editing_` written back to the list and the card.
-    void commitServer();
     void refreshPacks();
     void refreshSkins();
     void refreshJars();
@@ -651,15 +578,12 @@ private:
     std::string handheldFpsLimitLabel() const;
     std::string skinLabel() const;
     void saveSettings();
-    // The settings of the world its two screens edit (`target`), and only from them: at
-    // any other time that is a copy of a file somebody else may have written since.
-    void saveWorld();
     void moveCursor(int delta, const std::vector<Row>& list);
     int rowAt(int x, int y, const std::vector<Row>& list, int width, int height) const;
     // The index of `cursor_` in `list`, or -1.
     int cursorIndex(const std::vector<Row>& list) const;
-    void layoutRows(const std::vector<Row>& list, int width, int height, int* top, int* pitch,
-                    int* gap, int* first, int* visible) const;
+    // Where this screen's rows start, and how far apart they are.
+    gui::RowGeometry rowGeometry(const std::vector<Row>& list, int height) const;
 
     play::debug::Options* debug_ = nullptr;
     play::debug::Command debugCommand_;
@@ -670,14 +594,6 @@ private:
     std::string savesDir_;
     settings::GameSettings* settings_ = nullptr;
     std::string settingsPath_;
-    // The world being played, owned by the caller...
-    settings::WorldSettings* live_ = nullptr;
-    std::string liveDir_, liveName_;
-    // ...and a world picked out of the list with X, read from its own file.
-    settings::WorldSettings selected_;
-    std::string selectedDir_, selectedName_;
-    // Which of the two the World Settings screen is editing.
-    bool editingLive_ = false;
 
     Players* players_ = nullptr;
     int editingProfile_ = 0;  // its number; 0 is a new one
@@ -705,15 +621,7 @@ private:
     // font to wrap the notices); `update` clamps against the value from the frame before.
     mutable int infoScrollMax_ = 0;
     int score_ = 0;
-    bool creating_ = false;
-    NewWorld newWorld_;
     Edit edit_ = Edit::None;
-    std::string chosenPath_, chosenName_;
-    // The shape the chosen world is in, read off the card when its screen was
-    // opened; Unknown when it was not (a new world, a world being played).
-    world::WorldFormat chosenFormat_ = world::WorldFormat::Unknown;
-    world::WorldFormat convertTarget_ = world::WorldFormat::Unknown;
-    world::format::ConvertEstimate convertEstimate_;
     // The version warning: which way, from what, the row to go back to, and the
     // button under the finger or the pointer.
     gui::VersionChange versionChange_ = gui::VersionChange::None;
@@ -721,21 +629,12 @@ private:
     int versionRow_ = 0, versionScroll_ = 0;
     gui::VersionAction versionHot_ = gui::VersionAction::None;
     gui::VersionAction versionPressed_ = gui::VersionAction::None;
-    void beginConvert();
-    // Measures the chosen world off the frame, for the World Settings row.
-    world::SizeScan sizeScan_;
-    std::vector<world::WorldEntry> worlds_;
-    std::vector<net::ServerEntry> servers_;
-    // The row `EditServer` is changing, -1 for one being added, and its
-    // working copy -- so Cancel really does cancel.
-    int editingServer_ = -1;
-    net::ServerEntry editing_;
+    // The worlds and the screens that make, change, convert and delete one.
+    gui::WorldMenu worldMenu_;
+    // The Java servers and the screen that edits one.
+    gui::ServerMenu serverMenu_;
     std::string joinHost_, joinName_;
     u16 joinPort_ = net::kDefaultPort;
-    // The Session screen: which end of it this console is, the code that was
-    // typed to get here, and whether the request has been made yet.
-    bool hostWanted_ = false;
-    std::string joinCode_;
     // Which of Host Game and Join opened the Local-or-Internet question.
     bool netHosting_ = false;
     // **The session is over local wireless**: the answer was Local, so the
@@ -747,41 +646,19 @@ private:
     std::unique_ptr<LocalLink> local_;
     // The scan `LocalJoin` started has been answered and the cursor moved to it.
     bool localAnswered_ = false;
-    bool sessionAsked_ = false;
     // **The world list, opened to choose what to host.** A world hosted between
     // consoles cannot open straight from the pick: it has to be registered with
     // the rendezvous server and the player shown the join code first, and none
     // of that can happen once a world is loading. So the pick lands in the
     // lobby instead. 3DAlpha's `pickingHost_`.
     bool pickingHost_ = false;
-    std::string hostWorldPath_, hostWorldName_;
-    std::unique_ptr<play::HostPlay> host_;
-    std::unique_ptr<play::GuestPlay> guest_;
-    // The guest's handshake has been started over the punched link.
-    bool guestJoined_ = false;
-    // Somebody outside this menu is holding a session over `online_`, so the
-    // login must not be let go however the screens move. See `takeHost`.
-    bool sessionLive_ = false;
-    // Empty until first asked for; see `username()`.
-    mutable std::string username_;
+    std::string hostWorldPath_;
     std::string chat_;
-    // **Null until the player asks for it.** Nothing in a single-player
-    // session constructs this, opens a socket or resolves a name.
-    std::unique_ptr<play::Online> online_;
-    std::string onlineMessage_;
-    // The last account the Profile screen saw, so the row still says who this
-    // console is after the socket has been let go.
-    std::string accountHandle_, accountLabel_;
+    // The login, the session arranged over it and a world on its way through the server.
+    // After `local_`, which its session may be borrowing.
+    play::OnlineLobby lobby_;
     std::string disconnectTitle_, disconnectDetail_;
     bool multiplayer_ = false;
-    // **A world on its way through AlphaComputer**, and everything the
-    // `Transfer` screen needs to draw it. Null except while one is running.
-    // `shareLeaving_` is the screen waiting for the worker to finish a cancel
-    // or a withdrawal before it goes; `shareError_` is a job that could not
-    // start at all. See platform/switch/online_share.hpp.
-    std::unique_ptr<play::OnlineShare> share_;
-    bool shareLeaving_ = false;
-    std::string shareError_;
     // What an incoming world will be called on this card, and the code that
     // names it -- both asked on `ImportWorld` before anything is connected.
     std::string importName_;

@@ -8,6 +8,7 @@
 #include "core/gui/player_doll.hpp"
 #include "core/item/use.hpp"
 #include "core/net/world_server.hpp"
+#include "core/play/view_state.hpp"
 #include "core/play/watch_play.hpp"
 #include "core/render/player_model.hpp"
 #include "core/texture/atlas_image.hpp"
@@ -44,14 +45,15 @@ bool PlayerView::init(const Shared& with, const std::vector<u8>& terrain,
                       const std::vector<u8>& items)
 {
     shared = &with;
-    hud = std::make_unique<Hud>();
-    container = std::make_unique<ContainerScreen>();
-    creative = std::make_unique<CreativeScreen>();
-    compass = std::make_unique<texture::CompassTexture>();
-    compassTile = texture::compassTile();
-    setCompassFace(items);
-    return hud->init(*shared->sheets, terrain, items) && container->init(terrain, items)
-           && creative->init(terrain, items);
+    hud = std::make_unique<gui::Hud>();
+    container = std::make_unique<gui::ContainerScreen>();
+    creative = std::make_unique<gui::CreativeScreen>();
+    compass = std::make_unique<texture::AnimatedCompass>();
+    compass->setFace(items);
+    constexpr int kMaxIconScale = 4;
+    return hud->init(&makeTexture, *shared->sheets, terrain, items, kMaxIconScale)
+           && container->init(&makeTexture, terrain, items)
+           && creative->init(&makeTexture, terrain, items);
 }
 
 void PlayerView::setSheets(const std::vector<u8>& terrain, const std::vector<u8>& items)
@@ -59,58 +61,28 @@ void PlayerView::setSheets(const std::vector<u8>& terrain, const std::vector<u8>
     hud->setSheets(terrain, items);
     container->setSheets(terrain, items);
     creative->setSheets(terrain, items);
-    setCompassFace(items);
-}
-
-void PlayerView::setCompassFace(const std::vector<u8>& items)
-{
-    // **The pack's own compass face**, which the needle is drawn over every
-    // tick -- so a pack that drew a compass keeps its face and gets a working
-    // needle on it. `setBase` also forces the next tick to report a change, so
-    // every consumer is handed the new pack's face rather than the old one's.
-    if (compassTile >= 0 && items.size() == texture::kAtlasBytes) {
-        u8 face[texture::kAtlasTilePixels * texture::kAtlasTilePixels * 4];
-        texture::readTile(items.data(), compassTile, face);
-        compass->setBase(face);
-    }
+    compass->setFace(items);
 }
 
 void PlayerView::animateCompass(int ticks, double x, double z, float yaw)
 {
-    // Stepped once per tick rather than once per frame, which is a stated
-    // deviation and not an oversight: the original's spring is driven from the
-    // render loop, so its needle settles three times faster on a 60 fps client
-    // than on a 20 fps one. core/texture/compass_fx.hpp has the reasoning; the
-    // visible effect is a needle that takes about half a second to settle.
-    // The loop runs every step even so -- the spring is a per-step thing, and
-    // skipping steps would make a console dropping frames lag one that is not.
-    //
-    // **And only when a texel moved**, which `tick` answers. The spring keeps
-    // converging long after the needle has stopped moving on a 16 x 16 tile,
-    // and pushing anyway would repaint the whole hotbar band twenty times a
-    // second for a picture already on the screen. The `|| moved` is after the
-    // call on purpose: every tick due has to be stepped, whatever the last
-    // one said.
-    if (ticks > 0 && compassTile >= 0 && world.streamer != nullptr) {
-        MC_SECTION("app.fxCompass");
-        const world::LevelData& level = world.streamer->level();
-        bool moved = false;
-        for (int i = 0; i < ticks; ++i) {
-            moved = compass->tick(level.spawnX, level.spawnZ, x, z, yaw) || moved;
-        }
-        if (moved) {
-            // **Four consumers, because the tile is read four ways**: a compass
-            // lying on the ground or held in the hand is a sprite the GPU
-            // samples out of the uploaded sheet, and the hotbar, the inventory
-            // and the palette rasterise their icons on the CPU out of their own
-            // copies. None of them reads another's.
-            shared->renderer->setView(view);
-            shared->renderer->setItemsTile(compassTile, compass->texels());
-            hud->setAnimatedItemsTile(compassTile, compass->texels());
-            container->setAnimatedItemsTile(compassTile, compass->texels());
-            creative->setAnimatedItemsTile(compassTile, compass->texels());
-        }
+    if (ticks <= 0 || world.streamer == nullptr) {
+        return;
     }
+    const world::LevelData& level = world.streamer->level();
+    if (!compass->tick(ticks, level.spawnX, level.spawnZ, x, z, yaw)) {
+        return;
+    }
+    // **Four consumers, because the tile is read four ways**: a compass
+    // lying on the ground or held in the hand is a sprite the GPU
+    // samples out of the uploaded sheet, and the hotbar, the inventory
+    // and the palette rasterise their icons on the CPU out of their own
+    // copies. None of them reads another's.
+    shared->renderer->setView(view);
+    shared->renderer->setItemsTile(compass->tile(), compass->texels());
+    hud->setAnimatedItemsTile(compass->tile(), compass->texels());
+    container->setAnimatedItemsTile(compass->tile(), compass->texels());
+    creative->setAnimatedItemsTile(compass->tile(), compass->texels());
 }
 
 play::GameInput PlayerView::gameInput(const PadStatus& pad) const
@@ -262,9 +234,9 @@ int PlayerView::hotbarTouch()
 
 // The pad as the container screen means it. A touch is taken once, on the frame
 // the finger lands -- the same edge `menuInput` takes.
-ContainerInput PlayerView::containerInput(const PadStatus& pad, float dt)
+gui::ContainerInput PlayerView::containerInput(const PadStatus& pad, float dt)
 {
-    ContainerInput in;
+    gui::ContainerInput in;
     // **B backs out of this screen as it backs out of every other one.** B is
     // also jump, so the screen takes the button while it is up -- see
     // `gameInput`; a back button that jumped on the way out would be worse
@@ -341,9 +313,9 @@ ContainerInput PlayerView::containerInput(const PadStatus& pad, float dt)
 // The pad as the palette means it. The shape is `containerInput`'s and the
 // once-a-frame touch edge is the same one; what differs is which button does
 // what, because the two screens do different things -- see creative.hpp.
-CreativeInput PlayerView::creativeInput(const PadStatus& pad, float dt)
+gui::CreativeInput PlayerView::creativeInput(const PadStatus& pad, float dt)
 {
-    CreativeInput in;
+    gui::CreativeInput in;
     const bool buttons = uiTakesButtons();
     in.fingerOnly = !buttons;
     const u32 trigger = buttons ? (pad.trigger & ~triggerTaken) : 0u;
@@ -503,66 +475,27 @@ void PlayerView::closeCreative()
     creative->close();
 }
 
-// **The workbench, the furnace and the chest.** The click that opens one lands
-// inside `Game::editBlocks` -- `blockActivated` reaching
-// `TickWorld::openContainer` -- which is halfway through a frame and in a class
-// that has no screen to open; `Game` parks the request and this acts on it. See
-// `Game::takeContainerRequest`.
-void PlayerView::openBlockContainer()
+// **What the click asked for, once there is something true to show.** Which screen, and
+// when a guest's may open, is `play::RemoteContainer`'s.
+void PlayerView::openAskedContainer()
 {
     if (game == nullptr || container == nullptr) {
         return;
     }
-    const play::ContainerRequest request = game->takeContainerRequest();
-    if (!request.open) {
-        return;
-    }
-    if (net != nullptr && request.kind != tick::TickWorld::ContainerKind::Workbench) {
-        // **Protocol 2 has no window packets at all**, so a chest's or a furnace's
-        // contents never reach this console by themselves. A host that is this
-        // port sends them on request (`packet::TileOpen`); anything else cannot
-        // open one, and says so rather than ignoring the click -- a right click
-        // that does nothing with no explanation is the worst kind of failure to
-        // report.
-        if (!net->extensionsAllowed()) {
-            chat.post(shared->gui->fontWidths(),
-                       "\xC2\xA7\x37" "Chests and furnaces need a newer protocol than this "
-                       "server speaks.");
-            return;
-        }
-        pendingTile = PendingTile{};
-        pendingTile.waiting = true;
-        pendingTile.request = request;
-        net->openTile(request.x, request.y, request.z);
-        return;
-    }
-    openBlockScreen(request);
-}
-
-// A guest's chest or furnace, once the host has answered -- or given up on it.
-void PlayerView::pumpPendingTile()
-{
-    if (!pendingTile.waiting || net == nullptr || game == nullptr) {
-        pendingTile.waiting = false;
-        return;
-    }
-    const play::ContainerRequest& request = pendingTile.request;
-    if (pendingTile.cart ? net->tileArrived(pendingTile.cartEntity, net::kCartTileY, 0)
-                          : net->tileArrived(request.x, request.y, request.z)) {
-        pendingTile.waiting = false;
-        if (pendingTile.cart) {
-            openCartScreen(pendingTile.cartId);
-        } else {
-            openBlockScreen(request);
-        }
-        return;
-    }
-    // Five seconds at sixty frames: a host that is not answering is not going to,
-    // and a click that silently did nothing is worse than a sentence.
-    if (++pendingTile.frames > 300 || net->takeTileClosed()) {
-        pendingTile.waiting = false;
-        net->closeTile();
-        chat.post(shared->gui->fontWidths(), "\xC2\xA7\x37" "The host did not open that.");
+    using Action = play::RemoteContainer::Action;
+    const play::RemoteContainer::Step step = remoteContainer.step(*game, net.get(), nowMillis());
+    switch (step.action) {
+    case Action::OpenBlock:
+        openBlockScreen(step.block);
+        break;
+    case Action::OpenCart:
+        openCartScreen(step.cart);
+        break;
+    case Action::Say:
+        chat.post(shared->gui->fontWidths(), std::string("\xC2\xA7\x37") + step.message);
+        break;
+    case Action::None:
+        break;
     }
 }
 
@@ -591,42 +524,7 @@ void PlayerView::openBlockScreen(const play::ContainerRequest& request)
 
 // **A chest minecart's 27 slots.** The same window a chest opens, on an entity
 // rather than a cell: `EntityMinecart` implements `IInventory` itself and
-// `player.displayGUIChest(minecart)` opens `GuiChest` on the cart. The click
-// lands in `Game::editBlocks`, which parks the cart's id for the same reason a
-// block's cell is parked -- see `Game::takeMinecartChestRequest`.
-void PlayerView::openMinecartChest()
-{
-    if (game == nullptr || container == nullptr) {
-        return;
-    }
-    const u32 cart = game->takeMinecartChestRequest();
-    if (cart == 0) {
-        return;
-    }
-    if (net != nullptr) {
-        // **The host's cart is asked for, as a chest is**, and opens once its
-        // slots have arrived -- see `net::kCartTileY`. Protocol 2 has no window
-        // packets at all, so against anything else the cart's contents never
-        // reach this console: the same limit a chest hits, said the same way.
-        const int index = game->minecarts().indexOfId(cart);
-        const i32 entity = index >= 0 ? game->minecarts()[index].entityId : 0;
-        if (!net->vehiclesShared() || entity == 0) {
-            chat.post(shared->gui->fontWidths(),
-                       "\xC2\xA7\x37" "Chest minecarts need a newer protocol than this "
-                       "server speaks.");
-            return;
-        }
-        pendingTile = PendingTile{};
-        pendingTile.waiting = true;
-        pendingTile.cart = true;
-        pendingTile.cartId = cart;
-        pendingTile.cartEntity = entity;
-        net->openTile(entity, net::kCartTileY, 0);
-        return;
-    }
-    openCartScreen(cart);
-}
-
+// `player.displayGUIChest(minecart)` opens `GuiChest` on the cart.
 void PlayerView::openCartScreen(u32 cart)
 {
     closeInventory();
@@ -785,10 +683,7 @@ void PlayerView::closeInventory()
     }
     second.setPage(BottomScreen::Page::Map);
     // The host stops watching what this screen was on.
-    if (net != nullptr
-        && (container->session().kind() == item::ScreenKind::Chest
-            || container->session().kind() == item::ScreenKind::Furnace
-            || container->session().kind() == item::ScreenKind::MinecartChest)) {
+    if (net != nullptr && play::hostKeeps(container->session().kind())) {
         net->closeTile();
     }
     // At most ten: the cursor and a workbench's 3 x 3 grid. The inventory's own 2 x 2
@@ -801,67 +696,12 @@ void PlayerView::closeInventory()
     }
 }
 
-// **What this frame looks like, as values**: everything `showView` draws the world
-// with that is not in the world itself. What a gamepad is sent, and what this
-// console draws from as well, so that the two cannot differ.
+// See core/play/view_state.hpp.
 void PlayerView::describeView(float partial, bool playing, bool paused,
                               net::ViewState* out) const
 {
-    net::ViewState& v = *out;
-    const tick::TickWorld* tick = world.streamer->worldTick();
-    const bool body = !game->spectating();
-    v.stampUs = u32(monotonicNanos() / 1000);
-    v.camera = game->viewCamera(partial);
-    v.self = net != nullptr ? net->selfEntityId() : 1;
-    v.thirdPerson = game->thirdPerson();
-    v.paused = paused;
-    v.worldTime = tick != nullptr ? tick->time() : world.streamer->level().time;
-    v.partial = partial;
-    v.fogMedium = u8(game->fogMedium());
-    v.fogBrightness = game->fogBrightness(partial);
-    game->feet(&v.feetX, &v.feetY, &v.feetZ);
-    if (body) {
-        // Between the ticks, where the body is drawn.
-        const entity::PlayerBody& b = game->body();
-        const double prevY = b.prevEyeY - (b.posY - b.y);
-        v.feetX = b.prevX + (b.x - b.prevX) * double(partial);
-        v.feetY = prevY + (b.y - prevY) * double(partial);
-        v.feetZ = b.prevZ + (b.z - b.prevZ) * double(partial);
-    }
-    if (v.thirdPerson && game->scene().self != nullptr) {
-        play::describeBody(*game->scene().self, partial, out);
-    }
-    // **What is in the hand.** Not an empty hand for a camera with no body, but no
-    // hand: an empty one draws the player's own arm.
-    v.handShown = body && !v.thirdPerson;
-    const render::HeldItemState& hand = game->hand();
-    v.handItem = i32(hand.item());
-    v.handEquipped = hand.equippedProgress(partial);
-    v.handSwing = hand.swingProgress(partial);
-    // What the hands are on: the box around the aimed block and the cracks of
-    // the one being dug, both from the tick world.
-    const entity::RayHit& aim = game->outlineAim();
-    // **An entity under the crosshair takes the block's place**, so there is no
-    // box: `objectMouseOver` is the entity, and `RenderGlobal.drawSelectionBox`
-    // only ever runs for a `TILE`. See `Game::entityAimed`.
-    v.selected = tick != nullptr && aim.hit && !game->entityAimed() && playing;
-    if (v.selected) {
-        v.selection = block::selectionBox(tick->blockAt(aim.x, aim.y, aim.z),
-                                          tick->dataAt(aim.x, aim.y, aim.z))
-                          .offset(double(aim.x), double(aim.y), double(aim.z));
-    }
-    const item::BlockBreaker& breaker = game->breaker();
-    v.crack = breaker.crackStage(partial);
-    v.crackX = breaker.x();
-    v.crackY = breaker.y();
-    v.crackZ = breaker.z();
-    // **The flames over the view** while the fire counter runs -- `ItemRenderer`'s method
-    // asks nothing else. Spectator has no body to be alight, and no head to put
-    // inside a block or under water.
-    v.burning = body && game->vitals().fire > 0;
-    v.insideTile = body ? game->insideBlockTile() : -1;
-    v.underwater = body && game->eyeInWater();
-    v.waterLight = v.underwater ? game->waterOverlayLight() : u8(0xFF);
+    play::describeView(*game, *world.streamer, net.get(), partial, playing, paused, out);
+    out->stampUs = u32(monotonicNanos() / 1000);
 }
 
 // **a1.1.2's `lo`**: `RenderPlayer` at (51, 75) of the window, thirty pixels to
@@ -964,16 +804,7 @@ void PlayerView::play(const PadStatus& pad, float dt, i64 tickCount, float parti
             // **And the host is told what the chest or furnace now holds**,
             // because on a guest its contents are the host's and this
             // console only mirrors them. Only a difference is sent.
-            const item::ContainerSession& session = container->session();
-            if (net != nullptr && game->screenWorld() != nullptr
-                && (session.kind() == item::ScreenKind::Chest
-                    || session.kind() == item::ScreenKind::Furnace)) {
-                net->sendTileEdits(*game->screenWorld(), session.x(), session.y(),
-                                    session.z());
-            } else if (net != nullptr
-                       && session.kind() == item::ScreenKind::MinecartChest) {
-                net->sendCartEdits(game->minecarts(), session.minecartChest());
-            }
+            play::sendContainerEdits(*game, net.get(), container->session());
         }
     } else if (!secondUp && (pad.trigger & PAD_BUTTON_X) != 0) {
         openInventory();
@@ -985,12 +816,8 @@ void PlayerView::play(const PadStatus& pad, float dt, i64 tickCount, float parti
     // ...and the screen a block clicked inside it asked for. After the
     // frame rather than inside it, so the press that opened the window
     // is not also the first press *in* it.
-    openBlockContainer();
-    pumpPendingTile();
-    // The same, for a chest minecart -- which has no cell to open on --
-    // and for a sign, which wants a keyboard rather than a window. Both
-    // for the same reason and in the same place.
-    openMinecartChest();
+    openAskedContainer();
+    // The same for a sign, which wants a keyboard rather than a window.
     editPlacedSign(pad);
 }
 
@@ -1117,7 +944,7 @@ net::UiKind PlayerView::secondKind() const
 // Which layout the overlay has, from the game as it stands.
 void PlayerView::buildHud(GuiDraw::List* out, i64 tickCount, float partial)
 {
-    HudState state;
+    gui::HudState state;
     // Survival's rows, and Survival's alone -- see `HudState::showVitals`.
     // The three fields below are still filled in, because a mode switched
     // from the pause menu must not have to wait a frame for them.
@@ -1205,7 +1032,7 @@ PlayerView::Screens PlayerView::buildScreens(i64 tickCount, float partial)
     // **The chat is drawn wherever the overlay is**, and while a container screen is up
     // too: a message that arrives while the player is in their inventory is the one
     // they most need to see.
-    drawChat(*shared->gui, &list, chat);
+    gui::drawChat(*shared->gui, &list, chat);
     int originX = 0, originY = 0;
     if (up.window) {
         containerOrigin(&originX, &originY);
@@ -1307,17 +1134,9 @@ void PlayerView::prepareDraw()
     // `EntityScene` and Renderer::prepareEntities.
     to.setScene(scene, camera.x, camera.y, camera.z, camera.yaw, shownPartial, camera.pitch);
     if (shown.handShown) {
-        // Lit at the cell the player is standing in -- `glColor4f(brightness,
-        // brightness, brightness, 1)`, which this pass expresses as a lightmap
-        // coordinate like everything else in the world. A hair above the feet,
-        // which between two ticks can be one below the floor they stand on.
-        u8 light = 0;
-        if (tick != nullptr) {
-            const i32 bx = MathHelper::floorDouble(shown.feetX);
-            const int by = int(MathHelper::floorDouble(shown.feetY + 0.01));
-            const i32 bz = MathHelper::floorDouble(shown.feetZ);
-            light = u8((tick->skyLightAt(bx, by, bz) << 4) | tick->blockLightAt(bx, by, bz));
-        }
+        // `glColor4f(brightness, brightness, brightness, 1)`, which this pass
+        // expresses as a lightmap coordinate like everything else in the world.
+        const u8 light = play::heldItemLight(tick, shown);
         to.setHeldItem(item::ItemId(shown.handItem), shown.handEquipped, shown.handSwing, light);
     } else {
         to.clearHeldItem();

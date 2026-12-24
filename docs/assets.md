@@ -220,7 +220,7 @@ what the console has been drawing.
 | `settings.ini` | `core/settings/settings_file.cpp` |
 | Skin listing | `core/texture/skin_list.cpp` |
 | Screens | `platform/cafe/menu.cpp` |
-| Upload | `platform/cafe/app.cpp` `applyPack`, over `renderer`, `gui_sheets` and `hud` |
+| Upload | `App::applyPack`, over `renderer` and core's `gui/gui_sheets` and `gui/hud` |
 
 There is no new third-party dependency. A PNG's `IDAT` stream is zlib-wrapped and a zip's entries are
 raw deflate, and `core/util/compress.hpp` already offered both framings for chunk files and Map Chunk
@@ -267,9 +267,9 @@ menus click with; everything else in the sound pool is indexed and counted but n
 nothing in the port can emit it yet — there is no block placement, no player body and no entities.
 `streaming/*.mus` is Mojang's own container — an Ogg Vorbis file behind a one-byte cipher keyed
 on its own file name — and a jukebox plays one straight out of the folder; see
-[audio-a1.1.2.md](audio-a1.1.2.md). A card with no `random/click.ogg` in either simply has silent
+[audio-a1.1.2.md](https://github.com/Grisu-FTP/AlphaCore/blob/main/docs/audio-a1.1.2.md). A card with no `random/click.ogg` in either simply has silent
 menus. See
-[audio-a1.1.2.md](audio-a1.1.2.md).
+[audio-a1.1.2.md](https://github.com/Grisu-FTP/AlphaCore/blob/main/docs/audio-a1.1.2.md).
 
 ## SD card layout
 
@@ -363,14 +363,14 @@ spend on it. A pack's grass tiles are whatever colour the pack made them.
 This changes in later versions, which is why the vertex keeps three colour bytes rather than folding
 face shade into one: Beta-era biome colouring turns the same `colorMultiplier` path on, and porting
 then means filling a field that already exists rather than changing the vertex format. See
-[porting-to-other-versions.md](porting-to-other-versions.md).
+[porting-to-other-versions.md](https://github.com/Grisu-FTP/AlphaCore/blob/main/docs/porting-to-other-versions.md).
 
 ## Fonts
 
 **The menu draws with the pack's `default.png` when the pack carries one**, and falls back to
 libctru's 8x8 console font (`data/fonts/`, zlib-licensed, embedded in the RPX) when it does not --
 there is no system font to borrow on this console. The rules are `core/texture/font.hpp`'s and the
-drawing is `platform/cafe/gui_draw.hpp`'s -- one quad per glyph, the pen advancing by the glyph's
+drawing is `core/gui/gui_draw.hpp`'s -- one quad per glyph, the pen advancing by the glyph's
 own width. **The fallback sheet's glyphs are aligned per glyph here**, not by core's shared margin:
 the console font centres each glyph in its cell, and the shared-margin rule keeps that a monospaced
 grid wide enough to overflow the menu's buttons.
@@ -431,10 +431,10 @@ See [licences.md](licences.md#where-the-notice-lives-in-a-shipped-binary--decide
 ### Provenance of the generated tables
 
 **This section is about how the repository was built, not about anything a player or the build
-does.** `data/a1.1.2/blocks.json` is checked in and `tools/configure.py` compiles it into the
+does.** `AlphaCore/data/a1.1.2/blocks.json` is checked in and `tools/configure.py` compiles it into the
 binary; neither `make` nor the game ever looks for a jar.
 
-That JSON was produced once by a maintainer. `tools/extract_blocks.py` disassembles a client jar
+That JSON was produced once by a maintainer. `AlphaCore/tools/extract_blocks.py` disassembles a client jar
 the maintainer already owns, with `javap`, and recovers the block table: ids, texture indices,
 hardness, blast resistance, emitted light, light opacity, render type, material grouping and
 material solidity. `--verify` re-checks the
@@ -450,7 +450,7 @@ face's colour by one of them — bottom, top, the two Z faces, the two X faces. 
 `src/core/mesh/vertex.hpp` with that derivation recorded next to them.
 
 **Per-face textures are interpreted, not read.** Every texture in the table now comes out of
-`tools/javap.py`, a small JVM interpreter that *runs* the block class instead of pattern matching
+`AlphaCore/tools/javap.py`, a small JVM interpreter that *runs* the block class instead of pattern matching
 it. Pattern matching could not answer either question that matters here: a block that sets its own
 texture in its own constructor (grass, logs, chests, doors) puts nothing in the static initialiser
 to match, and the dozen classes that give each side a different tile do it with a branch on the face

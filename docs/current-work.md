@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -8,11 +8,65 @@ Last verified: 2026-12-17. A compact handoff, not a substitute for inspecting th
 * Everything except console-to-console play is confirmed working on Switch and Switch 2 hardware
   (2026-12-07).
 * The core is the `AlphaCore/` submodule (`Grisu-FTP/AlphaCore`, public), shared with 3DAlpha and
-  AlphaU. This repository and AlphaU point at `bbdf8b5`; 3DAlpha is still on `f675350`, so it has
-  none of the core changes below, nor `3950380` (furnace flame after a reload, remote walkers
-  overshooting their stops).
+  AlphaU. All three point at `9cd5a52`.
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## Data, jar tools and behaviour docs moved to the core (2026-12-24)
+
+**The core half is AlphaCore `9cd5a52`; this repository's half came with the move to it.** `data/a1.1.2/`, the six maintainer tools (`extract_blocks.py`,
+`extract_ticks.java`, `genref.java`, `gen_selection.py`, `javap.py`, `nbtdiff.py`; run them from `AlphaCore/`) and 13 docs
+are the core's now. The manifest's `data` entry names the folder; the generated headers are the same as before.
+`configure.py` stops when that folder is missing. The three copies of each doc were merged, the newest statement kept
+where they differed. `tools/configure.py` stays here: its shared part is still copied in each port.
+
+## Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
+
+**The core half is AlphaCore `9cd5a52`; this repository's half came with the move to it.** The maintainer tried it on
+a Switch on 2026-12-24 and reported no problems; not every point below was named. Host tests pass, both NROs build.
+
+**The core pieces** (`AlphaCore/`, new): `play/entity_meshes`; `map/map_controls`, `map_rings` and `map_model`;
+`play/world_view` and `play/open_world` (opening, hosting, joining, closing); `preview/preview_reader` and `list_preview`;
+`gui/gui_draw`, `sheet`, `gui_sheets`, `hud`, `container_screen` and `creative_screen`; and of the menu `play/online_lobby`
+(login, session, world transfer), `gui/world_menu`, `gui/server_menu` and `gui/menu_rows`.
+What stays here: textures, buffers and draw calls, `gui_draw.*`, `menu_preview.*` and `map_screen.*` as thin subclasses or
+wrappers, and in the menu the controllers, profiles, pairing, local wireless, the version warning and the options.
+
+Changed on the way:
+
+* The vignette covers the border of the television too. The hotbar's pickup "pop" is no longer rounded to whole GUI pixels.
+* A list of 99 worlds or more: a world far down no longer acts as a row of Create World.
+* The measuring of a world's size stops when World Settings closes.
+
+To check: mobs, items, carts, paintings, TNT and particles, in split screen too; the map (pan, zoom, markers) on a gamepad;
+opening, creating, hosting, joining and leaving a world, and that mobs are saved with it; the HUD with a border; every
+container window, the palette; the inventory's figure and a gamepad's previews.
+In the menu: long lists, by pad, touch and mouse; the Controllers page opened over the world list (its rows and Back);
+the Local-or-Internet question; creating, renaming, converting and deleting a
+world (**a copy**); its settings from the list and from the pause menu; adding, changing and deleting a server; a join code,
+hosting over the internet and locally, a host that leaves; exporting and importing a world, and cancelling both.
+
+## Shared game logic moved to the core (2026-12-24)
+
+**The core half is AlphaCore `9cd5a52`; this repository's half came with the move to it.** The maintainer tried it on
+a Switch on 2026-12-24 and reported no problems; not every point below was named. Host tests pass, both NROs build.
+
+**The core pieces** (`AlphaCore/`, new): `play/remote_container` (a guest's chests, furnaces and carts; five seconds by the
+clock), `play/view_state` (`describeView`, `heldItemLight`), `play/session_pump`, `texture/animated_tiles`,
+`texture/pack_sheets`, `world/create_world`; `tick::TickTimer` has a cap to choose, `settings::chosenOr` and `volumeGain`.
+
+Changed on the way:
+
+* The death screen opens at once, as `physics-a1.1.2.md` says; the score is yellow; the flames over a burning view have
+  the original's 0.9 alpha.
+* A host whose session cannot be opened says so in the chat (it was cleared right after).
+* The light on a held item is read at the eye (`posY`) and not at the feet. **Not checked against the jar**: it rests on
+  what `entity/player_body.hpp` says `posY` is.
+
+To check: hosting that fails; dying, and that no button held at that moment respawns; burning; a held item in a dark
+spot; a guest opening a chest, furnace and chest cart, one the host has broken, and a host that is gone; changing the
+pack; creating a world.
+Also in split screen, dying and joining.
 
 ## Six bugs in the core (2026-12-24), not on hardware
 
@@ -289,7 +343,7 @@ libjpeg-turbo, and the screen was looked at as rendered on a PC. How it works: `
 
 **Uncommitted: in `AlphaCore/`, the same there in all three ports, and in AlphaComputer.** Host tests pass; not on
 hardware. Guests' places and packs are now kept in `<world>/alpha-guests.dat` (they used to be lost when the world
-closed), per account when the console is linked: [online-play.md](online-play.md), *A guest's save*.
+closed), per account when the console is linked: [online-play.md](https://github.com/Grisu-FTP/AlphaCore/blob/main/docs/online-play.md), *A guest's save*.
 
 * **Deploy AlphaComputer first.** It needs protocol 7; this build sends 8 (*Local profiles*).
 * To check on two consoles: both join unlinked, link both, and the newer pack is on both; unlink, and the older

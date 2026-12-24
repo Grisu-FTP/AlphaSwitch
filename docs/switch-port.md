@@ -5,7 +5,7 @@ the behaviour docs came over from AlphaU **unchanged in structure**; the work is
 layer, `src/platform/switch`, written against the same core interfaces `src/platform/cafe` used
 (AlphaU) and `src/platform/ctr` (3DAlpha). The old layers are not copied here. Since 2026-12-06
 `src/core`, `src/impl` and `tests/` are one repository shared by all three ports, the AlphaCore
-submodule at `AlphaCore/`.
+submodule at `AlphaCore/`; since 2026-12-24 it holds `data/a1.1.2/` and the behaviour docs too.
 
 ## Hardware, against the Wii U
 
@@ -28,7 +28,7 @@ submodule at `AlphaCore/`.
 | `gpu.*` (GX2 surfaces, WHB shader groups) | `gpu.*` | GL textures, a render target, programs, vertex stores; quads are two triangles from a shared index buffer |
 | `renderer.*` | same | the passes and the mesh building are untouched; state calls become `gfx::depth/cull/blend`, the alpha test is a `uAlphaRef` uniform |
 | `shaders/*.vert,frag` (CafeGLSL) | GLSL ES 3.00 | same maths; embedded as strings by CMake |
-| `gui_draw.*`, `hud.*`, `container.*`, `creative.*` | same | GUI batches go through `gfx::draw` |
+| `gui_draw.*` | same | the lists, HUD, containers and palette are core's (`gui/gui_draw`, `hud`, `container_screen`, `creative_screen`); the batches go through `gfx::draw` |
 | `menu.*`, `menu_second.cpp` | same | rows only on this console's screen; explanations and the world panorama are a Dual Screen gamepad's page |
 | `menu_preview.*` | same | used for the inventory's picture of the player and, on a Dual Screen gamepad, the world panorama, the skins and the pack scene; never on the television |
 | `bottom_screen.*`, `map_screen.*` | same | only on a paired Switch in Dual Screen; the map is drawn by that console |

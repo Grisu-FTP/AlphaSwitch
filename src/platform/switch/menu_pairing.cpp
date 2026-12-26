@@ -17,6 +17,8 @@
 #include "platform/switch/menu_palette.hpp"
 #include "platform/switch/paired_pads.hpp"
 
+#include <algorithm>
+
 namespace mc::nx {
 
 namespace {
@@ -249,6 +251,7 @@ void Menu::buildPairingText(GuiDraw& gui, GuiDraw::List* list) const
                             "On the other Switch: Controllers screen, then R.", kInkDim);
             gui.centredText(list, middle, foot - 24,
                             "Wi-Fi is off until every console has been disconnected.", kInkDim);
+            keepFoot(38);
         }
         return;
     }
@@ -276,6 +279,7 @@ void Menu::buildPairingText(GuiDraw& gui, GuiDraw::List* list) const
     if (drawNote(gui, list, line, colour)) {
         gui.centredText(list, middle, foot - 24,
                         "On the other Switch: Controllers screen, then L.", kInkDim);
+        keepFoot(28);
     }
 }
 
@@ -287,15 +291,21 @@ bool Menu::drawNote(GuiDraw& gui, GuiDraw::List* list, const std::string& text, 
         gui.centredText(list, list->width / 2, 26, text, colour);
         return true;
     }
+    drawFootNote(gui, list, text, list->width - 20, 5, colour);
+    return false;
+}
+
+void Menu::drawFootNote(GuiDraw& gui, GuiDraw::List* list, const std::string& text, int width,
+                        int maxLines, u32 colour) const
+{
     std::vector<std::string> lines;
-    gui.wrap(text, list->width - 20, &lines);
-    constexpr int kMaxLines = 5;
-    const int shown = int(lines.size()) < kMaxLines ? int(lines.size()) : kMaxLines;
+    gui.wrap(text, width, &lines);
+    const int shown = std::min(int(lines.size()), maxLines);
     for (int i = 0; i < shown; ++i) {
         gui.centredText(list, list->width / 2, list->height - 14 - (shown - 1 - i) * 10,
                         lines[usize(i)], colour);
     }
-    return false;
+    keepFoot(14 + (shown - 1) * 10 + 4);
 }
 
 }  // namespace mc::nx

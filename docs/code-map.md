@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 400 modules, 181,674 lines.**
+**26 directories, 400 modules, 181,750 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -71,7 +71,7 @@ weight is, not what is important.
 | `particle.{hpp,cpp}` | 1102 | **Every particle a1.1.2 has**, as one pool. |
 | `path_finder.{hpp,cpp}` | 638 | **How a mob decides where to put its feet** -- `PathFinder` (PathFinder), `bl` (PathEntity) and `a` (PathPoint), transcribed. a1.1.2's `EntityCreature.updatePlayerActionState` does not walk towards a point; it asks the world for a *path* to one and then follows it a node at a time. |
 | `persistence.{hpp,cpp}` | 1329 | A snapshot of the session's persistent entity pools, saved as the namespaced level.dat extension `3DAlphaEntities`. |
-| `player_body.{hpp,cpp}` | 1404 | The player's body: a 0.6 x 1.8 box that falls, walks, steps up and refuses to go through things. |
+| `player_body.{hpp,cpp}` | 1411 | The player's body: a 0.6 x 1.8 box that falls, walks, steps up and refuses to go through things. |
 | `player_vitals.{hpp,cpp}` | 708 | The player's health, and every rule in a1.1.2 that spends it or gives it back: `EntityLiving` (EntityLiving) and `EntityPlayer` (EntityPlayer)'s counters, the damage entry point, fall damage, fire, lava, the void, suffocation, drowning, Peaceful's regeneration and death. |
 | `primed_tnt.{hpp,cpp}` | 523 | **`EntityTNTPrimed` -- EntityTNTPrimed**, the thing TNT becomes between being lit and going off, and the last piece of TNT this port was missing. |
 | `ray_trace.{hpp,cpp}` | 546 | What the crosshair is pointing at: a1.1.2's `World.rayTraceBlocks`, which walks the ray block by block and asks each one to intersect itself. |
@@ -104,7 +104,7 @@ weight is, not what is important.
 | `hud.{hpp,cpp}` | 380 | The in-game overlay on the TV and the GamePad: a1.1.2's GuiIngame (`GuiIngame`) with its hotbar back at the bottom of the screen it belongs to. |
 | `item_icon.{hpp,cpp}` | 707 | What one item looks like in a slot: a flat sprite for most things, and a **cube seen from the corner** for anything that is a plain block. |
 | `menu_palette.hpp` | 26 | The menus' colours: 3DAlpha's palette, ours and not Mojang's. |
-| `menu_rows.{hpp,cpp}` | 368 | A menu screen as a column of rows: which of them fit, which one is under a finger, where the cursor goes, and how they are drawn. |
+| `menu_rows.{hpp,cpp}` | 389 | A menu screen as a column of rows: which of them fit, which one is under a finger, where the cursor goes, and how they are drawn. |
 | `overlay_effects.{hpp,cpp}` | 73 | The two moving parts of `GuiIngame`'s overlay that are arithmetic rather than drawing: how dark the vignette is this frame, and how far a picked-up stack's icon has popped. |
 | `pad_panel.{hpp,cpp}` | 192 | **What a console that is a gamepad shows of its own**: two small buttons in the corners over the other console's GUI, and, while there is nothing of it to show, a screen that can be left without anybody being Player 1. |
 | `paint.{hpp,cpp}` | 461 | Drawing into a software framebuffer: the bottom screen's UI, and the arrow that marks a player on the map. |
@@ -123,7 +123,7 @@ weight is, not what is important.
 | `text.{hpp,cpp}` | 157 | **Text in a pack's font, drawn into a software surface**: the tooltips on the bottom screen under the menu's settings lists. |
 | `version_dot.hpp` | 48 | **The dot on a world or a pack from another version of the game**: red for an older one, green for a newer one, as pixels for a port to draw with its own rectangles. |
 | `version_warning.{hpp,cpp}` | 292 | **The question before a world from another version of the game is opened**: what it says, where its lines and buttons go, and what each button is. |
-| `world_menu.{hpp,cpp}` | 775 | The worlds of a menu: the list on the card, the one being made, the one whose settings are open, and renaming, converting and deleting it. |
+| `world_menu.{hpp,cpp}` | 788 | The worlds of a menu: the list on the card, the one being made, the one whose settings are open, and renaming, converting and deleting it. |
 
 ## `AlphaCore/src/core/io/` -- Filesystem abstraction
 
@@ -517,9 +517,9 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 233 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4206 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4231 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 384 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
-| `menu_pairing.cpp` | 301 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
+| `menu_pairing.cpp` | 311 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 11 | The menus' colours, for the files they are spread over: core/gui/menu_palette.hpp. |
 | `menu_preview.{hpp,cpp}` | 456 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `menu_profiles.cpp` | 216 | The Local Profiles screens, off Options: the names there are for the players beside the first in a split screen, one of them, and the question before it is deleted. |

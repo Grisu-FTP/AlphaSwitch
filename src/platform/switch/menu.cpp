@@ -21,6 +21,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace mc::nx {
 
@@ -48,6 +49,8 @@ constexpr bool tightPause(int height, int rows)
 {
     return height < 104 + rows * (kMenuButtonHeight + 6);
 }
+// A message on the pause menu, between its heading and the world's name.
+constexpr int kPauseNoteY = 43;
 // The game-over screen's buttons stay clear of the score above them.
 constexpr int kGameOverRowsTop = 86;
 constexpr int kGroupGap = 8;
@@ -825,7 +828,8 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         break;
 
     case Screen::ConfirmConvert:
-        button(kConvertYes, "Convert");
+        // On one line: what they are about needs the height.
+        out->push_back(Row{kConvertYes, "Convert", std::string(), true, 0, false, true});
         button(kConvertNo, "Cancel");
         break;
 
@@ -2525,10 +2529,20 @@ gui::RowGeometry Menu::rowGeometry(const std::vector<Row>& list, int height) con
            : shown() == Screen::GameOver
                ? std::max(kGameOverRowsTop, height / 2 - int(list.size()) * at.pitch / 2)
            : shown() == Screen::Disconnected ? height - 56
+           : shown() == Screen::ConfirmConvert
+               ? gui::WorldMenu::convertLayout(height).buttons
            : shown() == Screen::Transfer   ? height - kTransferFoot
            : buttons                       ? height / 2 - int(list.size()) * at.pitch / 2
                                            : kRowsTop;
+    at.foot = rowFoot_;
     return at;
+}
+
+int Menu::pauseRows() const
+{
+    std::vector<Row> buttons;
+    rows(Screen::Pause, &buttons);
+    return int(buttons.size());
 }
 
 int Menu::rowAt(int x, int y, const std::vector<Row>& list, int width, int height) const
@@ -2551,6 +2565,13 @@ void Menu::moveCursor(int delta, const std::vector<Row>& list)
 MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int originX,
                         int originY)
 {
+    // Text at the foot takes room from the rows, and the cursor may be on one of those.
+    const int foot = std::exchange(drawnFoot_, gui::kRowsFoot);
+    if (std::exchange(rowFoot_, foot) < foot) {
+        std::vector<Row> shortened;
+        rows(shown(), &shortened);
+        gui::scrollToRow(shortened, rowGeometry(shortened, h), h, shownCursor(), &shownScroll());
+    }
     if (input.controllers && controllersOffered()) {
         playClick();
         openControllers();
@@ -3005,9 +3026,7 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         gui.centredText(list, w / 2, 16, "Spawn Mob", kInk);
         break;
     case Screen::Pause: {
-        std::vector<Row> buttons;
-        rows(Screen::Pause, &buttons);
-        const bool tight = tightPause(h, int(buttons.size()));
+        const bool tight = tightPause(h, pauseRows());
         gui.centredText(list, w / 2, tight ? 8 : 30, "Game menu", kInk);
         gui.clippedText(list, 40, tight ? 19 : 56, worldMenu_.liveName(), w - 80, kInkDim);
         if (multiplayer_) {
@@ -3099,22 +3118,18 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         //
         // So a long one wraps and goes to the foot, which is the only place
         // with room for three lines -- 3DAlpha puts its message there for the
-        // same reason. The rows are untouched either way, so nothing moves
-        // under the player.
-        if (gui.textWidth(note) <= w - 40) {
-            gui.centredText(list, w / 2, 26, note, kInkWarn);
+        // same reason. The rows end above it (`rowFoot_`).
+        //
+        // The pause menu's heading is where that line would be: under it where
+        // there is a gap, and at the foot where the headings are close together.
+        const bool paused = shown() == Screen::Pause;
+        const bool lineFree = !paused || !tightPause(h, pauseRows());
+        if (lineFree && gui.textWidth(note) <= w - 40) {
+            gui.centredText(list, w / 2, paused ? kPauseNoteY : 26, note, kInkWarn);
         } else {
-            std::vector<std::string> lines;
-            gui.wrap(note, w, &lines);
             // Four lines is what the foot holds; a refusal longer than that
             // has said its piece by then, and the whole of it is in the log.
-            constexpr int kMaxNoteLines = 4;
-            const int shown = int(lines.size()) < kMaxNoteLines ? int(lines.size())
-                                                                : kMaxNoteLines;
-            const int top = h - 14 - (shown - 1) * 10;
-            for (int i = 0; i < shown; ++i) {
-                gui.centredText(list, w / 2, top + i * 10, lines[usize(i)], kInkWarn);
-            }
+            drawFootNote(gui, list, note, w, 4, kInkWarn);
         }
     }
 

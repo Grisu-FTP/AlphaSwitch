@@ -61,6 +61,7 @@
 #include "platform/switch/menu_preview.hpp"
 #include "platform/switch/players.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -514,6 +515,11 @@ private:
     void buildPairingText(GuiDraw& gui, GuiDraw::List* list) const;
     // False when it was too long for the line under the heading and took the foot.
     bool drawNote(GuiDraw& gui, GuiDraw::List* list, const std::string& text, u32 colour) const;
+    // Wrapped at the foot of the screen, with the rows kept above it.
+    void drawFootNote(GuiDraw& gui, GuiDraw::List* list, const std::string& text, int width,
+                      int maxLines, u32 colour) const;
+    void keepFoot(int room) const { drawnFoot_ = std::max(drawnFoot_, room); }
+    int pauseRows() const;
     // **Consoles are paired, so there is no internet**: the rows that need it
     // are off.
     bool padsHoldRadio() const;
@@ -652,6 +658,10 @@ private:
     int scroll_ = 0;
     // The list size `build` last drew into, which is what the cursor must scroll against.
     mutable int listWidth_ = 427, listHeight_ = 240;
+    // The room the rows leave at the foot, and what the text drawn there this frame
+    // asks for: `update` hands one to the other, so that drawing and touch agree.
+    int rowFoot_ = gui::kRowsFoot;
+    mutable int drawnFoot_ = gui::kRowsFoot;
     int infoScroll_ = 0;
     // The last line the Info screen can scroll to, which only `build` can count (it needs the
     // font to wrap the notices); `update` clamps against the value from the frame before.

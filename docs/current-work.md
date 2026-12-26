@@ -12,6 +12,21 @@ Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting th
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
 
+## Sneaking on a ladder, camera behind a window (2026-12-25), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Sneaking stops the slide down a ladder (`PlayerBody::tick`, all three
+ports once they move their core). The left stick click no longer changes the camera while a window has the buttons.
+
+## Menus whose text ran over their buttons (2026-12-25), not on hardware
+
+**Uncommitted, here, in `AlphaCore/` and in AlphaU** (`gui/menu_rows`: `RowGeometry::foot`, `scrollToRow`, a name without a value is clipped to its button;
+a list opened on a paired line no longer hides its last row; `gui/world_menu`: `convertLayout`).
+Convert World has its two buttons on one line under its text. A message or hint at the foot shortens the list above it.
+On the pause menu a message goes under the heading, or to the foot where that is tight.
+
+* To check: Convert World handheld, docked and at 150 % GUI scale, by pad and by touch; a refused login on Profile; a
+  pack with a very long name.
+
 ## Export and Import World ask Local or Internet (2026-12-24), not on hardware
 
 **Uncommitted, here and in `AlphaCore/`** (`play/local_transfer`, new; `gui/menu_rows`: a value uses the room a short

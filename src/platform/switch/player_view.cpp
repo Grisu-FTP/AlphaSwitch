@@ -194,10 +194,10 @@ play::GameInput PlayerView::gameInput(const PadStatus& pad) const
         input.ascend = false;
         input.descend = false;
         input.fast = false;
-        // The sneak toggle too: the stick click is not the screen's, and a
-        // crouch latched behind a window is not one the player chose.
+        // The stick clicks too: they are not the screen's, and a crouch or a
+        // camera changed behind a window is not one the player chose.
         input.sneakPressed = false;
-        input.viewPressed = input.viewPressed && !secondUp;
+        input.viewPressed = false;
     }
     // ...and for as long as the B that closed one is still down. See
     // `jumpLocked`.

@@ -402,6 +402,7 @@ void Menu::open(Screen screen)
     screen_ = screen;
     scroll_ = 0;
     infoScroll_ = 0;
+    infoLines_.clear();
     previewRowsDirty_ = true;
     if (screen == Screen::Title) {
         pickSplash();
@@ -2608,6 +2609,7 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
     if (shown() == Screen::Info) {
         // The notices scroll rather than move a cursor.
         infoScroll_ += (input.down ? 1 : 0) - (input.up ? 1 : 0);
+        infoScroll_ += ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * infoPage_;
         infoScroll_ = infoScroll_ > infoScrollMax_ ? infoScrollMax_ : infoScroll_;
         infoScroll_ = infoScroll_ < 0 ? 0 : infoScroll_;
         if (input.back || input.accept) {
@@ -3056,21 +3058,32 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
     }
 
     if (shown() == Screen::Info) {
-        // The licences, scrolled a line at a time.
-        std::vector<std::string> lines;
+        // The licences, scrolled a line or a page at a time. The notices are some
+        // thousand lines, so they are wrapped once and kept until the screen is
+        // opened again or its width changes.
         const int wrapWidth = w - 40;
-        gui.wrap(std::string(kAppName) + " " + about::kVersion + "\n\n" + about::kDisclaimer + "\n\n"
-                     + about::kLicence,
-                 wrapWidth, &lines);
-        for (const about::Credit& credit : about::credits()) {
+        std::vector<std::string>& lines = infoLines_;
+        if (lines.empty() || infoWrapWidth_ != wrapWidth) {
+            infoWrapWidth_ = wrapWidth;
+            gui.wrap(std::string(kAppName) + " " + about::kVersion + "\n\n" + about::kDisclaimer
+                         + "\n\n" + about::kLicence,
+                     wrapWidth, &lines);
             std::vector<std::string> block;
-            gui.wrap(std::string("\xC2\xA7\x66") + credit.who + "\xC2\xA7\x37 -- " + credit.what
-                         + (credit.licence != nullptr ? std::string(" (") + credit.licence + ")"
-                                                      : std::string()),
-                     wrapWidth, &block);
-            lines.push_back("");
-            for (std::string& line : block) {
-                lines.push_back(std::move(line));
+            const auto append = [&](const std::string& text) {
+                gui.wrap(text, wrapWidth, &block);
+                lines.push_back("");
+                for (std::string& line : block) {
+                    lines.push_back(std::move(line));
+                }
+            };
+            for (const about::Credit& credit : about::credits()) {
+                append(std::string("\xC2\xA7\x66") + credit.who + "\xC2\xA7\x37 -- " + credit.what
+                       + (credit.licence != nullptr ? std::string(" (") + credit.licence + ")"
+                                                    : std::string()));
+            }
+            append("\xC2\xA7\x65Notices");
+            for (const char* notice : about::notices()) {
+                append(notice);
             }
         }
         // Scrolling stops with the last line at the foot of the page, not
@@ -3078,11 +3091,12 @@ void Menu::build(GuiDraw& gui, GuiDraw::List* list, const GuiSheets& sheets, boo
         const int perPage = (h - 40) / 10;
         const int maxScroll = int(lines.size()) > perPage ? int(lines.size()) - perPage : 0;
         infoScrollMax_ = maxScroll;
+        infoPage_ = perPage > 1 ? perPage - 1 : 1;
         const int first = infoScroll_ > maxScroll ? maxScroll : infoScroll_;
         for (int i = 0; i < perPage && first + i < int(lines.size()); ++i) {
             gui.text(list, 20, 20 + i * 10, lines[usize(first + i)], kInk);
         }
-        gui.centredText(list, w / 2, h - 12, "B: back", kInkDim);
+        gui.centredText(list, w / 2, h - 12, "Left and right: a page   B: back", kInkDim);
         return;
     }
 

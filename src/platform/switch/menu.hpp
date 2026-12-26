@@ -666,6 +666,10 @@ private:
     // The last line the Info screen can scroll to, which only `build` can count (it needs the
     // font to wrap the notices); `update` clamps against the value from the frame before.
     mutable int infoScrollMax_ = 0;
+    // Its text, wrapped to `infoWrapWidth_`, and the lines a page turn moves by.
+    mutable std::vector<std::string> infoLines_;
+    mutable int infoWrapWidth_ = 0;
+    mutable int infoPage_ = 1;
     int score_ = 0;
     Edit edit_ = Edit::None;
     // The version warning: which way, from what, the row to go back to, and the

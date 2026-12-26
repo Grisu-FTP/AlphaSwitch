@@ -1,7 +1,7 @@
 // The credits and the notices themselves. See about.hpp for why they live in
 // the binary, and docs/licences.md for the same list in prose.
 //
-// **Every notice below is transcribed from the licence file the installed
+// **Most notices are transcribed from the licence file the installed
 // package actually ships**, not from memory and not from the upstream website:
 //
 //   $DEVKITPRO/portlibs/3ds/licenses/3ds-zlib/LICENSE
@@ -15,6 +15,9 @@
 // rather than the 2002-2020 range the doc claimed. A notice that is nearly the
 // text is not the text.
 //
+// newlib, Mesa and libdrm_nouveau install no licence file, so theirs come from
+// their own sources: see newlib_notice.hpp and graphics_notice.hpp.
+//
 // **Nothing here is wrapped by hand.** The bottom screen's font comes off
 // whichever texture pack is loaded, so its character widths are not known until
 // a pack is, and a line broken to fit the built-in font would break badly under
@@ -23,6 +26,9 @@
 // `texture::wrapText`, which measures the font that is actually on screen.
 
 #include "platform/port/about.hpp"
+
+#include "platform/port/graphics_notice.hpp"
+#include "platform/port/newlib_notice.hpp"
 
 namespace mc::about {
 
@@ -54,26 +60,33 @@ constexpr Credit kCredits[] = {
     // courtesy: the text was checked against upstream's own README.
     {"the libctru contributors",
      "the console font drawn when no texture pack supplies a1.1.2's own", "zlib licence"},
+    {"the newlib contributors",
+     "newlib, the C library underneath all of it. This product includes software developed by the "
+     "University of California, Berkeley and its contributors",
+     "BSD and other notices"},
+    // The two consoles have a system library and a graphics stack each. The host
+    // build has neither and is given to nobody: it carries the Switch's, so that
+    // the tests cover them.
+#ifdef __SWITCH2__
+    {"the libounce and libnx contributors",
+     "libounce, the library every Switch 2 homebrew runs on, made from libnx", "ISC licence"},
+    {"Microsoft Corporation and Daan Leijen", "mimalloc, the memory allocator inside libounce",
+     "MIT licence"},
+    {"the OunceVK, Mesa and Rust projects",
+     "OunceVK, which is Mesa's NVK and Zink drivers on the Switch 2 and draws this port's pictures "
+     "through OpenGL ES, and the Rust standard library inside it",
+     "MIT and BSD licences"},
+#else
     {"the libnx contributors", "libnx, the library every Switch homebrew runs on",
      "ISC licence"},
+    {"the Mesa and nouveau projects",
+     "Mesa, its nouveau driver and libdrm_nouveau, which draw this port's pictures through OpenGL "
+     "ES",
+     "MIT and BSD licences"},
+#endif
 
-    // **A courtesy credit and not a notice, deliberately.** libctru and citro3d
-    // are linked into this binary and their licence very probably does ask for
-    // one -- but no licence file ships in the devkitPro install
-    // (`$DEVKITPRO/licenses` covers the tools, not the libraries), so there is
-    // nothing here to transcribe. Inventing the text would be worse than owing
-    // it: a notice that misquotes the licence it satisfies satisfies nothing.
-    // Tracked as an open item in docs/licences.md, to be settled from upstream
-    // before a release.
     {"devkitPro",
      "devkitA64 -- the toolchain this is built with", nullptr},
-    // Courtesy only: Mesa is MIT-licensed and the notice belongs here, but no
-    // copy of its licence ships in the devkitPro install to transcribe from, and
-    // a notice that misquotes its licence satisfies nothing. Open in
-    // docs/licences.md, as the devkitPro libraries were for the 3DS.
-    {"the Mesa project",
-     "Mesa and its nouveau driver, which draw this port's pictures through OpenGL ES",
-     nullptr},
     {"the AlphaU contributors",
      "AlphaU, the Wii U port this one is derived from -- the platform layer is its", nullptr},
     {"the 3DAlpha contributors",
@@ -135,11 +148,17 @@ constexpr const char* kNotices[] = {
     "as being the original software.\n"
     "3. This notice may not be removed or altered from any source distribution.",
 
-    // libnx, copied word for word from the COPYING that ships in devkitPro's
-    // switch-tools package (`$DEVKITPRO/licenses/switch-tools/COPYING`), which is
-    // the libnx authors' own licence text.
+    kNewlibNotice,
+
+    // libnx's LICENSE.md and libounce's, which libounce installs side by side in
+    // `$DEVKITPRO/libounce/licenses`. The two ask in the same words.
+#ifdef __SWITCH2__
+    "libounce and libnx\n"
+    "Copyright (c) 2026 libounce contributors\n"
+#else
     "libnx\n"
-    "Copyright 2017 libnx Authors\n"
+#endif
+    "Copyright 2017-2018 libnx Authors\n"
     "\n"
     "Permission to use, copy, modify, and/or distribute this software for any purpose with or "
     "without fee is hereby granted, provided that the above copyright notice and this "
@@ -151,6 +170,31 @@ constexpr const char* kNotices[] = {
     "DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN "
     "AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN "
     "CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.",
+
+#ifdef __SWITCH2__
+    // `$DEVKITPRO/libounce/licenses/mimalloc-MIT.txt`.
+    "mimalloc\n"
+    "Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen\n"
+    "\n"
+    "Permission is hereby granted, free of charge, to any person obtaining a copy of this "
+    "software and associated documentation files (the \"Software\"), to deal in the Software "
+    "without restriction, including without limitation the rights to use, copy, modify, "
+    "merge, publish, distribute, sublicense, and/or sell copies of the Software, and to "
+    "permit persons to whom the Software is furnished to do so, subject to the following "
+    "conditions:\n"
+    "\n"
+    "The above copyright notice and this permission notice shall be included in all copies "
+    "or substantial portions of the Software.\n"
+    "\n"
+    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, "
+    "INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A "
+    "PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT "
+    "HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF "
+    "CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR "
+    "THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+#endif
+
+    kGraphicsNotice,
 
     "fdlibm\n"
     "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.\n"
@@ -221,6 +265,19 @@ constexpr const char* kNotices[] = {
     "SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
 #endif
 };
+
+// tests/about_test.cpp checks this too, but only on the host, which sees neither
+// console's own half of the lists.
+constexpr usize licensedCredits()
+{
+    usize count = 0;
+    for (const Credit& credit : kCredits) {
+        count += credit.licence != nullptr ? 1 : 0;
+    }
+    return count;
+}
+static_assert(licensedCredits() == sizeof(kNotices) / sizeof(kNotices[0]),
+              "every credit that names a licence has its notice, and no other");
 
 }  // namespace
 

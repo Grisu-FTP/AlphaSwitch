@@ -58,62 +58,63 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `docs/current-work.md`
 
-571 lines, ~9,973 tokens.
+579 lines, ~10,095 tokens.
 
 - **6-14** State
-- **15-19** Sneaking on a ladder, camera behind a window (2026-12-25), not on hardware
-- **20-29** Menus whose text ran over their buttons (2026-12-25), not on hardware
-- **30-40** Export and Import World ask Local or Internet (2026-12-24), not on hardware
-- **41-51** Sounds and particles against the jar (2026-12-24), not on hardware
-- **52-59** Chunks missing behind a neighbour's water (2026-12-24), tested
-- **60-67** Data, jar tools and behaviour docs moved to the core (2026-12-24)
-- **68-93** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
-- **94-115** Shared game logic moved to the core (2026-12-24)
-- **116-129** Six bugs in the core (2026-12-24), not on hardware
-- **130-137** Skins and pack preview on a gamepad (2026-12-23), not on hardware
-- **138-146** The host's pack on a gamepad (2026-12-23), not on hardware
-- **147-161** Seven bugs found by reading (2026-12-20), not on hardware
-- **162-181** Guests play by the host's rules (2026-12-20), not on hardware
-- **182-188** Buttons from the pack (2026-12-20), not on hardware
-- **189-194** Picking an item up with a container window open (2026-12-20), not on hardware
-- **195-200** Throwing from a container window (2026-12-20), not on hardware
-- **201-206** World Settings in a new world (2026-12-17), not on hardware
-- **207-219** Split screen and map speed (2026-12-17), not on hardware
-- **220-232** The version warning (2026-12-17), not on hardware
-- **233-250** Local profiles (2026-12-17), not on hardware
-- **251-290** Split screen (2026-12-16), not on hardware
-- **291-301** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **302-308** The hand slot in the palette (2026-12-16), not on hardware
-- **309-314** Sun, moon and stars (2026-12-16), not on hardware
-- **315-364** Switches as gamepads (2026-12-13), being tried on hardware
-- **365-386** The Controllers screen (2026-12-13), not on hardware
-- **387-396** A guest's save follows their account (2026-12-12)
-- **397-408** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **409-425** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **426-434** AlphaCore `8d1862f`, not run on hardware
-- **435-453** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **454-464** Debug Menu commands (2026-12-10), not on hardware
-- **465-471** Creative reach and tower (2026-12-10), not on hardware
-- **472-483** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **484-509** Controls screen and the mouse (2026-12-11)
-- **510-527** Local multiplayer over LDN (2026-12-11)
-- **528-535** Title override and the per-user files (2026-12-11), not on hardware
-- **536-557** Not checked on hardware: console-to-console play
-- **558-571** Not done
+- **15-22** Notices on the Info screen (2026-12-26), not on hardware
+- **23-27** Sneaking on a ladder, camera behind a window (2026-12-25), not on hardware
+- **28-37** Menus whose text ran over their buttons (2026-12-25), not on hardware
+- **38-48** Export and Import World ask Local or Internet (2026-12-24), not on hardware
+- **49-59** Sounds and particles against the jar (2026-12-24), not on hardware
+- **60-67** Chunks missing behind a neighbour's water (2026-12-24), tested
+- **68-75** Data, jar tools and behaviour docs moved to the core (2026-12-24)
+- **76-101** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
+- **102-123** Shared game logic moved to the core (2026-12-24)
+- **124-137** Six bugs in the core (2026-12-24), not on hardware
+- **138-145** Skins and pack preview on a gamepad (2026-12-23), not on hardware
+- **146-154** The host's pack on a gamepad (2026-12-23), not on hardware
+- **155-169** Seven bugs found by reading (2026-12-20), not on hardware
+- **170-189** Guests play by the host's rules (2026-12-20), not on hardware
+- **190-196** Buttons from the pack (2026-12-20), not on hardware
+- **197-202** Picking an item up with a container window open (2026-12-20), not on hardware
+- **203-208** Throwing from a container window (2026-12-20), not on hardware
+- **209-214** World Settings in a new world (2026-12-17), not on hardware
+- **215-227** Split screen and map speed (2026-12-17), not on hardware
+- **228-240** The version warning (2026-12-17), not on hardware
+- **241-258** Local profiles (2026-12-17), not on hardware
+- **259-298** Split screen (2026-12-16), not on hardware
+- **299-309** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **310-316** The hand slot in the palette (2026-12-16), not on hardware
+- **317-322** Sun, moon and stars (2026-12-16), not on hardware
+- **323-372** Switches as gamepads (2026-12-13), being tried on hardware
+- **373-394** The Controllers screen (2026-12-13), not on hardware
+- **395-404** A guest's save follows their account (2026-12-12)
+- **405-416** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **417-433** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **434-442** AlphaCore `8d1862f`, not run on hardware
+- **443-461** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **462-472** Debug Menu commands (2026-12-10), not on hardware
+- **473-479** Creative reach and tower (2026-12-10), not on hardware
+- **480-491** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **492-517** Controls screen and the mouse (2026-12-11)
+- **518-535** Local multiplayer over LDN (2026-12-11)
+- **536-543** Title override and the per-user files (2026-12-11), not on hardware
+- **544-565** Not checked on hardware: console-to-console play
+- **566-579** Not done
 
 ## `docs/licences.md`
 
-230 lines, ~3,427 tokens.
+214 lines, ~3,099 tokens.
 
-- **24-44** 3DAlpha's own licence
+- **24-44** AlphaSwitch's own licence
 - **45-68** zlib
 - **69-87** fdlibm
 - **88-130** libvorbisidec (Tremor) and libogg
 - **131-169** libjpeg-turbo — AlphaSwitch
-- **170-178** libctru's console font — AlphaU, settled
-- **179-195** libctru and citro3d — open
-- **196-217** Where the notice lives in a shipped binary — decided
-- **218-230** libnx and Mesa — AlphaSwitch
+- **170-177** libctru's console font — AlphaU, settled
+- **178-188** Where the notice lives in a shipped binary — decided
+- **189-196** newlib
+- **197-214** The system library and the graphics stack
 
 ## `docs/switch-identity.md`
 

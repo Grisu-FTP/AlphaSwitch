@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 400 modules, 181,750 lines.**
+**26 directories, 402 modules, 183,427 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -400,7 +400,7 @@ weight is, not what is important.
 | `sha1.{hpp,cpp}` | 115 | SHA-1, for the one thing in this build that needs it: the check byte inside a 3DS friend code. |
 | `sha512.{hpp,cpp}` | 209 | SHA-512, FIPS 180-4, because Ed25519 is defined in terms of it. |
 | `span.hpp` | 50 | A minimal non-owning view over contiguous memory. |
-| `strict_math.hpp` | 178 | java.lang.StrictMath, for the parts that world generation depends on. |
+| `strict_math.hpp` | 185 | java.lang.StrictMath, for the parts that world generation depends on. |
 | `types.hpp` | 27 | Fixed-width types for core code. |
 | `worker.{hpp,cpp}` | 122 | Who creates a background thread, and on which core. |
 
@@ -491,7 +491,9 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `about.{hpp,cpp}` | 343 | What this build is, and whose work it carries. |
+| `about.{hpp,cpp}` | 400 | What this build is, and whose work it carries. |
+| `graphics_notice.hpp` | 1316 | The notices of the OpenGL ES stack, which is a different one on each console. |
+| `newlib_notice.hpp` | 279 | The notices of the C library, newlib, which devkitA64 links into every build. |
 | `port.cpp` | 46 | What core asks each port to name: the parts of the shared core that differ between consoles only by a word. |
 
 ## `src/platform/switch/` -- Switch: libnx, OpenGL ES, menus, HUD
@@ -517,7 +519,7 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 233 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4231 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4249 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 384 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 311 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 11 | The menus' colours, for the files they are spread over: core/gui/menu_palette.hpp. |

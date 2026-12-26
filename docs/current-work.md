@@ -8,9 +8,17 @@ Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting th
 * Everything except console-to-console play is confirmed working on Switch and Switch 2 hardware
   (2026-12-07).
 * The core is the `AlphaCore/` submodule (`Grisu-FTP/AlphaCore`, public), shared with 3DAlpha and
-  AlphaU. All three point at `9cd5a52`.
+  AlphaU. This port and 3DAlpha point at `ed80fb4`.
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## Notices on the Info screen (2026-12-26), not on hardware
+
+The Info screen (Options, Info) now shows the notices as well as the credits: newlib, and each console's own system
+library and graphics stack (`platform/port/about.cpp`, `newlib_notice.hpp`, `graphics_notice.hpp`). It is long, so left
+and right turn a page. The text is wrapped once, when the screen opens.
+
+* To check: the time it takes to open, and scrolling to the end, handheld and docked, on both consoles.
 
 ## Sneaking on a ladder, camera behind a window (2026-12-25), not on hardware
 

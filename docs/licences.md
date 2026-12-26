@@ -10,18 +10,18 @@ it is no longer the only copy. See [Where the notice lives in a shipped binary](
 
 After the first section, which is the licence this tree *grants*, every entry is a notice it
 *owes*. Most of those are libraries the build *links*, so their source is not in this repository but
-their code ends up inside a distributed `.3dsx` or `.cia`. One — fdlibm — is transcribed
+their code ends up inside a distributed `.nro` or `.nsp`. One — fdlibm — is transcribed
 into the tree, and is marked as such.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md#licensing-discipline) for the rules this file
 exists to satisfy, and [assets.md](assets.md#licensing-rules) for the separate question of
 game content, which is never bundled at all.
 
-**Transcribed from the installed package's own licence file, not from upstream's website,
-and checked on 2026-09-18.** That check is not a formality: it corrected two things this
+**Transcribed from the installed package's own licence file where there is one, not from
+upstream's website, and checked on 2026-09-18.** That check is not a formality: it corrected two things this
 file previously had wrong, both marked below.
 
-## 3DAlpha's own licence
+## AlphaSwitch's own licence
 
 **GPL-3.0-or-later**, in [`LICENSE`](../LICENSE) at the root. This section is here because the
 question "what is this file's licence" has two halves and only one of them is third-party: every
@@ -29,7 +29,7 @@ other entry below is a notice this tree *owes* someone, and this is the one it *
 
 Two consequences worth stating rather than leaving to be inferred:
 
-- **A release asset owes its source.** The CI publishes `.3dsx` and `.cia` files to a public
+- **A release asset owes its source.** The CI publishes `.nro` and `.nsp` files to a
   release (see [build-versions.md](build-versions.md)); those are conveyed binaries, and GPLv3
   §6 is satisfied by the public repository the release is built from and tagged in. If a build is
   ever handed out from somewhere that is not this repository, it has to carry the offer itself.
@@ -173,57 +173,41 @@ AlphaU links nothing from libctru, but it **ships libctru's 8 x 8 console font a
 (`data/fonts/libctru_console_8x8.bin`), drawn when no texture pack supplies `default.png`.
 libctru is under the zlib licence; the notice in `data/fonts/README.md` was checked word
 for word against the licence section of `devkitPro/libctru`'s own README on 2026-09-19,
-not written from memory. The 3DS note below is still open for 3DAlpha, which links the
-libraries themselves.
-
-## libctru and citro3d — open
-
-**Not settled, and the Info screen says so by omission.** Both are statically linked into
-every 3DS build, so a notice is very probably owed. There is nothing here to reproduce:
-the devkitPro install ships no licence file for them — `$DEVKITPRO/licenses` covers the
-tools (picasso, tex3ds, 3dstools, devkitARM-gdb) and not the libraries, and
-`$DEVKITPRO/libctru` and `citro3d` contain only headers and `.a` files.
-
-So devkitPro is named on the Info screen as a **courtesy credit with no licence attached**,
-which is honest about what is known. Inventing plausible notice text would be worse than
-owing it: a notice that misquotes the licence it claims to satisfy satisfies nothing.
-
-**To settle it**, take the text from upstream's own repository (`devkitPro/libctru` and
-`devkitPro/citro3d`), confirm it applies to the version installed, and move the entry up
-with the others. **This blocks the first release handed to someone outside the repo**, in
-the same way the Tremor check used to.
+not written from memory.
 
 ## Where the notice lives in a shipped binary — decided
 
-**In `.rodata`, behind the Options → Info row.** `src/platform/port/about.cpp` holds every
-notice above as a `const char[]`; `src/platform/ctr/menu.cpp` pages it onto the bottom
-screen. Nothing can separate it from the code it covers, it is identical for 3DSX and CIA,
-and no packaging changed to get it there — `packaging/3dalpha.rsf.in:9-13` keeps its
-"nothing ships inside the title" property and `ctr_create_3dsx` keeps its arguments.
+**In `.rodata`, behind the Options → Info row.** `src/platform/port/about.cpp`, with the two long texts
+beside it, holds every notice above and below as a `const char[]`, and `src/platform/switch/menu.cpp` shows
+them after the credits. Nothing can separate them from the code they cover, and they are the same in an
+`.nro` and an `.nsp`. A file in the repository would only reach the people who have the repository.
 
-**This replaces the earlier decision**, which was that this file *was* the notice and
-nothing went in the binary. That was sound only for as long as everyone who had the game
-also had the repository: BSD-3's second clause and zlib's third both ask that the notice
-reach whoever was handed the *program*, and a bare `.3dsx` carries no documentation. The
-earlier entry named the trigger for revisiting — "a release, a link to a `.3dsx`, a `.cia`
-posted anywhere" — and named this exact route as the cheapest one. It was taken before the
-trigger rather than after, which is the cheaper order.
+**What has to hold.** A credit that names a licence has that licence's text: a `static_assert` in `about.cpp`
+checks the count for each console, and `tests/about_test.cpp` checks the rest on the host. This file and
+`about.cpp` are kept in step by hand.
 
-**What still has to hold.** `tests/about_test.cpp` pins the parts that are invisible on a
-240-line screen: every credit that names a licence has that licence's text in the binary,
-no notice has been truncated, and the Xiph entry appears if and only if `MC_HAVE_VORBIS`.
-A notice added here without being added to `about.cpp` will not fail a test — the two lists
-are kept in step by hand, and this paragraph is the reminder.
+## newlib
 
-## libnx and Mesa — AlphaSwitch
+The C library, linked into both consoles' builds by devkitA64. A collection of parts under their own
+terms, mostly BSD, which ask for the notice to travel with a binary. The text is long, so it is only in
+[`src/platform/port/newlib_notice.hpp`](../src/platform/port/newlib_notice.hpp), taken from newlib
+4.6.0's own files for the objects both link maps name. GCC's libgcc and libstdc++ ask for no notice,
+under the GCC Runtime Library Exception.
 
-* **libnx** is linked into the binary. Its licence is ISC-style; the text on the Info screen is
-  the one in `$DEVKITPRO/licenses/switch-tools/COPYING` ("Copyright 2017 libnx Authors"), which
-  is the libnx authors' own file. Settled for that text; re-check against upstream before a release.
-* **Mesa** (and its nouveau driver) is linked via `libEGL`/`libGLESv2`/`libglapi`/`libdrm_nouveau`
-  from `switch-mesa`. It is MIT-licensed and asks for its notice, but the devkitPro install ships
-  no copy of its licence (only `switch-zlib` has one under `portlibs/switch/licenses`), so it is on
-  the Info screen as a **courtesy credit with no notice text** -- the same open state libctru and
-  citro3d were in for the 3DS. **To settle it**, take the text from Mesa's own repository for the
-  version `switch-mesa` packages and move the entry up to a notice.
-* The earlier Wii U toolchain entries (wut, CafeGLSL) no longer apply to this binary.
+## The system library and the graphics stack
+
+Each console has its own, and each build's Info screen names only what is in it (`__SWITCH2__` in
+`about.cpp`).
+
+| | Switch | Switch 2 |
+| --- | --- | --- |
+| System | libnx, ISC | libounce, made from libnx, ISC; mimalloc inside it, MIT |
+| Graphics | Mesa 20.1.0-rc3 with nouveau, and libdrm_nouveau: MIT, a few files BSD | OunceVK 20261123.1 (Mesa 26.2.2 with NVK and Zink): MIT, a few files BSD; the Rust standard library and its crates inside it, used under MIT |
+
+* The libounce, libnx and mimalloc texts are the ones libounce installs in `$DEVKITPRO/libounce/licenses`.
+* The graphics texts are in
+  [`src/platform/port/graphics_notice.hpp`](../src/platform/port/graphics_notice.hpp), taken from the
+  packages' sources. Files with the same words share one block, under all the names they carry.
+* Mesa's `threads_posix.c` is under the Boost licence and `compiler_builtins` partly under Apache 2.0 with
+  the LLVM exception; neither asks for a notice in a compiled program.
+* After an update of any of these packages, check the texts again.

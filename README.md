@@ -29,7 +29,7 @@ It will Try to automatically detect the location of the Launcher Asset Files, bu
 
 Then Put the Folder created into `SD:/Alpha/Resources/`\
 Each version above 1.6 will have difference Assets and thus Every version gets its own Folder (Pre 1.6 Versions share 1 Folder)\
-example for Alpha 1.1.2 `SD:/Alpha/Resources/P1.6Re/`
+example for Alpha 1.1.2 `SD:/Alpha/Resources/p1.6Re/`
 
 ## Features
 

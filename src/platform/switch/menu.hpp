@@ -318,11 +318,10 @@ public:
     // The host's Login has arrived, which is when a guest has a world to enter.
     bool guestReady() const { return lobby_.guestReady(); }
 
-    // **Once a frame, and only while there is a login to carry.** `Online`
-    // costs nothing while it does not exist, which is the whole of single
-    // player -- see the note at the top of online.hpp -- so this is a null
-    // check, and so is the local radio's half (`pumpLocal`), which makes it two
-    // check and a return until the player opens the Profile screen.
+    // **Once a frame, except while a session runs over the login**, which services it
+    // itself. Carries the login and the local radio, and keeps the login of a console
+    // that is on an account up for its online status. For any other it is two null checks
+    // until the player opens an online screen.
     void pumpOnline(u32 nowMs);
 
     // The open world: its settings (Gamemode and Difficulty edit these), its
@@ -525,6 +524,8 @@ private:
     bool padsHoldRadio() const;
     // Whether a screen keeps the login up.
     bool wantsLogin(Screen screen) const;
+    // Local wireless has the radio on this screen, or is about to: no login beside it.
+    bool onRadio(Screen screen) const;
     // The preview's list for this screen, and where the cursor is in it (-1 for
     // a row that has nothing to show, which leaves the picture where it was).
     std::vector<PreviewRow> previewRows() const;

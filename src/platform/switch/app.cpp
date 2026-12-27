@@ -1315,12 +1315,12 @@ void App::frame(float dt)
         sound_->update();
     }
 
-    // **The menu's own login, if it has one.** Null and a return in every
-    // single-player frame -- see `Menu::pumpOnline`.
+    // **The menu's own login, if it has one**, which is also the online status --
+    // see `Menu::pumpOnline`.
     //
-    // **Only while there is no world**, because once there is, `HostPlay` and
-    // `GuestPlay` service the same link themselves and a second service in the
-    // same frame reads the socket and drains the events out from under them.
+    // **Not while a session is played over it**: `HostPlay` and `GuestPlay` service
+    // the same link themselves, and a second service in the same frame reads the
+    // socket and drains the events out from under them.
     //
     // **On the session's clock, milliseconds of `monotonicNanos`**, the one
     // `Online`, `HostPlay` and `GuestPlay` pump the same login with. This was
@@ -1328,7 +1328,7 @@ void App::frame(float dt)
     // the login saw two clocks every frame, took each switch for a suspension and
     // sent two keep-alives a frame -- and an answer read across a switch failed
     // it with "Lost the connection to the server".
-    if (one_.game == nullptr) {
+    if (one_.game == nullptr || (host_ == nullptr && guest_ == nullptr)) {
         menu_->pumpOnline(nowMs);
     }
     // **The host's Login has arrived**, which is the moment a guest has a world

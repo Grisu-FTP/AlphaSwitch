@@ -110,6 +110,8 @@ void Menu::startLocalExport()
     quiescePreview(worldMenu_.editedDir());
     worldMenu_.stopMeasuring();
 
+    // Its goodbye needs the Wi-Fi the radio is about to take.
+    lobby_.stopLogin();
     local_ = std::make_unique<LocalLink>(*radio_);
     transfer_ = std::make_unique<play::LocalTransfer>(*fs_, *local_);
     transfer_->offer(worldMenu_.editedDir(), worldMenu_.editedName());
@@ -196,6 +198,9 @@ void Menu::endLocalTransfer()
     // The link is borrowed, and lets the radio go.
     transfer_.reset();
     local_.reset();
+    if (!sending && arrived) {
+        worldMenu_.imported(importName_);
+    }
     // An import that did not arrive goes back to look again: the other console may
     // still be offering it.
     open(sending ? Screen::WorldSettings : arrived ? Screen::Worlds : Screen::LocalJoin);

@@ -8,9 +8,24 @@ Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting th
 * Everything except console-to-console play is confirmed working on Switch and Switch 2 hardware
   (2026-12-07).
 * The core is the `AlphaCore/` submodule (`Grisu-FTP/AlphaCore`, public), shared with 3DAlpha and
-  AlphaU. This port and 3DAlpha point at `ed80fb4`.
+  AlphaU. All three point at `e4f4047`.
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## Online status (2026-12-28), not on hardware
+
+**Uncommitted.** A console on an AlphaComputer account logs in from the title screen, so its friends see it (AlphaVita's feature; the core
+half is AlphaCore `e4f4047`, `docs/online-play.md`, *The online status*). The login names the version of the game.
+**The server has to be at protocol 11 first**: an older one refuses this build at `Hello`, for all online play.
+
+* *Options > Profile > Online Status*: Show Status, Show only when Playing Online, Show Offline.
+* *Extra Settings > Show Online Status*, off by default and per world, only there on an account with Show Status: friends
+  see "singleplayer". An imported world starts with it off.
+* `Menu::onRadio`: no login beside local wireless, pairing or gamepad mode. A guest of a split screen is not named in it.
+* To check: the status within seconds of the start; nothing connecting on a console without an account; a world with it
+  off dropping the status at once, and quitting too; all three settings; hosting, joining, Export and Import over the
+  internet straight from the title screen; linking and unlinking; local play, a local copy and pairing
+  while the status is up, and that it comes back once the Wi-Fi does.
 
 ## Notices on the Info screen (2026-12-26), not on hardware
 

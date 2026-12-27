@@ -8,7 +8,7 @@ together. The summary is the first sentence of the file's header comment, so if 
 row here is unhelpful, the fix is in that comment. Line counts say where the
 weight is, not what is important.
 
-**26 directories, 402 modules, 183,427 lines.**
+**26 directories, 408 modules, 185,366 lines.**
 
 ## `AlphaCore/src/core/audio/`
 
@@ -22,7 +22,7 @@ weight is, not what is important.
 | `resource_index.{hpp,cpp}` | 238 | What the player dropped in `alpha/resources/`, sorted into the three pools a1.1.2 keeps. a1.1.2 never shipped its sounds. |
 | `sample.{hpp,cpp}` | 139 | A sound effect, decoded once and held whole in memory -- the other half of `PcmSource`, and deliberately not the same thing. |
 | `sample_stage.{hpp,cpp}` | 142 | **Where a decoded effect waits between the worker that decoded it and the main thread that hands it to the backend.** The boot used to decode every effect `preloadEffects` names -- 110 samples and 7 MB of PCM against a real resources folder -- on the audio worker and then *join* it, so the first menu waited for all of it: Tremor on an ARM11 plus an SD round trip per file, with a black top screen. |
-| `sound_engine.{hpp,cpp}` | 892 | a1.1.2's SoundManager, above the output seam: it owns the pools, the music counter and the volumes, and it is the one thing the game's frame loop talks to about sound. |
+| `sound_engine.{hpp,cpp}` | 925 | a1.1.2's SoundManager, above the output seam: it owns the pools, the music counter and the volumes, and it is the one thing the game's frame loop talks to about sound. |
 | `sound_pool.{hpp,cpp}` | 217 | a1.1.2's SoundPool: the name a resource file collapses to, and the uniform draw the music ticker makes from it. |
 | `voice_pick.{hpp,cpp}` | 40 | **Which voice a new effect takes** when a console has a fixed number of them: a free one if there is one, else the one furthest through its sample, which is the one whose end is missed least. |
 | `vorbis_stream.{hpp,cpp}` | 513 | Ogg Vorbis, decoded a packet at a time out of a file that is never fully read. a1.1.2's music is 44100 Hz stereo Vorbis, three to four minutes a track. |
@@ -123,14 +123,14 @@ weight is, not what is important.
 | `text.{hpp,cpp}` | 157 | **Text in a pack's font, drawn into a software surface**: the tooltips on the bottom screen under the menu's settings lists. |
 | `version_dot.hpp` | 48 | **The dot on a world or a pack from another version of the game**: red for an older one, green for a newer one, as pixels for a port to draw with its own rectangles. |
 | `version_warning.{hpp,cpp}` | 292 | **The question before a world from another version of the game is opened**: what it says, where its lines and buttons go, and what each button is. |
-| `world_menu.{hpp,cpp}` | 788 | The worlds of a menu: the list on the card, the one being made, the one whose settings are open, and renaming, converting and deleting it. |
+| `world_menu.{hpp,cpp}` | 812 | The worlds of a menu: the list on the card, the one being made, the one whose settings are open, and renaming, converting and deleting it. |
 
 ## `AlphaCore/src/core/io/` -- Filesystem abstraction
 
 | Module | Lines | What it is |
 |---|--:|---|
 | `file_system.hpp` | 140 | The file-system interface, one of the narrow platform seams. |
-| `posix_file_system.{hpp,cpp}` | 595 | FileSystem on POSIX file descriptors. |
+| `posix_file_system.{hpp,cpp}` | 608 | FileSystem on POSIX file descriptors. |
 | `volume_info.{hpp,cpp}` | 89 | How big a cluster is on the card, and how much of the card is left. |
 
 ## `AlphaCore/src/core/item/` -- Item stacks
@@ -139,7 +139,7 @@ weight is, not what is important.
 |---|--:|---|
 | `block_breaking.{hpp,cpp}` | 352 | **Survival's left button on a block** -- `nj`, the single-player PlayerController, which is the only place a1.1.2 decides that a block takes time to break. |
 | `container.{hpp,cpp}` | 246 | **What one click on a container slot does** -- the slot half of a method of another original class, GuiContainer.mouseClicked, which is the whole of a1.1.2's inventory handling. |
-| `container_session.{hpp,cpp}` | 899 | **The container screen that is open** -- the model behind a1.1.2's four `ee` screens, without the drawing: `lo` the player's inventory with its 2 x 2 grid, `hx` the workbench, `id` the furnace and `ea` a chest. |
+| `container_session.{hpp,cpp}` | 905 | **The container screen that is open** -- the model behind a1.1.2's four `ee` screens, without the drawing: `lo` the player's inventory with its 2 x 2 grid, `hx` the workbench, `id` the furnace and `ea` a chest. |
 | `crafting.{hpp,cpp}` | 153 | **Crafting** -- CraftingManager (`CraftingManager`), the shaped recipe (`bv`), the two crafting containers (`n` the player's 2 x 2, `et` the workbench's 3 x 3) and the result slot (`an`). |
 | `creative_palette.{hpp,cpp}` | 107 | The Creative palette -- **and a1.1.2 has no Creative mode at all**. |
 | `inventory.{hpp,cpp}` | 686 | What the player is carrying: nine slots in the hand, twenty-seven behind them, four of armour, the four of the 2 x 2 crafting grid, and the index of the one being held. |
@@ -171,12 +171,12 @@ weight is, not what is important.
 | `box.{hpp,cpp}` | 213 | One axis-aligned box, textured the way `RenderBlocks` textures a standard block -- and the shared floor under every shape in the game that is not a full cube. |
 | `cube_atlas.hpp` | 280 | The cube atlas: every tile a cube face can show, each stored as a 3x3 repeat of itself inside a gutter, so a merged face can repeat its tile without the GPU's help. |
 | `fluid.{hpp,cpp}` | 416 | Water and lava. 2.73 % of the blocks in the measured 660-chunk world and 99.8 % of everything that is not a cube, so this is the one non-cube render type a world visibly misses. |
-| `mesh_pool.{hpp,cpp}` | 349 | Section meshing on a worker thread. |
-| `mesher.{hpp,cpp}` | 991 | Turning a section into quads. |
+| `mesh_pool.{hpp,cpp}` | 363 | Section meshing on a worker thread. |
+| `mesher.{hpp,cpp}` | 1077 | Turning a section into quads. |
 | `scratch.{hpp,cpp}` | 186 | The read window a section is meshed through. |
 | `shapes.{hpp,cpp}` | 1185 | The shapes that are not cubes, not crosses, not fluid and not torches: the ten render types that had no emitter at all and were therefore **drawn as nothing**. |
 | `torch.{hpp,cpp}` | 259 | Torches, and the two redstone torches that share their shape. |
-| `vertex.hpp` | 566 | The world vertex format, the face numbering, and the cube geometry every render type builds on. |
+| `vertex.hpp` | 668 | The world vertex format, the face numbering, and the cube geometry every render type builds on. |
 | `visibility.{hpp,cpp}` | 172 | Per-section "can you see from face A through to face B" masks. |
 
 ## `AlphaCore/src/core/nbt/` -- NBT reader, writer and tag preservation
@@ -192,10 +192,12 @@ weight is, not what is important.
 
 | Module | Lines | What it is |
 |---|--:|---|
-| `ac_client.{hpp,cpp}` | 956 | The console's side of AlphaComputer: logging in, staying logged in, opening a session, finding one, and the two account errands the Profile screen runs. |
-| `ac_identity.{hpp,cpp}` | 433 | Who this console is to AlphaComputer, and the one secret it keeps. |
-| `ac_link.{hpp,cpp}` | 712 | One socket, three kinds of traffic, and the thing that sorts them out. |
-| `ac_wire.{hpp,cpp}` | 855 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
+| `ac_client.{hpp,cpp}` | 1029 | The console's side of AlphaComputer: logging in, staying logged in, opening a session, finding one, and the two account errands the Profile screen runs. |
+| `ac_identity.{hpp,cpp}` | 449 | Who this console is to AlphaComputer, and the one secret it keeps. |
+| `ac_link.{hpp,cpp}` | 715 | One socket, three kinds of traffic, and the thing that sorts them out. |
+| `ac_wire.{hpp,cpp}` | 891 | The control protocol a console speaks to AlphaComputer, the rendezvous server that introduces two consoles so that neither has to forward a port. |
+| `adhoc_nodes.{hpp,cpp}` | 237 | Who is who on an ad-hoc network that only knows MAC addresses. |
+| `adhoc_port.{hpp,cpp}` | 148 | A session's frames over an ad-hoc radio: the link layer's numbered nodes on one side, MAC addresses on the other, and the join number in front of every frame (adhoc_nodes.hpp) in between. |
 | `beside.hpp` | 52 | Who is playing on a console beside its first player, in split screen: what an online session tells AlphaComputer along with "I am still playing" (`ac::ClientKind::StillPlayingWith`), gathered by whichever half of a session runs the world. |
 | `chunk_payload.{hpp,cpp}` | 405 | Map Chunk (0x33) payloads: inflating them, writing them into columns, and making them, the last for tests and the host harness. |
 | `client_session.{hpp,cpp}` | 476 | One connection to a protocol-2 server, run on a thread of its own and talked to through two queues. |
@@ -235,7 +237,7 @@ weight is, not what is important.
 | `debug_commands.{hpp,cpp}` | 158 | **The debug menu's commands that need arithmetic**, kept apart from `Game` so the host tests can reach them: the time a "Set Time" row moves the clock to, and the three coordinates the Teleport row reads out of a typed line. |
 | `debug_overlay.{hpp,cpp}` | 154 | **The debug menu's rows over the world**, as text: where the player is, what is alive, and what the frame and the memory pools look like. |
 | `entities.{hpp,cpp}` | 981 | **Everything in a world that is neither the player nor a block** -- step 7 of docs/wiiu-port.md, and the Wii U half of what 3DAlpha's `runGame` keeps as a dozen locals around its frame loop. |
-| `entity_meshes.{hpp,cpp}` | 485 | **Everything alive in the world, as geometry**: one builder call per pool, in the order and with the budgets that let several sheets share a buffer. |
+| `entity_meshes.{hpp,cpp}` | 503 | **Everything alive in the world, as geometry**: one builder call per pool, in the order and with the budgets that let several sheets share a buffer. |
 | `game.{hpp,cpp}` | 2921 | A single-player session: the player's body, health, inventory and hands, and the order they are ticked in -- step 3 of docs/wiiu-port.md. |
 | `guest_play.{hpp,cpp}` | 587 | The other console's end of a session: everything a guest owns, from the link up to the stream `NetPlay` plays out of. |
 | `host_play.{hpp,cpp}` | 1743 | Hosting, as the game loop sees it: the world is the player's own, open the way it always is, with a session running beside it and a server inside it. |
@@ -244,8 +246,8 @@ weight is, not what is important.
 | `local_transfer.{hpp,cpp}` | 317 | One console handing a copy of a world to another over a link of the port's own: `net::copy`'s two halves with a `Peer` under them, and what a screen says meanwhile. |
 | `map_service.{hpp,cpp}` | 162 | **The map of a world, for the gamepads that draw it** (core/net/pad_screen.hpp). |
 | `net_play.{hpp,cpp}` | 860 | A multiplayer session as the game loop sees it: what the server's packets do to the world and the player, and what the player's ticks and clicks become. |
-| `online.{hpp,cpp}` | 582 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
-| `online_lobby.{hpp,cpp}` | 654 | The online half of a menu: the AlphaComputer login, the session arranged over it from either end, and a world on its way through the server. |
+| `online.{hpp,cpp}` | 592 | Everything this console needs to be *on* AlphaComputer, in one object the menu can hold: its identity, its socket, the login, and the link a session runs over once two consoles have been introduced. |
+| `online_lobby.{hpp,cpp}` | 769 | The online half of a menu: the AlphaComputer login, the session arranged over it from either end, and a world on its way through the server. |
 | `online_share.{hpp,cpp}` | 344 | A world shared over the internet, from the console's side: the worker that runs a core/net/world_share.hpp job, and the little the menu needs to watch it. |
 | `open_world.{hpp,cpp}` | 241 | **The steps of opening a world**, in the order they have to happen: one of this console's own, one it serves to others, and one on another machine. |
 | `player_profile.{hpp,cpp}` | 177 | **Who a local player is**, for a console that several people play on at once. |
@@ -267,7 +269,7 @@ weight is, not what is important.
 | `list_preview.{hpp,cpp}` | 1446 | **The picture beside the menu's Skins, Texture Pack and World lists**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `pack_scene.{hpp,cpp}` | 152 | **The little scene the Texture Pack screen draws**: a patch of grass with a tree, a sand corner, a workbench and a few of the blocks a pack is judged by, meshed once and drawn with whichever pack the cursor is on. |
 | `panorama_share.{hpp,cpp}` | 467 | **The World screen's diorama for a screen on another console** (core/net/pad_screen.hpp): the cells of it, packed a tile at a time by the one that has the worlds, and meshed by the one that shows it. |
-| `preview_reader.{hpp,cpp}` | 461 | **What the menu's previews are read by**, on `PreviewWorker`'s thread: a skin's page, a pack's terrain, and a world's chunks as the tiles of its diorama, each posted back as bytes for the GPU. |
+| `preview_reader.{hpp,cpp}` | 468 | **What the menu's previews are read by**, on `PreviewWorker`'s thread: a skin's page, a pack's terrain, and a world's chunks as the tiles of its diorama, each posted back as bytes for the GPU. |
 | `preview_window.{hpp,cpp}` | 89 | **Which rows of a menu list are worth having ready**, for the bottom-screen previews on the main menu's Skins, Texture Pack and World screens. |
 | `preview_worker.{hpp,cpp}` | 362 | **The one background thread behind the main menu's bottom-screen previews.** A skin is a PNG on the card, a pack's scene needs its terrain.png out of a zip, and a world's diorama is 576 chunk inflates over a batched handful of card reads. |
 
@@ -306,12 +308,12 @@ weight is, not what is important.
 | `shadow_mesh.{hpp,cpp}` | 508 | **Entity shadows, as `Render.renderShadow` draws them** (a1.1.2_01: `ak.c` and `ak.a(ly, ...)`, called from `ak.b` when "fancyGraphics" is on, which it is by default). |
 | `sign_mesh.{hpp,cpp}` | 445 | **A sign as geometry** -- `jk` (ModelSign) through `in` (TileEntitySignRenderer), and the only thing in this project drawn from *two* textures in one logical object. |
 | `sky.{hpp,cpp}` | 372 | **The sky: two flat planes, a sun, a moon, and 780 stars.** a method of another original class -- RenderGlobal.renderSky -- built once into a buffer that never changes again. a1.1.2's sky has no dome in it and no gradient baked into anything. |
-| `snow_mesh.{hpp,cpp}` | 169 | **Falling snow, as `EntityRenderer.renderSnow` draws it** (a1.1.2_01: `iq.h(F)V`, called from `renderWorld` when `world.snowCovered` -- `cn.d` -- is set; the same flag the snow-and-ice tick reads). |
+| `snow_mesh.{hpp,cpp}` | 427 | **Falling snow, as `EntityRenderer.renderSnow` draws it** (a1.1.2_01: `iq.h(F)V`, called from `renderWorld` when `world.snowCovered` -- `cn.d` -- is set; the same flag the snow-and-ice tick reads). |
 | `spawner_mesh.{hpp,cpp}` | 274 | **The mob turning inside the cage** -- `r`, which is a1.1.2's TileEntityMobSpawnerRenderer and one of exactly two tile-entity renderers in the game (`in`, the sign, is the other). |
 | `vbo_pool.{hpp,cpp}` | 742 | The bounded pool of vertex memory that section meshes live in. |
 | `visible_set.{hpp,cpp}` | 808 | Deciding what to draw, and -- the part the measurement forced -- what to mesh. |
 | `water_overlay.{hpp,cpp}` | 122 | **The water over the view while the head is under it** -- `ItemRenderer`'s method, the last of `ItemRenderer.renderOverlays` (`ItemRenderer`'s method), which runs it when `player.isInsideOfMaterial(Material.water)`. |
-| `world_streamer.{hpp,cpp}` | 6100 |  |
+| `world_streamer.{hpp,cpp}` | 6117 |  |
 
 ## `AlphaCore/src/core/settings/` -- INI settings, console-wide and per-world
 
@@ -320,40 +322,44 @@ weight is, not what is important.
 | `control_scheme.{hpp,cpp}` | 160 | Which stick walks the player and which one turns the view. |
 | `ini.{hpp,cpp}` | 103 | The `key=value` reader both settings files share. |
 | `online_privacy.{hpp,cpp}` | 129 | **Who may reach a world this console opens on the internet.** Three answers, asked once, before the world is even chosen -- because the answer decides what the rendezvous server is told when the session is registered, and that happens before anybody can join. |
+| `online_status.{hpp,cpp}` | 70 | **When a player's friends see them on AlphaComputer.** The console's answer, for a console on an account; a singleplayer world has one of its own beside it (`WorldSettings::showOnlineStatus`), which only counts while this one is `Show`. |
 | `sensitivity.{hpp,cpp}` | 115 | How fast the view turns, as a1.1.2's own slider. |
-| `settings_file.{hpp,cpp}` | 640 | The port's settings file -- `kSettingsPath`, alpha/3ds.ini on a 3DS -- and the handful of choices that have to survive a power cycle. docs/assets.md has named this file since before anything wrote it. |
-| `world_settings.{hpp,cpp}` | 639 | `<world>/3dalpha.ini` -- the settings that belong to one world and that the Alpha level format has nowhere to put. |
+| `settings_file.{hpp,cpp}` | 672 | The port's settings file -- `kSettingsPath`, alpha/3ds.ini on a 3DS -- and the handful of choices that have to survive a power cycle. docs/assets.md has named this file since before anything wrote it. |
+| `stick_deadzone.{hpp,cpp}` | 59 | How much of a look stick's travel around the centre counts as no input. |
+| `world_settings.{hpp,cpp}` | 652 | `<world>/3dalpha.ini` -- the settings that belong to one world and that the Alpha level format has nowhere to put. |
 
 ## `AlphaCore/src/core/texture/` -- Texture packs, atlases, PNG and zip
 
 | Module | Lines | What it is |
 |---|--:|---|
 | `animated_tiles.{hpp,cpp}` | 112 | **The tiles that move**: fire, water and lava in the terrain sheet, and the compass in the item sheet. |
-| `atlas_image.{hpp,cpp}` | 593 | Turning a texture pack into the one image the renderer samples. |
-| `background.{hpp,cpp}` | 142 | The menu's backdrop: a1.1.2's own, which is `dirt.png` tiled and darkened. |
-| `cloud_image.{hpp,cpp}` | 68 | **`clouds.png`, the picture the cloud layer is drawn from.** a1.1.2's cloud shape is not generated: `RenderGlobal` draws the layer out of `/clouds.png`, a 256 x 256 white image whose alpha is the cloud map -- one texel is one 12-block cell, and the image repeats. |
+| `atlas_image.{hpp,cpp}` | 553 | Turning a texture pack into the one image the renderer samples. |
+| `background.{hpp,cpp}` | 152 | The menu's backdrop: a1.1.2's own, which is `dirt.png` tiled and darkened. |
+| `cloud_image.{hpp,cpp}` | 79 | **`clouds.png`, the picture the cloud layer is drawn from.** a1.1.2's cloud shape is not generated: `RenderGlobal` draws the layer out of `/clouds.png`, a 256 x 256 white image whose alpha is the cloud map -- one texel is one 12-block cell, and the image repeats. |
 | `compass_fx.{hpp,cpp}` | 290 | **The compass, which in a1.1.2 is a texture and not an item.** This one was reported as "the compass doesn't work", and the first place to look is the wrong one. |
 | `dev_art.{hpp,cpp}` | 344 | The generated placeholder atlas -- "Dev Art", which is now one selectable texture pack among whatever else is on the card rather than the only thing there is. |
-| `entity_skins.{hpp,cpp}` | 773 | **The four small entity textures, packed into one sheet.** The world is drawn out of `terrain.png` and a slot out of `gui/items.png`, and until now those were the only two images anything sampled. a1.1.2 draws its entities out of five *more* files, and the detail pass samples exactly one texture per draw -- so five files would be five binds and five draws for a handful of quads each. |
-| `fluid_fx.{hpp,cpp}` | 567 | **Water and lava are generated too**, and for the same reason fire is. |
-| `font.{hpp,cpp}` | 486 | The pack's own font: `default.png`, the per-glyph widths derived from it, and the mapping from text to glyphs. |
+| `entity_skins.{hpp,cpp}` | 799 | **The four small entity textures, packed into one sheet.** The world is drawn out of `terrain.png` and a slot out of `gui/items.png`, and until now those were the only two images anything sampled. a1.1.2 draws its entities out of five *more* files, and the detail pass samples exactly one texture per draw -- so five files would be five binds and five draws for a handful of quads each. |
+| `fluid_fx.{hpp,cpp}` | 571 | **Water and lava are generated too**, and for the same reason fire is. |
+| `font.{hpp,cpp}` | 498 | The pack's own font: `default.png`, the per-glyph widths derived from it, and the mapping from text to glyphs. |
 | `icon_sheet.{hpp,cpp}` | 208 | `gui/icons.png` -- **the sheet the hearts come off**, and what `GuiIngame` (GuiIngame) draws from it. a1.1.2's in-game overlay binds this sheet once and cuts 9 x 9 cells out of it by absolute texel: the heart's empty container and a flashing one, full and half hearts and their flashing outlines, the armour row's three states, and the air bubble whole and popping. |
 | `jar_import.{hpp,cpp}` | 257 | Turning a player's own minecraft.jar into a texture pack. a1.1.2 predates the in-game texture-pack selector -- that arrived in a1.2.2 -- so "an a1.1.2 texture pack" means the pre-1.5 jar layout, which is what every alpha- and beta-era pack uses. |
 | `jar_version.{hpp,cpp}` | 142 | Which Minecraft version a jar -- and so a pack extracted from it -- belongs to. |
+| `pack_files.{hpp,cpp}` | 152 | A texture pack, opened once and read many times. |
 | `pack_list.{hpp,cpp}` | 378 | The packs folder as a list, for the texture-pack screen. |
 | `pack_share.{hpp,cpp}` | 347 | **A texture pack as one blob, for another console**, and that blob as a read-only file system the pack builders can open as they open the card. |
-| `pack_sheets.{hpp,cpp}` | 165 | **Everything a texture pack is decoded into**, with what stands in for the files it does not have. |
-| `particle_sheet.{hpp,cpp}` | 193 | **`particles.png`, the third sheet a particle can come off.** Two of a1.1.2's twelve particle kinds are cut out of images this project already uploads -- a block's tile off `terrain.png`, an item's icon off `gui/items.png` -- and the other ten are sprites on a sheet of their own that nothing else in the game reads. |
+| `pack_sheets.{hpp,cpp}` | 173 | **Everything a texture pack is decoded into**, with what stands in for the files it does not have. |
+| `particle_sheet.{hpp,cpp}` | 203 | **`particles.png`, the third sheet a particle can come off.** Two of a1.1.2's twelve particle kinds are cut out of images this project already uploads -- a block's tile off `terrain.png`, an item's icon off `gui/items.png` -- and the other ten are sprites on a sheet of their own that nothing else in the game reads. |
 | `png.{hpp,cpp}` | 404 | A PNG decoder, scoped to what a texture pack actually contains. |
-| `shadow_image.{hpp,cpp}` | 76 | **`shadow.png`, the disc an entity's shadow is stamped from.** At the root of the pack; a1.1.2's is 64 x 64, a hard-edged opaque circle -- the softness of a shadow is per-quad alpha (core/render/shadow_mesh.hpp), not the picture. |
+| `shadow_image.{hpp,cpp}` | 87 | **`shadow.png`, the disc an entity's shadow is stamped from.** At the root of the pack; a1.1.2's is 64 x 64, a hard-edged opaque circle -- the softness of a shadow is per-quad alpha (core/render/shadow_mesh.hpp), not the picture. |
 | `skin_list.{hpp,cpp}` | 365 | **Which player skins the card has**, for the Skins screen. |
-| `snow_image.{hpp,cpp}` | 80 | **`snow.png`, the picture the falling snow is drawn from.** `EntityRenderer.renderSnow` (a1.1.2_01: `iq.h(F)V`) binds `/snow.png` and draws a column of two crossed quads over every cell around the camera in a world that rolled `SnowCovered`. |
-| `splash_text.{hpp,cpp}` | 111 | Splash texts: the yellow one-liners on the title screen. a1.1.2 keeps them in `title/splashes.txt`, one per line, inside the jar -- so a texture pack carries them at the same path and the jar importer copies that file across unchanged. |
+| `snow_image.{hpp,cpp}` | 198 | **`snow.png`, the picture the falling snow is drawn from.** `EntityRenderer.renderSnow` (a1.1.2_01: `iq.h(F)V`) binds `/snow.png` and draws a column of two crossed quads over every cell around the camera in a world that rolled `SnowCovered`. |
+| `splash_text.{hpp,cpp}` | 121 | Splash texts: the yellow one-liners on the title screen. a1.1.2 keeps them in `title/splashes.txt`, one per line, inside the jar -- so a texture pack carries them at the same path and the jar importer copies that file across unchanged. |
 | `texture_fx.{hpp,cpp}` | 365 | The tiles a1.1.2 **generates** instead of reading out of terrain.png. |
 | `tile_alpha.{hpp,cpp}` | 76 | Which tiles of a terrain atlas have holes: texels a1.1.2's alpha test drops. |
+| `tile_upload.{hpp,cpp}` | 110 | Whole pictures into the PICA's order, for the uploads that happen when a world is opened. |
 | `tiled.hpp` | 116 | Where a texel lands in a PICA texture. |
-| `vignette_image.{hpp,cpp}` | 68 | **`misc/vignette.png`**, the dark ring `GuiIngame.renderVignette` multiplies the screen by under fancy graphics. a1.1.2's is a 256 x 256 grey radial blur. |
-| `water_overlay_image.{hpp,cpp}` | 145 | **`water.png`, the sheet drawn over the view while the head is under water.** `ItemRenderer.renderOverlays` (`ItemRenderer`'s method) binds `/water.png` and runs `ItemRenderer`'s method whenever the player `isInsideOfMaterial(water)`: one quad over the whole view, the image repeated four times across it, scrolled by the player's yaw and pitch. |
+| `vignette_image.{hpp,cpp}` | 79 | **`misc/vignette.png`**, the dark ring `GuiIngame.renderVignette` multiplies the screen by under fancy graphics. a1.1.2's is a 256 x 256 grey radial blur. |
+| `water_overlay_image.{hpp,cpp}` | 156 | **`water.png`, the sheet drawn over the view while the head is under water.** `ItemRenderer.renderOverlays` (`ItemRenderer`'s method) binds `/water.png` and runs `ItemRenderer`'s method whenever the player `isInsideOfMaterial(water)`: one quad over the whole view, the image repeated four times across it, scrolled by the player's yaw and pitch. |
 | `zip_archive.{hpp,cpp}` | 392 | Reading a zip -- which is also what a Minecraft jar is. |
 | `zip_builder.{hpp,cpp}` | 200 | Writing a zip, for the jar importer's output. |
 
@@ -371,7 +377,7 @@ weight is, not what is important.
 | `redstone.{hpp,cpp}` | 1091 | Redstone: the wire that carries a signal, and the torch that inverts one. |
 | `tick_scheduler.{hpp,cpp}` | 323 | Blocks that have asked to be updated at a stated tick, in the order the original would reach them. |
 | `tick_timer.{hpp,cpp}` | 143 | The 20 Hz clock: how many whole world ticks a rendered frame owes, and how far between two of them the frame is being drawn. |
-| `tick_world.{hpp,cpp}` | 1797 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
+| `tick_world.{hpp,cpp}` | 1804 | The world as a block tick sees it: read a block, write a block, wake the neighbours, come back later. |
 
 ## `AlphaCore/src/core/util/` -- Small shared utilities
 
@@ -393,7 +399,7 @@ weight is, not what is important.
 | `math.hpp` | 54 | The small amount of linear algebra core needs. |
 | `math_helper.{hpp,cpp}` | 161 | a1.1.2's MathHelper -- class `eo` -- for the parts this project uses. |
 | `memory.{hpp,cpp}` | 120 | How much heap is left, asked of the platform. |
-| `memory_plan.{hpp,cpp}` | 194 | How the heap is shared out between the things that want it, for a render distance. |
+| `memory_plan.{hpp,cpp}` | 215 | How the heap is shared out between the things that want it, for a render distance. |
 | `nibble.hpp` | 38 | Packed 4-bit accessors, in Minecraft's packing order. |
 | `seed_text.{hpp,cpp}` | 197 | Turning what a player typed into a world seed. |
 | `segmented_pool.hpp` | 192 | **A pool that grows instead of refusing** -- what every entity pool is. a1.1.2 keeps its entities in `ArrayList`s and caps none of them: `World.spawnEntityInWorld` adds, `EffectRenderer.addEffect` adds (read off `EffectRenderer`'s method: one `List.add` and a return), and neither asks how many there are. |
@@ -519,14 +525,14 @@ weight is, not what is important.
 | `main.cpp` | 20 | Nintendo Switch entry point. |
 | `map_screen.{hpp,cpp}` | 233 | **The map of a paired Switch** (docs/switch-port.md, Consoles as gamepads): the gamepad draws it from its own copy of the world, so nothing of it is sent. |
 | `memory.{hpp,cpp}` | 88 | What the process knows about its heap, for core's sizing (`planMemory`) and its free-heap hint (`setHeapFreeQuery`). libnx hands the process one heap at startup, sized from the memory the system gave it: the whole of the application's share when this runs as an installed title, the smaller applet-mode share under the Homebrew Menu's album launch. newlib's `malloc` grows into it with `sbrk` and never gives it back, so what is free is the part past the break plus whatever `malloc` is holding. |
-| `menu.{hpp,cpp}` | 4249 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
+| `menu.{hpp,cpp}` | 4301 | The menus, ported from 3DAlpha's rather than from a1.1.2's. |
 | `menu_controllers.cpp` | 384 | The Controllers screen and the list of users behind it: which controller is which player, and who plays on it. |
 | `menu_pairing.cpp` | 311 | Pair Switch Consoles and Connect as Gamepad: the two screens behind the Controllers screen's L and R. |
 | `menu_palette.hpp` | 11 | The menus' colours, for the files they are spread over: core/gui/menu_palette.hpp. |
 | `menu_preview.{hpp,cpp}` | 456 | **The second screen of the main menu's Skins, Texture Pack and World screens**: a row of players wearing the listed skins, a little scene in the pack under the cursor, and a turning diorama of the world under it. |
 | `menu_profiles.cpp` | 216 | The Local Profiles screens, off Options: the names there are for the players beside the first in a split screen, one of them, and the question before it is deleted. |
 | `menu_second.cpp` | 152 | The menus' page on a gamepad in Dual Screen: 3DAlpha's bottom screen. |
-| `menu_transfer.cpp` | 312 | A world given to another console as a copy: Export World and Import World. |
+| `menu_transfer.cpp` | 317 | A world given to another console as a copy: Export World and Import World. |
 | `menu_version.cpp` | 220 | The version warning: what comes up instead of a world that was last saved by another version of the game, and the copy it offers to make first. |
 | `mouse_cursor.{hpp,cpp}` | 101 | **The mouse's pointer over the menus and the sign editor**: a pixel-art arrow in GUI pixels, so it grows with the GUI scale like every other thing on the screen and is as blocky as they are. |
 | `network.{hpp,cpp}` | 343 | The console's half of multiplayer: its socket service, the name it logs in with, and the number it plays under online. |

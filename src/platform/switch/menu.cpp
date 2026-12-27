@@ -181,6 +181,7 @@ enum : int {
     kProfAccount,
     kProfLink,
     kProfBack,
+    kProfShown,  // "Online Status": who sees this player
 
     kImpName = 1390,  // "Name": what the imported world will be called
     kImpCode,         // "Code": what its export named it
@@ -429,17 +430,12 @@ void Menu::open(Screen screen)
     if (screen == Screen::Skins) {
         refreshSkins();
     }
-    // **The login lives exactly as long as the screen that wants it.** Nothing
-    // else in the menu has any use for a socket, and a console holding one open
-    // behind a single-player game sends a keep-alive every ten seconds for
-    // nobody. See `feedback-singleplayer-never-waits`.
-    // **The login lives as long as a screen that needs it.** Profile is the
-    // obvious one; Multiplayer shows the AlphaComputer display name in its
-    // "Playing as" row and its top two rows are AlphaComputer's, and Session
-    // *is* the login. Everywhere else it goes: a console holding one open
-    // behind a single-player game sends a keep-alive every ten seconds for
-    // nobody. See `feedback-singleplayer-never-waits` -- opening this menu is
-    // the player choosing an online feature, which is what that rule asks for.
+    // **The login is there for the screens that need it, and for the online status.**
+    // Profile is the obvious one; Multiplayer shows the AlphaComputer display name in
+    // its "Playing as" row and its top two rows are AlphaComputer's, and Session *is*
+    // the login. Everywhere else `pumpOnline` decides, every frame: a console on an
+    // account keeps it, and one that is not, or is in a world that does not say so,
+    // sends nothing.
     //
     // A local session is the other way round: the radio has the wireless, so
     // the login goes first. The question in front of it keeps the login, which
@@ -448,8 +444,14 @@ void Menu::open(Screen screen)
         // Not even `startOnline`, which restarts a login that has failed and
         // would take the link out from under the guests who are here.
     } else if (wantsLogin(screen) && !padsHoldRadio()) {
+        if (screen == Screen::Profile && lobby_.online() != nullptr
+            && lobby_.online()->ready()) {
+            // The status's login may be hours old, and what the website changed since
+            // is only said at a new one.
+            lobby_.stopLogin();
+        }
         lobby_.startLogin(screen == Screen::Session && lobby_.hosting());
-    } else {
+    } else if (onRadio(screen)) {
         lobby_.stopLogin();
     }
     if (!arrangingSession(screen)) {
@@ -490,6 +492,15 @@ bool Menu::wantsLogin(Screen screen) const
            || (screen == Screen::NetMode && !sharingWorld())
            || (screen == Screen::Session && !sessionLocal_)
            || (screen == Screen::Transfer && transfer_ == nullptr);
+}
+
+bool Menu::onRadio(Screen screen) const
+{
+    // Pairing asks for the radio a moment before it holds it, and a gamepad has it all along.
+    return padsHoldRadio() || overlay_ == Overlay::Pair || overlay_ == Overlay::Connect
+           || screen == Screen::LocalJoin || (arrangingSession(screen) && sessionLocal_)
+           || (screen == Screen::ImportWorld && importLocal_)
+           || (screen == Screen::Transfer && transfer_ != nullptr);
 }
 
 void Menu::setLoading(const std::string& title, const std::string& stage, int percent)
@@ -558,7 +569,7 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         break;
 
     case Screen::ExtraSettings:
-        worldMenu_.extraRows(out);
+        worldMenu_.extraRows(out, lobby_.showsStatus());
         break;
 
     case Screen::Options:
@@ -808,6 +819,10 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         // pressed Link is looking at that row, and the eight characters are the
         // entire result of pressing it.
         const bool linked = lobby_.linked();
+        // There without an account too, so that it can be found.
+        value(kProfShown, "Online Status",
+              linked ? settings::onlineStatusLabel(settings_->onlineStatus) : "Not linked", linked,
+              2);
         if (!linked && !lobby_.linkCode().empty()) {
             value(kProfLink, "Code", lobby_.linkCode(), true, 2);
         } else {
@@ -1080,7 +1095,18 @@ std::string Menu::explainRow(int id) const
                "A opens the keyboard; empty puts the default back.";
     case kProfStatus:
         return "Where the login has got to.\n\xC2\xA7\x37"
-               "Nothing connects until you open this screen.";
+               "Without an account, nothing connects until you\n\xC2\xA7\x37"
+               "open an online screen.";
+    case kProfShown:
+        return settings_->onlineStatus == settings::OnlineStatus::PlayingOnline
+                   ? "Your friends see you while you host or join over\n\xC2\xA7\x37"
+                     "the internet, and not otherwise."
+               : settings_->onlineStatus == settings::OnlineStatus::Hidden
+                   ? "Your friends never see you online. A world you\n\xC2\xA7\x37"
+                     "host is not in the public list either."
+                   : "Your friends see you while the game is open. In\n\xC2\xA7\x37"
+                     "singleplayer only in worlds with Show Online\n\xC2\xA7\x37"
+                     "Status on, under Extra Settings.";
     case kProfIdentity:
         return "The name this console plays under online.\n\xC2\xA7\x37"
                "Its key is alpha/identity.key. Delete it and this\n\xC2\xA7\x37"
@@ -1372,6 +1398,10 @@ std::string Menu::explainLong(int id) const
                + "With a block in hand and the crosshair on nothing, ZL places beside the block "
                  "you stand on, toward where you look, so you can build out over a gap.\n"
                + grey + "The outline shows where it will land.";
+    case kExOnline:
+        return state(world != nullptr && world->showOnlineStatus) + grey
+               + "Your friends on AlphaComputer see that you are playing singleplayer. Only for "
+                 "this world, whose name is not sent.";
     case kExBack:
         return worldMenu_.creating() ? "Return to Create World." : "Return to World Settings.";
 
@@ -1465,6 +1495,7 @@ bool Menu::stepsValue(int id)
     case kDebugEntities:
     case kDebugPerf:
     case kSrvPort:
+    case kProfShown:
         return true;
     default:
         return gui::WorldMenu::steps(id);
@@ -1809,6 +1840,23 @@ void Menu::pumpOnline(u32 nowMs)
     case play::OnlineLobby::Event::None:
         break;
     }
+    if (lobby_.takeAccountChanged()) {
+        saveSettings();
+    }
+
+    // **A world shows the status only if its own setting says so**, and a server's or a
+    // session's never does. The menus always do, unless the player's *Online Status*
+    // says otherwise: `keepStatus` asks that itself.
+    const settings::WorldSettings* world = worldMenu_.live();
+    const bool shown = world == nullptr
+                       || (world->showOnlineStatus && !multiplayer_
+                           && !worldMenu_.liveDir().empty());
+    if (world != nullptr && shown) {
+        lobby_.notePlayingAlone(nowMs);
+    }
+    if (!wantsLogin(screen_) && !arrangingSession(screen_)) {
+        lobby_.keepStatus(shown && local_ == nullptr && !onRadio(screen_), nowMs);
+    }
 }
 
 void Menu::startOnlineExport()
@@ -1848,6 +1896,7 @@ void Menu::endOnlineShare()
 {
     switch (lobby_.endShare()) {
     case play::OnlineLobby::ShareEnd::Imported:
+        worldMenu_.imported(importName_);
         open(Screen::Worlds);
         break;
     case play::OnlineLobby::ShareEnd::NotImported:
@@ -2237,14 +2286,17 @@ MenuResult Menu::activate(int id, int step)
     case kProfServer:
         edit_ = Edit::ServerUrl;
         return MenuResult::EditText;
+    case kProfShown:
+        // `pumpOnline` acts on it.
+        settings_->onlineStatus = settings::OnlineStatus(
+            (int(settings_->onlineStatus) + forward + settings::kOnlineStatusCount)
+            % settings::kOnlineStatusCount);
+        saveSettings();
+        return MenuResult::None;
     case kProfLink:
         lobby_.toggleLink();
         break;
     case kProfBack:
-        // **The socket closes with the screen.** Nothing else in the menu wants
-        // it, and a console holding a login open behind a single-player game is
-        // sending a keep-alive every ten seconds for nobody.
-        lobby_.stopLogin();
         open(Screen::Options);
         return MenuResult::None;
 
@@ -2781,7 +2833,6 @@ MenuResult Menu::update(const MenuInput& input, int scale, int w, int h, int ori
             showMultiplayer();
             break;
         case Screen::Profile:
-            lobby_.stopLogin();
             open(Screen::Options);
             break;
         case Screen::LocalProfiles:

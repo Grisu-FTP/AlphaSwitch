@@ -363,8 +363,25 @@ bool userPictureJpeg(const User& user, std::vector<u8>* out)
     return ok;
 }
 
+namespace {
+bool gTouched = false;  // main thread only, like every write to the saves
+}
+
+void userTouched()
+{
+    gTouched = true;
+}
+
+void userCommitTouched()
+{
+    if (gTouched) {
+        userCommit();
+    }
+}
+
 void userCommit()
 {
+    gTouched = false;
     for (const OtherSave& save : gOtherSaves) {
         fsdevCommitDevice(save.device.c_str());
     }

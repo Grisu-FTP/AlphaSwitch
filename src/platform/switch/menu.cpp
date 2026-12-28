@@ -16,6 +16,7 @@
 #include "version_slots.hpp"
 
 #include "platform/switch/log.hpp"
+#include "platform/switch/user.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -513,6 +514,7 @@ void Menu::setLoading(const std::string& title, const std::string& stage, int pe
 void Menu::saveSettings()
 {
     settings::saveSettings(*fs_, settingsPath_.c_str(), *settings_);
+    userTouched();
 }
 
 // The rows of a screen, in the groups they are drawn in.
@@ -725,13 +727,18 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
             // The world on the left, who is hosting it and how full it is on the
             // right: 3DAlpha's row.
             const std::vector<net::LocalBeacon>& found = local_->sessions();
+            net::NameList hosts;
+            for (const net::LocalBeacon& session : found) {
+                hosts.add(session.hostName);
+            }
             for (usize i = 0; i < found.size() && i < usize(kMaxLocalRows); ++i) {
                 const net::LocalBeacon& session = found[i];
+                const std::string hostName(hosts.shown(session.hostName));
                 const std::string who =
                     session.compatible && sharingWorld()
-                        ? (session.players >= session.maxPlayers ? "busy" : session.hostName)
+                        ? (session.players >= session.maxPlayers ? "busy" : hostName)
                     : session.compatible
-                        ? session.hostName + "  " + std::to_string(unsigned(session.players)) + "/"
+                        ? hostName + "  " + std::to_string(unsigned(session.players)) + "/"
                               + std::to_string(unsigned(session.maxPlayers))
                         : std::string("another version");
                 out->push_back(Row{kLocFirst + int(i), session.worldName, who, true, 0, true});
@@ -774,10 +781,18 @@ void Menu::rows(Screen screen, std::vector<Row>* out) const
         if (lobby_.host() != nullptr) {
             lobby_.host()->players(&players);
         }
+        net::NameList names;
+        for (const net::link::Player& player : players) {
+            names.add(player.name);
+        }
         for (const net::link::Player& player : players) {
             const bool self = player.playerId == net::link::kHostPlayerId;
-            out->push_back(Row{kPlyFirst + int(player.playerId), player.name,
-                               self ? "Host" : "Kick", !self, 0, false});
+            const std::string_view shown = names.shown(player.name);
+            const std::string_view plain = net::untagged(shown);
+            Row row{kPlyFirst + int(player.playerId), std::string(plain),
+                    self ? "Host" : "Kick", !self, 0, false};
+            row.nameTag = std::string(shown.substr(plain.size()));
+            out->push_back(std::move(row));
         }
         button(kPlyBack, "Back", true, 1);
         break;

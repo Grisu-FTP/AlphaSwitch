@@ -103,4 +103,5 @@ test and build jobs check it out with `submodules: true` and need no secret.
 ## Seeing the log
 
 `sdmc:/alpha/log.txt` is rewritten every run. With the Homebrew Menu's netloader,
-`nxlink -s AlphaSwitch-a1.1.2.nro` also streams stdout to the terminal.
+`nxlink -s AlphaSwitch-a1.1.2.nro` also streams stdout to the terminal. The frame timings (`perf:`, `spike:`) are written only while the
+debug overlay's Performance row is on, or in a build with the section timer running.

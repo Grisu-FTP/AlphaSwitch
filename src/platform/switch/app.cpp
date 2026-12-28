@@ -305,6 +305,7 @@ void App::failed(const char* what)
 void App::prepareWorld(const MemoryPlan& plan)
 {
     one_.world.prepare(plan, meshDistance(), snowHidesFloor_);
+    one_.world.streamer->setMergeStillWater(true, *one_.world.chunks);
     renderer_->setMeshDistance(meshDistance());
 }
 
@@ -1193,7 +1194,7 @@ void App::frame(float dt)
     // The options are in a save that is only durable once committed; a menu that
     // changed one has already asked, and this catches the rest.
     if ((frame_ % 1800) == 0) {
-        userCommit();
+        userCommitTouched();
     }
     // **Everything below is Player 1's**: the menus and the world answer to one
     // controller, and which one that is settles here.
@@ -1503,6 +1504,9 @@ void App::frame(float dt)
     // This is where a method of another original class polls its handler in a1.1.2: the columns, the
     // block changes, the teleport that places the player, and the chat.
     if (one_.net != nullptr) {
+        if (guest_ != nullptr) {
+            guest_->names(&one_.net->entities().sessionNames());
+        }
         one_.net->pump(*one_.world.streamer, *one_.world.chunks, *one_.game, one_.chat, gui_->fontWidths());
         if (one_.net->closed()) {
             // The world goes, `closeSession` says why, and the frame ends
@@ -2092,6 +2096,14 @@ void App::closeSeats()
 void App::pumpSeats()
 {
     for (const std::unique_ptr<Seat>& seat : seats_) {
+        if (seat != nullptr && seat->view().net != nullptr) {
+            net::NameList& names = seat->view().net->entities().sessionNames();
+            if (host_ != nullptr) {
+                host_->names(&names);
+            } else if (guest_ != nullptr) {
+                guest_->names(&names);
+            }
+        }
         if (seat == nullptr || seat->pump()) {
             continue;
         }
@@ -3220,8 +3232,13 @@ int App::run()
             draw();
         }
 
+        // **Only for somebody who is measuring**, by the Performance row of the debug
+        // overlay or in a profiling build: these lines were a write to the card every few
+        // seconds of every game. The timers run on, so that the first report after the
+        // row is switched on covers its own five seconds.
+        const bool measuring = debugOptions_.performance || sectionProfiling();
         char line[256];
-        if (perf_.takeSpike(30.0, line, sizeof(line))) {
+        if (perf_.takeSpike(30.0, line, sizeof(line)) && measuring) {
             logPrintf("frame %u %s", unsigned(frame_), line);
             char top[400];
             if (diag::formatFrame(top, sizeof(top), 8)) {
@@ -3229,14 +3246,14 @@ int App::run()
             }
         }
         const u32 periodFrames = perf_.frames();
-        if (perf_.report(5.0, line, sizeof(line))) {
+        const bool reported = perf_.report(5.0, line, sizeof(line));
+        if (reported && measuring) {
             logPrintf("%s", line);
             int cursor = 0;
             char sect[200];
             while (diag::formatPeriod(&cursor, periodFrames, sect, sizeof(sect))) {
                 logPrintf("%s", sect);
             }
-            diag::resetPeriod();
             const Renderer::FrameStats& stats = renderer_->frameStats();
             if (one_.game != nullptr) {
                 const play::Camera c = one_.game->camera(partial_);
@@ -3263,6 +3280,9 @@ int App::run()
             } else {
                 logPrintf("frame %u: menu screen %d", unsigned(frame_), int(menu_->screen()));
             }
+        }
+        if (reported) {
+            diag::resetPeriod();
         }
     }
 

@@ -112,6 +112,23 @@ void Texture::flushRows(int y, int rows)
                     row(first));
 }
 
+void Texture::flushRects(const TexelRect* rects, int count)
+{
+    if (id_ == 0 || count <= 0) {
+        return;
+    }
+    ++version_;
+    glBindTexture(GL_TEXTURE_2D, id_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, width_);
+    for (int i = 0; i < count; ++i) {
+        const TexelRect& r = rects[i];
+        glTexSubImage2D(GL_TEXTURE_2D, 0, r.x, r.y, r.width, r.height, GL_RGBA, GL_UNSIGNED_BYTE,
+                        row(r.y) + usize(r.x) * 4);
+    }
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+}
+
 // ---------------------------------------------------------------------------
 // RenderTarget
 // ---------------------------------------------------------------------------

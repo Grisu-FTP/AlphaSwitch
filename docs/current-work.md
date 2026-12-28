@@ -1,6 +1,6 @@
 # Current work
 
-Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting the current diff or
+Last verified: 2026-12-28. A compact handoff, not a substitute for inspecting the current diff or
 `git log`. The history of each change is in the commits; this file keeps only what is still open.
 
 ## State
@@ -11,6 +11,65 @@ Last verified: 2026-12-24. A compact handoff, not a substitute for inspecting th
   AlphaU. All three point at `e4f4047`.
 * CI builds every `versions/*.json` for both consoles (NSPs for the Switch only, needing the
   `SWITCH_PROD_KEYS_B64` secret) and publishes a release `R<n>` from `main`.
+
+## The tag behind a name shows only when a name is shared (2026-12-28), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** AlphaComputer calls a player with no linked account `Steve#A456`. The `#A456` is now
+drawn only while two people in the session share the name in front of it, and in grey (`core/net/name_tag.hpp`): over heads, in
+chat and join lines, and in the host's Players list. The wire and the saves keep the whole name. The host decides for chat, so
+an older host still sends every tag. A guest is not told of extra split screen players elsewhere until they are in view.
+
+* To check: two unlinked consoles with the same name and with different ones; the grey against the ground and in chat.
+
+## Still water is merged (2026-12-28), tried on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Flat tops of still water with the same height and light become quads of up to
+4 x 4 blocks (`MeshBuilder::setMergeStillWater`, off by default; `App::prepareWorld` and `Seat::enter` turn it on). They are
+the end of the translucent range (`MeshRanges::stillWaterBytes`) and are drawn with `Renderer::stillWater_`, 2 x 2
+copies of the animated tile, repeating. A section with other translucent faces as well (flowing or sloped water, ice)
+is two draws instead of one.
+
+The 3DS prototype of the same mesher (`3DAlpha/build/compare/water-merge.patch`) measured, frame/CPU/GPU in ms: over an ocean
+33/16.6/24.5 to 26.4/16.2/16.6, at a coast 31/15/24 to 28/18/20. On the Switch the
+user read, at 64 chunks, about 300 MB less RAM and about 2 fps more, "not really noticeable" (2026-12-28). Which
+RAM line is not known: the mesh arena is one block sized by the distance, so merging lowers `Meshes: used`, not `RAM (heap)`.
+
+* To check, docked and handheld: thin lines in the water near shores; the water's animation, and after a pack
+  change; fog on water far away and from below; a split screen; frame time over an ocean and at a coast.
+
+## Less work for the same picture (2026-12-28), not on hardware
+
+**Uncommitted, here and in `AlphaCore/`.** Savings found by reading; none has been measured on a console.
+
+* `WorldStreamer::refreshSlate` does not walk the grid when the scans before it found nothing to generate.
+* The animated tiles go to the GPU as a few rectangles (`DirtyRects`, `Texture::flushRects`), not as one band of rows.
+* The music decoder looks at its ring every 100 ms once it is well filled, not every 10; a stop wakes it at once.
+* `Hud`: a moving compass needle redraws the hotbar only when a compass is in it.
+* `TickWorld::setDataRaw`: the age of a sapling, cane, cactus or fire, and how wet farmland is, no longer remesh
+  (`dataIsDrawn`); farmland turning wet or dry still does.
+* To check: fire, water, lava and the compass still move, also in a split screen and after a pack change; music without
+  gaps, turned off in Options and at the end of a track; new ground is still generated while walking;
+  the needle in the hotbar, also just after picking the compass up; wheat growing.
+  (`growth_mesh_test` runs a field for days: no unseen write changes the mesh, every wheat stage does.)
+* Found by it and fixed: **wet farmland was drawn dry**, in every port. a1.1.2 gives its top tile 86 while the metadata is
+  above 0 (`mi.a(int, int)`); `extract_blocks.py` now tables `metadataFaces` for it in `blocks.json`. To check: it is darker near water.
+* `ChunkRenderer::beginFrame` keeps the last visibility walk while the camera and the field stand still
+  (`SectionField::revision`). On a PC the walk is 0.5 ms at 32 chunks and 2 ms at 64. `cameraEffects` drops view bobbing
+  below 1e-6, or the camera would take ten seconds to stop; now it is 1.3.
+* Found by its test and fixed, older: a mesh evicted while its column was just out of range left its slot in the cell, so
+  turning round at the edge could show a hole or another section's mesh (`SectionField::forgetMesh`).
+* The `perf:` and `spike:` lines go to the log only while the Performance row is on (or the section timer is); the save is
+  committed on the half minute only after a write (`userTouched`).
+* `knownJoyCon2`: whether a pad is a Joy-Con 2 is asked when the controller changes, not for each pad every frame. To check:
+  the pictures on the Controllers screen, for both kinds, after connecting, swapping and waking the console.
+* **Grass under snow has its snowy sides** (tile 68, `block::snowyFaces`), in every port. It was drawn plain.
+* `countResidency` adds up the columns' bytes over 16 frames, not all in every sixteenth (on a PC 2.2 ms in one frame at 64 chunks).
+* A fluid that settles or wakes at the same level is no longer remeshed or relit (`TickWorld::setFluidForm`; `fluid_form_test`).
+* The streamer classifies cells only after one was emptied or the centre moved, publishes round a generated column and
+  not over the whole grid, and lists only the ground a step brings into reach.
+* To check: lakes and lava settling, water meeting lava; walking fast into new ground, and turning back, at 32 and 64 chunks.
+* To check: no missing or misplaced chunks standing still, turning, digging, with water flowing, in a split screen, at the
+  edge of the render distance; ledges in a snowy world; a setting changed, the game closed from HOME, and still there.
 
 ## Online status (2026-12-28), not on hardware
 

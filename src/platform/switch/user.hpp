@@ -73,5 +73,9 @@ bool userPictureJpeg(const User& user, std::vector<u8>* out);
 // Makes what has been written to the saves durable. A no-op when none is
 // mounted. Must follow any write to `save:/`; the system does not do it at exit.
 void userCommit();
+// For a write whose caller does not commit at once: `userCommitTouched`, called every half
+// minute, then does, and does nothing when no such write was made.
+void userTouched();
+void userCommitTouched();
 
 }  // namespace mc::nx

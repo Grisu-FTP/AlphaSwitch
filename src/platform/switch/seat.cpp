@@ -122,6 +122,7 @@ bool Seat::enter(net::PacketChannel& channel, const MemoryPlan& plan, int distan
 {
     WorldView& world = view_.world;
     world.prepare(plan, distance, snowHidesFloor);
+    world.streamer->setMergeStillWater(true, *world.chunks);
     // What a console sends until `wantDistance` is answered; a Java server sends its ten.
     if (!play::openRemote(world, distance, own ? net::WorldServer::kViewDistance : 0)) {
         world.drop();

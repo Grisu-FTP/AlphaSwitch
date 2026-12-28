@@ -2,8 +2,10 @@
 
 #include "platform/switch/perf.hpp"
 
+#include "core/block/registry.hpp"
 #include "core/diag/section_timer.hpp"
 #include "core/mesh/cube_atlas.hpp"
+#include "core/mesh/mesher.hpp"
 #include "core/mesh/vertex.hpp"
 #include "core/play/view_matrix.hpp"
 #include "core/render/arrow_mesh.hpp"
@@ -42,6 +44,7 @@
 #include "platform/switch/log.hpp"
 #include "platform/switch/shader_sources.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -56,6 +59,18 @@ namespace {
 // The near plane is 3DAlpha's (and close to a1.1.2's 0.05); the far plane sits
 // one chunk past the mesh distance, where fog is already solid.
 constexpr float kNearPlane = 0.05f;
+
+// The texture merged still water repeats: 2 x 2 copies of the tile, the size its
+// UVs are written for (mesh::kStillWaterUvPerTile).
+constexpr int kStillWaterEdge = 32;
+static_assert(mesh::kUvUnitsPerAtlas / (kStillWaterEdge / texture::kAtlasTilePixels)
+                  == mesh::kStillWaterUvPerTile,
+              "one tile of the still water texture");
+
+int stillWaterTile()
+{
+    return int(block::def(block::BlockId(mcver::Block::Water)).faces[mesh::kFacePosY]);
+}
 
 // a1.1.2's glAlphaFunc(GL_GREATER, 0.1).
 constexpr float kAlphaRef = 0.1f;
@@ -248,6 +263,11 @@ bool Renderer::init(const Config& config, const std::vector<u8>& terrainRgba)
         return false;
     }
     terrain_.upload(terrainRgba.data());
+    if (!stillWater_.create(kStillWaterEdge, kStillWaterEdge, Texture::Tiling::Tiled)) {
+        logPrintf("renderer: still water out of memory");
+        return false;
+    }
+    setStillWater(terrainRgba);
 
     // The cube atlas: every tile a cube face shows, three copies across in a
     // gutter, so a greedy-merged quad can repeat it -- core/mesh/cube_atlas.hpp.
@@ -407,6 +427,7 @@ bool Renderer::setAtlas(const std::vector<u8>& terrainRgba)
         return false;
     }
     terrain_.upload(terrainRgba.data());
+    setStillWater(terrainRgba);
     for (int y = 0; y < mesh::kCubeAtlasEdge; ++y) {
         u8* out = cube_.row(y);
         for (int x = 0; x < mesh::kCubeAtlasEdge; ++x) {
@@ -423,26 +444,43 @@ bool Renderer::setAtlas(const std::vector<u8>& terrainRgba)
     solidCubesNeedAlphaTest_ = texture::solidCubeTilesHaveHoles(terrainRgba.data());
     // The whole of both surfaces has just gone out; nothing a tile push wrote
     // before the pack changed is still owed a copy.
-    atlasDirtyFirst_ = atlasDirtyLast_ = -1;
-    cubeDirtyFirst_ = cubeDirtyLast_ = -1;
+    atlasDirty_.clear();
+    cubeDirty_.clear();
     return true;
 }
 
-void Renderer::markAtlasRows(int* first, int* last, int y0, int rows)
+// Joins a rectangle already there when that sends at most a tile more than the two
+// apart: a fluid's still and flowing tiles are one upload, fire and lava are not.
+void DirtyRects::add(const TexelRect& rect)
 {
-    if (*first < 0 || y0 < *first) {
-        *first = y0;
+    constexpr int kSlack = texture::kAtlasTilePixels * texture::kAtlasTilePixels;
+    for (int i = 0; i < count_; ++i) {
+        TexelRect& old = rects_[i];
+        const int x0 = std::min(old.x, rect.x), y0 = std::min(old.y, rect.y);
+        const int x1 = std::max(old.x + old.width, rect.x + rect.width);
+        const int y1 = std::max(old.y + old.height, rect.y + rect.height);
+        const int apart = old.width * old.height + rect.width * rect.height;
+        // No room for another: into the last one, whatever it costs.
+        const bool full = count_ == kMax && i == count_ - 1;
+        if (full || (x1 - x0) * (y1 - y0) <= apart + kSlack) {
+            old = {x0, y0, x1 - x0, y1 - y0};
+            return;
+        }
     }
-    if (y0 + rows > *last) {
-        *last = y0 + rows;
-    }
+    rects_[count_++] = rect;
+}
+
+void DirtyRects::flushTo(Texture* sheet)
+{
+    sheet->flushRects(rects_, count_);
+    count_ = 0;
 }
 
 // **The body of both tile pushes.** The terrain atlas and the items sheet are
 // the same 256 x 256 of 16-texel tiles at the same pitch -- they have to be,
 // because the mesher's UV convention does not know which sheet it is sampling
 // -- so a run of tiles in one is the arithmetic of a run in the other.
-bool Renderer::writeSheetTile(Texture* sheet, int* first, int* last, int tile, const u8* texels,
+bool Renderer::writeSheetTile(Texture* sheet, DirtyRects* dirty, int tile, const u8* texels,
                               int across)
 {
     constexpr int kPx = texture::kAtlasTilePixels;
@@ -463,19 +501,45 @@ bool Renderer::writeSheetTile(Texture* sheet, int* first, int* last, int tile, c
             std::memcpy(out + usize(n) * kPx * 4, texels + usize(y) * kPx * 4, usize(kPx) * 4);
         }
     }
-    markAtlasRows(first, last, y0, kPx);
+    dirty->add({x0, y0, across * kPx, kPx});
     return true;
 }
 
 bool Renderer::setAtlasTile(int tile, const u8* texels, int across)
 {
-    if (!writeSheetTile(&terrain_, &atlasDirtyFirst_, &atlasDirtyLast_, tile, texels, across)) {
+    if (!writeSheetTile(&terrain_, &atlasDirty_, tile, texels, across)) {
         return false;
     }
     for (int n = 0; n < across; ++n) {
         setCubeSlotTile(tile + n, texels);
+        if (tile + n == stillWaterTile()) {
+            writeStillWater(texels, texture::kAtlasTilePixels * 4);
+            stillWaterDirty_ = true;
+        }
     }
     return true;
+}
+
+void Renderer::writeStillWater(const u8* texels, int pitch)
+{
+    constexpr int kPx = texture::kAtlasTilePixels;
+    for (int y = 0; y < kStillWaterEdge; ++y) {
+        u8* out = stillWater_.row(y);
+        for (int x = 0; x < kStillWaterEdge; x += kPx) {
+            std::memcpy(out + usize(x) * 4, texels + usize(y % kPx) * usize(pitch), usize(kPx) * 4);
+        }
+    }
+}
+
+void Renderer::setStillWater(const std::vector<u8>& terrainRgba)
+{
+    constexpr int kPitch = texture::kAtlasEdge * 4;
+    const int tile = stillWaterTile();
+    const int x = tile % texture::kAtlasTilesPerEdge * texture::kAtlasTilePixels;
+    const int y = tile / texture::kAtlasTilesPerEdge * texture::kAtlasTilePixels;
+    writeStillWater(terrainRgba.data() + usize(y) * kPitch + usize(x) * 4, kPitch);
+    stillWater_.flush();
+    stillWaterDirty_ = false;
 }
 
 bool Renderer::setItemsTile(int tile, const u8* texels)
@@ -485,8 +549,7 @@ bool Renderer::setItemsTile(int tile, const u8* texels)
     // drawn on; the GUI consumers keep their own copies and are patched
     // separately.
     return hasItemSheet_
-           && writeSheetTile(&items_[view_], &itemsDirtyFirst_[view_], &itemsDirtyLast_[view_],
-                             tile, texels, 1);
+           && writeSheetTile(&items_[view_], &itemsDirty_[view_], tile, texels, 1);
 }
 
 void Renderer::setCubeSlotTile(int tile, const u8* texels)
@@ -512,7 +575,7 @@ void Renderer::setCubeSlotTile(int tile, const u8* texels)
             std::memcpy(out + usize(x) * 4, texels + (usize(ty) * kPx + usize(tx)) * 4, 4);
         }
     }
-    markAtlasRows(&cubeDirtyFirst_, &cubeDirtyLast_, y0, mesh::kCubeSlotPixels);
+    cubeDirty_.add({x0, y0, mesh::kCubeSlotPixels, mesh::kCubeSlotPixels});
 }
 
 bool Renderer::setItemSheet(const std::vector<u8>& itemsRgba)
@@ -522,7 +585,7 @@ bool Renderer::setItemSheet(const std::vector<u8>& itemsRgba)
         packItems_ = itemsRgba;
         for (int view = 0; view < views_; ++view) {
             items_[view].upload(itemsRgba.data());
-            itemsDirtyFirst_[view] = itemsDirtyLast_[view] = -1;
+            itemsDirty_[view].clear();
         }
     }
     return hasItemSheet_;
@@ -799,7 +862,7 @@ void Renderer::shutdown()
         destroyProgram(&p->program);
         *p = Pipeline{};
     }
-    for (Texture* t : {&terrain_, &cube_, &lightmap_, &art_, &armour_,
+    for (Texture* t : {&terrain_, &stillWater_, &cube_, &lightmap_, &art_, &armour_,
                        &particleSheet_, &font_, &waterOverlay_, &snowSheet_}) {
         t->destroy();
     }
@@ -863,19 +926,13 @@ void Renderer::prepareFrame()
     // draw this frame submits -- which is the ordering "the tile changed, now
     // draw with it" needs, and the reason it belongs here and not inside
     // `drawWorld`, which runs twice.
-    if (atlasDirtyFirst_ >= 0) {
-        terrain_.flushRows(atlasDirtyFirst_, atlasDirtyLast_ - atlasDirtyFirst_);
-        atlasDirtyFirst_ = atlasDirtyLast_ = -1;
+    atlasDirty_.flushTo(&terrain_);
+    if (stillWaterDirty_) {
+        stillWater_.flush();
+        stillWaterDirty_ = false;
     }
-    if (cubeDirtyFirst_ >= 0) {
-        cube_.flushRows(cubeDirtyFirst_, cubeDirtyLast_ - cubeDirtyFirst_);
-        cubeDirtyFirst_ = cubeDirtyLast_ = -1;
-    }
-    if (itemsDirtyFirst_[view_] >= 0) {
-        items_[view_].flushRows(itemsDirtyFirst_[view_],
-                                itemsDirtyLast_[view_] - itemsDirtyFirst_[view_]);
-        itemsDirtyFirst_[view_] = itemsDirtyLast_[view_] = -1;
-    }
+    cubeDirty_.flushTo(&cube_);
+    itemsDirty_[view_].flushTo(&items_[view_]);
 
     outlineBuf_.clear();
     if (hasSelection_ && outlineBuf_.valid()) {
@@ -1614,6 +1671,15 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
     const bool reversed = pass == Pass::Translucent;
     const bool batched = gfx::canBaseVertex();
     bool vertexStateSet = false;
+    // Whether the last draw left the still water texture bound, not the atlas.
+    bool stillBound = false;
+    const auto bindStill = [&](bool still) {
+        if (still != stillBound && pipeline.sAtlas >= 0) {
+            gfx::bindTexture(pipeline.sAtlas, still ? stillWater_.id() : terrain_.id(),
+                             still ? Sampler::Repeat : Sampler::Nearest);
+            stillBound = still;
+        }
+    };
     for (int i = 0; i < count; ++i) {
         const render::VisibleSection& section = list[reversed ? count - 1 - i : i];
         if (section.slot == render::SectionField::kNoMesh || !pool.resident(section.slot)
@@ -1651,20 +1717,33 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
         setOrigin(pipeline, float(section.chunkX - originChunkX_) * 16.0f,
                   float(section.sectionY) * 16.0f,
                   float(section.chunkZ - originChunkZ_) * 16.0f);
-        if (batched && block.offset % stride == 0) {
-            // **Vertex state set once for the pass**, then an indexed draw with a
-            // base vertex per section -- see `gfx::bindVertices`.
-            if (!vertexStateSet) {
-                gfx::bindVertices(block.buffer, pipeline.layout);
-                vertexStateSet = true;
+        const auto drawSome = [&](u32 from, u32 some) {
+            if (batched && block.offset % stride == 0) {
+                // **Vertex state set once for the pass**, then an indexed draw with a
+                // base vertex per section -- see `gfx::bindVertices`.
+                if (!vertexStateSet) {
+                    gfx::bindVertices(block.buffer, pipeline.layout);
+                    vertexStateSet = true;
+                }
+                gfx::drawQuadsFrom(u32(block.offset / stride) + from, some);
+            } else {
+                gfx::draw(block.buffer, pipeline.layout, Primitive::Quads, from, some,
+                          block.offset);
+                vertexStateSet = false;
             }
-            gfx::drawQuadsFrom(u32(block.offset / stride) + first, vertices);
-        } else {
-            gfx::draw(block.buffer, pipeline.layout, Primitive::Quads, first, vertices,
-                      block.offset);
-            vertexStateSet = false;
+            ++stats_.drawCalls;
+        };
+        // Merged still water is the end of the translucent range and has a
+        // texture of its own, so a section with both kinds is two draws.
+        const u32 still = pass == Pass::Translucent ? u32(ranges.stillWaterBytes / stride) : 0;
+        if (vertices > still) {
+            bindStill(false);
+            drawSome(first, vertices - still);
         }
-        ++stats_.drawCalls;
+        if (still > 0) {
+            bindStill(true);
+            drawSome(first + vertices - still, still);
+        }
         stats_.quads += vertices / 4;
         // A section is counted once, by whichever part draws it first.
         if (pass == Pass::Cube && (part != CubePart::Cutout || ranges.solidCubeBytes() == 0)) {
@@ -1672,6 +1751,7 @@ void Renderer::drawRanges(const render::ChunkRenderer& chunks, Pass pass, const 
         }
     }
 
+    bindStill(false);
     if (pass == Pass::Translucent) {
         gfx::blendOff();
     }

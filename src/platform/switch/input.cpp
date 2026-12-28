@@ -112,6 +112,39 @@ u32 accentOf(const JoyIconColours::Side& side)
     return best;
 }
 
+// **`isJoyCon2`, asked only when the controller changes**: it is a call to the system, and
+// this is every pad of every frame. What stands for the controller is all in shared memory:
+// its style, what is attached, and the colours of its body, which tell a pair swapped for
+// another while the console slept. The device may turn up a little after the controller
+// does, so a "no" is asked again for the first two seconds.
+struct KnownPad {
+    bool valid = false;
+    bool second = false;
+    u32 style = 0, attributes = 0, left = 0, right = 0;
+    int asksLeft = 0;
+};
+KnownPad gKnown[kConsolePads];
+constexpr int kAsksAfterChange = 120;
+
+bool knownJoyCon2(int pad, u32 style, u32 attributes)
+{
+    HidNpadControllerColor colours[2] = {};
+    if (R_FAILED(hidGetNpadControllerColorSplit(npadOf(pad), &colours[0], &colours[1]))) {
+        colours[0] = colours[1] = HidNpadControllerColor{};
+    }
+    KnownPad& known = gKnown[pad];
+    if (!known.valid || known.style != style || known.attributes != attributes
+        || known.left != colours[0].main || known.right != colours[1].main) {
+        known = KnownPad{true, false, style, attributes, colours[0].main, colours[1].main,
+                         kAsksAfterChange};
+    }
+    if (!known.second && known.asksLeft > 0) {
+        --known.asksLeft;
+        known.second = isJoyCon2(pad);
+    }
+    return known.second;
+}
+
 // What the pad is and the colours it has, from its style and what is attached.
 play::PadInfo describe(int pad)
 {
@@ -136,7 +169,7 @@ play::PadInfo describe(int pad)
         }
         return info;
     }
-    const bool second = isJoyCon2(pad);
+    const bool second = knownJoyCon2(pad, style, attributes);
     info.kind = u8(left && right ? (second ? PadKind::JoyCon2Pair : PadKind::JoyConPair)
                    : left        ? (second ? PadKind::JoyCon2Left : PadKind::JoyConLeft)
                                  : (second ? PadKind::JoyCon2Right : PadKind::JoyConRight));
@@ -212,6 +245,7 @@ void inputPoll()
                 logPrintf("pad %d: gone", pad);
             }
             gConnected[pad] = false;
+            gKnown[pad].valid = false;
             continue;
         }
         const play::PadInfo now = describe(pad);

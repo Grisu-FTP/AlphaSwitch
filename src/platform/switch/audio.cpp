@@ -12,7 +12,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <thread>
 
 namespace mc::nx {
 
@@ -235,7 +234,12 @@ bool AudioOutBackend::playMusic(std::unique_ptr<audio::PcmSource> source, float 
 
 void AudioOutBackend::stopMusic()
 {
-    musicStop_.store(true);
+    {
+        // Under the lock, or the decoder could miss it on its way to sleep.
+        std::lock_guard<std::mutex> lock(musicMutex_);
+        musicStop_.store(true);
+    }
+    musicWake_.notify_all();
     if (musicThread_ != nullptr) {
         workerJoin()(musicThread_);
         musicThread_ = nullptr;
@@ -314,7 +318,15 @@ void AudioOutBackend::runMusic()
         if (!musicPlaying_.load()) {
             break;  // the mixer ate the last frame
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        // **Seldom once the ring is well filled**: a tenth of a second is less than
+        // one fill, and three quarters of the ring is far more than that ahead.
+        const bool ahead = started
+                           && (musicDecoded_.load()
+                               || musicWrite_.load() - musicRead_.load()
+                                      >= kMusicRingFrames / 4 * 3);
+        std::unique_lock<std::mutex> lock(musicMutex_);
+        musicWake_.wait_for(lock, std::chrono::milliseconds(ahead ? 100 : 10),
+                            [this] { return musicStop_.load(); });
     }
     logPrintf("audio: music %s after %u fills", musicStop_.load() ? "stopped" : "ended",
               unsigned(fills));

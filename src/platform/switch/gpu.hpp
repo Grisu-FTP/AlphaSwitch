@@ -50,6 +50,10 @@ enum class Primitive { Quads, Triangles, Lines };
 // nearest and repeating.
 enum class Sampler { Nearest, Linear, Repeat };
 
+struct TexelRect {
+    int x = 0, y = 0, width = 0, height = 0;
+};
+
 // An RGBA8 texture, written by the CPU a row at a time and sampled by the GPU.
 class Texture final : public gui::Sheet {
 public:
@@ -69,9 +73,11 @@ public:
     // A pointer to row `y` for writing in place; call flush() afterwards.
     u8* row(int y) override;
     void flush() override;
-    // flush() for a band of rows, for an animated atlas tile that changes
-    // sixteen rows twenty times a second.
+    // flush() for a band of rows.
     void flushRows(int y, int rows);
+    // flush() for some rectangles, for the animated tiles, which are a few small
+    // places far apart in their sheet, twenty times a second.
+    void flushRects(const TexelRect* rects, int count);
 
     GLuint id() const { return id_; }
     bool valid() const override { return id_ != 0; }

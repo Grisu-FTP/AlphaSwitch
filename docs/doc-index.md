@@ -58,50 +58,53 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `docs/current-work.md`
 
-594 lines, ~10,399 tokens.
+653 lines, ~11,716 tokens.
 
 - **6-14** State
-- **15-29** Online status (2026-12-28), not on hardware
-- **30-37** Notices on the Info screen (2026-12-26), not on hardware
-- **38-42** Sneaking on a ladder, camera behind a window (2026-12-25), not on hardware
-- **43-52** Menus whose text ran over their buttons (2026-12-25), not on hardware
-- **53-63** Export and Import World ask Local or Internet (2026-12-24), not on hardware
-- **64-74** Sounds and particles against the jar (2026-12-24), not on hardware
-- **75-82** Chunks missing behind a neighbour's water (2026-12-24), tested
-- **83-90** Data, jar tools and behaviour docs moved to the core (2026-12-24)
-- **91-116** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
-- **117-138** Shared game logic moved to the core (2026-12-24)
-- **139-152** Six bugs in the core (2026-12-24), not on hardware
-- **153-160** Skins and pack preview on a gamepad (2026-12-23), not on hardware
-- **161-169** The host's pack on a gamepad (2026-12-23), not on hardware
-- **170-184** Seven bugs found by reading (2026-12-20), not on hardware
-- **185-204** Guests play by the host's rules (2026-12-20), not on hardware
-- **205-211** Buttons from the pack (2026-12-20), not on hardware
-- **212-217** Picking an item up with a container window open (2026-12-20), not on hardware
-- **218-223** Throwing from a container window (2026-12-20), not on hardware
-- **224-229** World Settings in a new world (2026-12-17), not on hardware
-- **230-242** Split screen and map speed (2026-12-17), not on hardware
-- **243-255** The version warning (2026-12-17), not on hardware
-- **256-273** Local profiles (2026-12-17), not on hardware
-- **274-313** Split screen (2026-12-16), not on hardware
-- **314-324** The 2×2 grid keeps its items (2026-12-16), not on hardware
-- **325-331** The hand slot in the palette (2026-12-16), not on hardware
-- **332-337** Sun, moon and stars (2026-12-16), not on hardware
-- **338-387** Switches as gamepads (2026-12-13), being tried on hardware
-- **388-409** The Controllers screen (2026-12-13), not on hardware
-- **410-419** A guest's save follows their account (2026-12-12)
-- **420-431** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
-- **432-448** The Switch's copies of core code are gone (2026-12-12), not on hardware
-- **449-457** AlphaCore `8d1862f`, not run on hardware
-- **458-476** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
-- **477-487** Debug Menu commands (2026-12-10), not on hardware
-- **488-494** Creative reach and tower (2026-12-10), not on hardware
-- **495-506** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
-- **507-532** Controls screen and the mouse (2026-12-11)
-- **533-550** Local multiplayer over LDN (2026-12-11)
-- **551-558** Title override and the per-user files (2026-12-11), not on hardware
-- **559-580** Not checked on hardware: console-to-console play
-- **581-594** Not done
+- **15-23** The tag behind a name shows only when a name is shared (2026-12-28), not on hardware
+- **24-39** Still water is merged (2026-12-28), tried on hardware
+- **40-73** Less work for the same picture (2026-12-28), not on hardware
+- **74-88** Online status (2026-12-28), not on hardware
+- **89-96** Notices on the Info screen (2026-12-26), not on hardware
+- **97-101** Sneaking on a ladder, camera behind a window (2026-12-25), not on hardware
+- **102-111** Menus whose text ran over their buttons (2026-12-25), not on hardware
+- **112-122** Export and Import World ask Local or Internet (2026-12-24), not on hardware
+- **123-133** Sounds and particles against the jar (2026-12-24), not on hardware
+- **134-141** Chunks missing behind a neighbour's water (2026-12-24), tested
+- **142-149** Data, jar tools and behaviour docs moved to the core (2026-12-24)
+- **150-175** Previews, entities, map, world opening and the GUI moved to the core (2026-12-24)
+- **176-197** Shared game logic moved to the core (2026-12-24)
+- **198-211** Six bugs in the core (2026-12-24), not on hardware
+- **212-219** Skins and pack preview on a gamepad (2026-12-23), not on hardware
+- **220-228** The host's pack on a gamepad (2026-12-23), not on hardware
+- **229-243** Seven bugs found by reading (2026-12-20), not on hardware
+- **244-263** Guests play by the host's rules (2026-12-20), not on hardware
+- **264-270** Buttons from the pack (2026-12-20), not on hardware
+- **271-276** Picking an item up with a container window open (2026-12-20), not on hardware
+- **277-282** Throwing from a container window (2026-12-20), not on hardware
+- **283-288** World Settings in a new world (2026-12-17), not on hardware
+- **289-301** Split screen and map speed (2026-12-17), not on hardware
+- **302-314** The version warning (2026-12-17), not on hardware
+- **315-332** Local profiles (2026-12-17), not on hardware
+- **333-372** Split screen (2026-12-16), not on hardware
+- **373-383** The 2×2 grid keeps its items (2026-12-16), not on hardware
+- **384-390** The hand slot in the palette (2026-12-16), not on hardware
+- **391-396** Sun, moon and stars (2026-12-16), not on hardware
+- **397-446** Switches as gamepads (2026-12-13), being tried on hardware
+- **447-468** The Controllers screen (2026-12-13), not on hardware
+- **469-478** A guest's save follows their account (2026-12-12)
+- **479-490** Lobby: Local | Internet, and kicking (2026-12-13), not on hardware
+- **491-507** The Switch's copies of core code are gone (2026-12-12), not on hardware
+- **508-516** AlphaCore `8d1862f`, not run on hardware
+- **517-535** Core behaviour fixes (2026-12-09), host tests and both NROs build, not on hardware
+- **536-546** Debug Menu commands (2026-12-10), not on hardware
+- **547-553** Creative reach and tower (2026-12-10), not on hardware
+- **554-565** Sign editor (2026-12-09), host tests and both NROs build, not on hardware
+- **566-591** Controls screen and the mouse (2026-12-11)
+- **592-609** Local multiplayer over LDN (2026-12-11)
+- **610-617** Title override and the per-user files (2026-12-11), not on hardware
+- **618-639** Not checked on hardware: console-to-console play
+- **640-653** Not done
 
 ## `docs/licences.md`
 
@@ -153,7 +156,7 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `docs/toolchain-setup.md`
 
-107 lines, ~1,373 tokens.
+108 lines, ~1,411 tokens.
 
 - **13-35** The Switch 2 devkit (libounce)
 - **36-59** devkitPro for the Switch
@@ -161,7 +164,7 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 - **65-70** The NRO
 - **71-78** The NSP
 - **79-102** GitHub builds
-- **103-107** Seeing the log
+- **103-108** Seeing the log
 
 ## `AlphaCore/docs/architecture.md`
 
@@ -290,7 +293,7 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
 
 ## `AlphaCore/docs/physics-a1.1.2.md`
 
-1,111 lines, ~17,668 tokens.
+1,113 lines, ~17,717 tokens.
 
 - **13-27** The classes
 - **28-50** Fields
@@ -315,26 +318,26 @@ grep -n 'geometry shader' docs/*.md AlphaCore/docs/*.md   # find which section f
   - **526-542** What paces a held button
   - **543-566** The selection shape is not the collision shape
   - **567-599** An entity in front of the block takes the crosshair -- `EntityRenderer`'s method
-- **600-665** Which way a placed block faces
-  - **666-689** The lever's "heading rule", which was neither
-- **690-702** Drawing the selection box
-- **703-717** What a right-click does — a method of another original class
-  - **718-751** `ItemBlock.onItemUse` — `ItemBlock`'s method
-  - **752-770** `ItemFlintAndSteel.onItemUse` — `ItemFlintAndSteel`'s method
-  - **771-798** `ItemDoor.onItemUse` — a method of another original class
-- **799-834** Ladders — `EntityLiving`'s method, and the two lines that use it
-- **835-870** Creative flight — ours, and the only invented thing in this file
-- **871-880** Survival — health, breaking, wear, and the four screens
-  - **881-914** Taking a hit — `EntityPlayer`'s method, then `EntityLiving`'s method
-  - **915-946** Per-tick harm — `Entity`'s method and `EntityLiving`'s method, in this order
-  - **947-983** Where a world starts you — `World`'s constructor, `World`'s method and `Entity`'s method
-  - **984-989** The save tags
-  - **990-1017** Breaking a block — `nj`
-  - **1018-1028** Wearing things out — `ItemStack`'s method
-  - **1029-1047** The HUD — `GuiIngame`'s method
-  - **1048-1081** The container screens — a method of another original class
-  - **1082-1096** The furnace — `TileEntityFurnace`'s method
-- **1097-1111** What is not derived yet
+- **600-667** Which way a placed block faces
+  - **668-691** The lever's "heading rule", which was neither
+- **692-704** Drawing the selection box
+- **705-719** What a right-click does — a method of another original class
+  - **720-753** `ItemBlock.onItemUse` — `ItemBlock`'s method
+  - **754-772** `ItemFlintAndSteel.onItemUse` — `ItemFlintAndSteel`'s method
+  - **773-800** `ItemDoor.onItemUse` — a method of another original class
+- **801-836** Ladders — `EntityLiving`'s method, and the two lines that use it
+- **837-872** Creative flight — ours, and the only invented thing in this file
+- **873-882** Survival — health, breaking, wear, and the four screens
+  - **883-916** Taking a hit — `EntityPlayer`'s method, then `EntityLiving`'s method
+  - **917-948** Per-tick harm — `Entity`'s method and `EntityLiving`'s method, in this order
+  - **949-985** Where a world starts you — `World`'s constructor, `World`'s method and `Entity`'s method
+  - **986-991** The save tags
+  - **992-1019** Breaking a block — `nj`
+  - **1020-1030** Wearing things out — `ItemStack`'s method
+  - **1031-1049** The HUD — `GuiIngame`'s method
+  - **1050-1083** The container screens — a method of another original class
+  - **1084-1098** The furnace — `TileEntityFurnace`'s method
+- **1099-1113** What is not derived yet
 
 ## `AlphaCore/docs/porting-to-other-versions.md`
 

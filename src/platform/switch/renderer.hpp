@@ -84,6 +84,20 @@ private:
     usize stride_ = 0;
 };
 
+// **The parts of a sheet that were rewritten and not sent yet.** Not one band of rows: fire
+// is at the top of the terrain sheet and lava at the bottom, so a band was nearly all of it.
+class DirtyRects {
+public:
+    void add(const TexelRect& rect);
+    void flushTo(Texture* sheet);
+    void clear() { count_ = 0; }
+
+private:
+    static constexpr int kMax = 8;
+    TexelRect rects_[kMax];
+    int count_ = 0;
+};
+
 class Renderer {
 public:
     struct Config {
@@ -376,12 +390,13 @@ private:
     // animated cube texture animates the whole slot, gutters included, rather
     // than one of the three copies in it.
     void setCubeSlotTile(int tile, const u8* texels);
-    // One run of 16 x 16 tiles into one 256 x 256 sheet's staging, merged into
-    // that sheet's dirty band. The body of both tile pushes.
-    bool writeSheetTile(Texture* sheet, int* first, int* last, int tile, const u8* texels,
-                        int across);
-    // Merges a band of atlas rows into the range `prepareFrame` will flush.
-    void markAtlasRows(int* first, int* last, int y0, int rows);
+    // The still water texture from one 16 x 16 tile whose rows are `pitch` bytes
+    // apart, and from the atlas it is in.
+    void writeStillWater(const u8* texels, int pitch);
+    void setStillWater(const std::vector<u8>& terrainRgba);
+    // One run of 16 x 16 tiles into one 256 x 256 sheet's staging, noted in
+    // what `prepareFrame` will flush. The body of both tile pushes.
+    bool writeSheetTile(Texture* sheet, DirtyRects* dirty, int tile, const u8* texels, int across);
     void bind(const Pipeline& pipeline);
     void setFog(const Pipeline& pipeline, float start, float end);
     void setMvp(const Pipeline& pipeline, const Mat4& mvp);
@@ -463,6 +478,10 @@ private:
     // measured in pixels of -- not the panel's height.
     int worldHeight_ = 0;
     Texture terrain_, cube_, lightmap_;
+    // Water's still tile, repeating, for the merged quads that span several blocks;
+    // see mesh::MeshBuilder::setMergeStillWater.
+    Texture stillWater_;
+    bool stillWaterDirty_ = false;
     // By view; see `ensureViews`. What the pack had is kept, for a view that comes later.
     Texture items_[kMaxViews], entity_[kMaxViews];
     std::vector<u8> packItems_, packEntity_;
@@ -487,14 +506,9 @@ private:
     // (`EntityRenderer.j`) is the same count from the same moment.
     int cloudTicks_ = 0;
     float cloudColour_[4] = {1, 1, 1, 1};
-    // **The rows of each atlas that a tile push has rewritten**, as a half-open
-    // band and -1 for none. One flush a frame rather than one a tile: two
-    // flames are two pushes and sixteen rows apart, and the copy that follows
-    // them is the same copy either way.
-    int atlasDirtyFirst_ = -1, atlasDirtyLast_ = -1;
-    int cubeDirtyFirst_ = -1, cubeDirtyLast_ = -1;
-    int itemsDirtyFirst_[kMaxViews] = {-1, -1, -1, -1};
-    int itemsDirtyLast_[kMaxViews] = {-1, -1, -1, -1};
+    // What the tile pushes have rewritten in each atlas since its last flush.
+    DirtyRects atlasDirty_, cubeDirty_;
+    DirtyRects itemsDirty_[kMaxViews];
     // The three sheets the entity passes sample that the world never does, and
     // the font a sign's text comes off.
     Texture art_, armour_, particleSheet_, font_;

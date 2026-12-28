@@ -29,6 +29,7 @@
 #include "core/util/types.hpp"
 
 #include <atomic>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -112,6 +113,7 @@ private:
     std::atomic<bool> musicDecoded_{false};  // the source has been read to its end
     std::atomic<bool> musicPlaying_{false};
     std::atomic<bool> musicStop_{false};
+    std::condition_variable musicWake_;      // with musicMutex_: musicStop_ was set
     std::atomic<bool> musicActive_{false};   // the mixer should be reading the ring
     std::atomic<float> musicGain_{1.0f};
     std::atomic<int> musicRate_{44100};
